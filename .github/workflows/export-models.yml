@@ -20,18 +20,19 @@ jobs:
         run: |
           pip install --quiet torch torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install --quiet ultralytics onnx onnxslim onnxruntime
-      - name: Export YOLO11 n / s to ONNX (1280 x 736, rectangular for 16:9 video)
+      - name: Export the YOLO11 models listed in engine/models/MODELS.txt (model, height, width, file)
         run: |
-          mkdir -p engine/models
-          cd engine/models
-          for m in yolo11n yolo11s; do
-            yolo export model=$m.pt format=onnx imgsz=736,1280 opset=17 simplify=True dynamic=False
-            rm -f $m.pt
+          mkdir -p engine/models /tmp/exp
+          ROOT=$PWD
+          grep -v '^#' engine/models/MODELS.txt | while read -r m h w out; do
+            [ -z "$m" ] && continue
+            [ -f "engine/models/$out" ] && { echo "$out exists – kept"; continue; }
+            ( cd /tmp/exp && yolo export model=$m.pt format=onnx imgsz=$h,$w opset=17 simplify=True dynamic=False && mv $m.onnx "$ROOT/engine/models/$out" )
           done
-          ls -la
+          ls -la engine/models
           python - <<'PY'
-          import onnxruntime as ort, numpy as np
-          for m in ['yolo11n.onnx','yolo11s.onnx']:
+          import onnxruntime as ort, glob
+          for m in sorted(glob.glob('engine/models/*.onnx')):
               s=ort.InferenceSession(m); i=s.get_inputs()[0]; o=s.get_outputs()[0]
               print(m, i.name, i.shape, o.name, o.shape)
           PY
@@ -40,5 +41,5 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add engine/models/*.onnx
-          git commit -m "Add exported YOLO11 ONNX models (1280x736)" || echo "nothing to commit"
+          git commit -m "Add exported YOLO11 ONNX models [skip ci]" || echo "nothing to commit"
           git push
