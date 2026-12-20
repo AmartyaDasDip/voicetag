@@ -81,7 +81,9 @@ function decode(output, n, { personConf = 0.2, ballConf = 0.12 } = {}) {
 }
 
 /* Grass mask helpers: a player stands on grass, the crowd does not */
-function isGreen(r, g, b) { return g > 60 && g > r * 1.08 && g > b * 1.05; }
+// grass: clearly greener than red and blue. (3.4: a fluorescent yellow referee or keeper shirt – green and red both
+// high – is no longer taken for grass; it was, so their shirts had no colour and tracks could jump onto them)
+function isGreen(r, g, b) { return g > 60 && g > r * 1.22 && g > b * 1.08; }
 function grassAround(rgb, w, h, box) {
   const fx = box[0] + box[2] / 2, fy = box[1] + box[3];
   const x0 = Math.max(0, Math.round(fx - box[2] * 1.2)), x1 = Math.min(w - 1, Math.round(fx + box[2] * 1.2));
@@ -103,12 +105,31 @@ function shirtColour(rgb, w, h, box) {
   return n >= 6 ? [r / n, g / n, b / n] : null;
 }
 
+/* Kit of a player (3.4): average shirt colour (upper body) and shorts colour (just below the middle), grass ignored.
+   Two kits with similar shirts usually differ in the shorts, and keepers / referees differ in both. */
+function regionColour(rgb, w, h, box, fy0, fy1, fx0, fx1) {
+  const x0 = Math.max(0, Math.round(box[0] + box[2] * fx0)), x1 = Math.min(w - 1, Math.round(box[0] + box[2] * fx1));
+  const y0 = Math.max(0, Math.round(box[1] + box[3] * fy0)), y1 = Math.min(h - 1, Math.round(box[1] + box[3] * fy1));
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = (y * w + x) * 3, R = rgb[i], G = rgb[i + 1], B = rgb[i + 2];
+    if (isGreen(R, G, B)) continue;
+    r += R; g += G; b += B; n++;
+  }
+  return n >= 4 ? [r / n, g / n, b / n] : null;
+}
+function kitOf(rgb, w, h, box) {
+  const shirt = regionColour(rgb, w, h, box, 0.15, 0.48, 0.25, 0.75);
+  if (!shirt) return null;
+  return { shirt, shorts: regionColour(rgb, w, h, box, 0.5, 0.66, 0.2, 0.8) };
+}
+
 /* Bilinear resample of a region of an RGB frame.
    src (sw x sh) region [rx, ry, rw, rh] -> either an RGB buffer (ow x oh) or, with tensor=true,
    the model's CHW float tensor (IN_W x IN_H, padded). Used to shrink full-resolution frames for the main
    pass and to zoom into the area around the ball for the ball pass. */
-function resample(src, sw, sh, rx, ry, rw, rh, ow, oh, out, tensor) {
-  const plane = IN_W * IN_H;
+function resample(src, sw, sh, rx, ry, rw, rh, ow, oh, out, tensor, tw = IN_W, th = IN_H) {
+  const plane = tw * th;   // tensor size (3.4: the small follow model is 640 x 384)
   if (tensor) out.fill(114 / 255);
   const sx = rw / ow, sy = rh / oh;
   const x0s = new Int32Array(ow), x1s = new Int32Array(ow), fxs = new Float32Array(ow);
@@ -125,7 +146,7 @@ function resample(src, sw, sh, rx, ry, rw, rh, ow, oh, out, tensor) {
         const top = src[r0 + a + c] + (src[r0 + b + c] - src[r0 + a + c]) * wx;
         const bot = src[r1 + a + c] + (src[r1 + b + c] - src[r1 + a + c]) * wx;
         const v = top + (bot - top) * wy;
-        if (tensor) out[c * plane + y * IN_W + x] = v / 255; else out[(y * ow + x) * 3 + c] = v;
+        if (tensor) out[c * plane + y * tw + x] = v / 255; else out[(y * ow + x) * 3 + c] = v;
       }
     }
   }
@@ -164,4 +185,4 @@ function cameraShift(prev, cur) {
   return [out[0] + sub(v(-1, 0), fv, v(1, 0)), out[1] + sub(v(0, -1), fv, v(0, 1)), fv];   // content at (x,y) in prev is at (x+dx, y+dy) in cur
 }
 
-module.exports = { IN_W, IN_H, frameReader, toTensor, decode, iou, grassAround, shirtColour, resample, greyThumb, cameraShift, TW, TH };
+module.exports = { IN_W, IN_H, frameReader, toTensor, decode, iou, nms, grassAround, shirtColour, kitOf, resample, greyThumb, cameraShift, TW, TH };

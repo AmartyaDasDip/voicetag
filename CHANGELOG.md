@@ -1,5 +1,70 @@
 # TACTIQ ANALYST – changelog
 
+## 3.4.0 – tracking that holds: new AI tracker, camera movement, 🎯 follow a player from one click
+
+Reported: the AI misses players, tracks swap players, markers are not on the players, manual tracking is awkward.
+Everything below was measured on the Spain v England clips (broadcast, 1080p), Fast model, every 2nd frame.
+
+### AI tracking – new tracker (engine/track.js)
+- Every player is followed with a small motion model (Kalman filter on the feet) in which the **camera pan and zoom
+  are taken out first** – before, a pan looked like every player running sideways and the tracker guessed the camera
+  from the players themselves.
+- Detections are matched to players with the **best overall assignment** (Hungarian method) on distance, size and
+  **kit – shirt and shorts colour** (before: shirt only, one at a time, greedy), in two rounds (sure detections first,
+  weak ones only to continue a player).
+- A hidden player is kept for **2 seconds** (was about 1) and found again only where he can really have run.
+- After the pass, **pieces of one player that a longer hide cut apart are joined** – only clear cases: when two
+  team-mates could be the continuation, nothing is joined.
+- Foot points are smoothed (with the camera movement taken out, so a pan is not smoothed away).
+- A fluorescent yellow / green shirt (referee, keeper) was taken for grass, so its colour was lost and tracks could
+  jump onto the referee. Grass is now only clearly green.
+- Result, old → new on the same detections: clip 0 (58 s) 81 → 64 tracks, tracks ending in the middle of the picture
+  42 → 24, sudden jumps (more than half a body height between two looked-at frames, camera taken out) 94 → 4;
+  clip 4 (49 s) 74 → 64, 35 → 25, 86 → 6. Sure detections without a track: 0.2 % in both (no players lost).
+
+### Camera movement (engine/camera.js)
+- Measured at 320 × 180 against the previous frame **near the movement expected** (a broadcast camera pans
+  smoothly), with **zoom**, and checked against a reference frame so small errors do not add up. Before, the best
+  match could jump by one mowing stripe now and then: biggest frame-to-frame jump clip 0 119 → 9 px, clip 4 55 → 9 px;
+  pictures 1 s apart line up better (mean grey difference clip 0 9.7 → 8.0, clip 4 9.7 → 9.0).
+- **Camera cuts** judged on the median of 48 blocks of the picture: an LED advertising board changing its advert is
+  no longer a cut, a real cut is not missed (test clip with 2 cuts: old 1 found, new 2; no false cuts in the 5 clips).
+- The pitch calibration is carried with **zoom** as well as pan (the camera rows now carry the zoom).
+
+### 🎯 Manual tracking: one click follows the player (engine `follow`, renderer/follow.js)
+- With **🎯 click = follow him** (Track tab, on by default) a click on a player is enough: the AI follows him from
+  there and fills in his track while you watch, until he is **lost**, **two players of the same kit overlap** and it
+  is not clear which is which, the **camera cuts**, he **leaves the picture** or your **next own keyframe** is reached.
+  The video stops there – check it and click him again. Esc stops it.
+- It looks in a window around the player at the video's own resolution with a small 640 × 384 model (new file
+  yolo11n_640.onnx, about 3× faster than the full model); the camera movement and his kit tell him apart.
+- Test: three players in a crowded attack (clip 0, 34–54 s): all three stayed on the right player; two for the full
+  20 s, one stopped at 42.1 s when he disappeared behind an opponent. 20 s of video took about 32 s on the 2-core test
+  machine (the full model ~3× longer).
+- Your click is moved onto the player's **feet**. Your own keyframes are never changed. Clicking the right player on
+  an AI track that went wrong re-follows him from there; the AI points are kept aside (✎ → restore AI).
+- Followed points are light blue in the track timeline (orange: found again after a moment of doubt – check it).
+  One Ctrl+Z removes the click and everything followed from it.
+
+### Markers on the players
+- **In-between positions follow the camera**: between two keyframes the player moves in a straight line on the
+  pitch, not on the screen – both points are moved into the current camera position first (when the camera movement
+  is known: 🤖 Auto-detect, 📺 shot scan or 🎯 follow). A player standing still now stays on his spot during a pan.
+- **Overlays are drawn for the picture on the screen**: while the video plays, its clock runs a little ahead of the
+  picture shown (here up to ~26 ms, 90th percentile – more than half a frame); during a pan the markers sat next to
+  the players. Tracking markers and annotations now use the time of the shown picture (requestVideoFrameCallback).
+
+### Look closer at far-away players (AI dialog, optional)
+- The far half of the pitch is also shown to the AI at the video's own resolution, in two halves – for pictures where
+  players are small. Picture of a camera twice as far away (simulated): +16 % people per frame (+28 % sure ones);
+  TV pictures: +5 %. About 3.3× slower; needs a video bigger than 1280 × 720.
+
+### Tests
+- New end-to-end tests: 🎯 follow from a click (start, live points, Esc, feet, one undo), the new tracker in the app
+  (analysis, import, zoom in the camera rows), in-between positions with the camera, calibration carried through a
+  zoom, overlay time while playing.
+- The Windows smoke test now also runs the AI and 🎯 follow on a real football clip (testdata, 720p).
+
 ## 3.3.0 – annotations in the playlist export, said / typed annotations, Electron 44
 
 ### New: ✨ annotations in the playlist export

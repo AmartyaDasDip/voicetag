@@ -58,6 +58,7 @@ async function aiStartDialog() {
     <label class="blk">Look at <select id="aiStride"><option value="1">every frame (slowest, smoothest)</option><option value="2" selected>every 2nd frame (recommended)</option><option value="3">every 3rd frame</option><option value="5">every 5th frame (fastest)</option></select></label>
     <label class="blk">Ball <select id="aiBallMode"><option value="zoom">Find the ball – zoom in for a second look (best, about 2× slower)</option><option value="normal">Find the ball – one look (faster)</option><option value="off">Players only</option></select></label>
     ${(TR.shots || []).length ? `<label class="blk"><input type="checkbox" id="aiWide" checked> Only wide / medium camera shots – skip close-ups, replays and other shots (from the 📺 shot list)</label>` : ''}
+    <label class="blk" title="The far half of the pitch is also shown to the AI at the video's full resolution, in two halves. Helps most when players are small in the picture: in our test with the picture of a camera twice as far away it found 16 % more people per frame, on TV pictures about 5 %. Needs a video bigger than 1280 × 720. Takes about 3 times as long."><input type="checkbox" id="aiCloser"> Look closer at far-away players (about 3× slower)</label>
     <label class="blk"><input type="checkbox" id="aiCpu"> Use the processor only (tick this if the graphics card causes problems)</label>
     <p class="small muted">This PC: ${info.ramGB} GB RAM, ${info.cores} processor threads. ${info.gpu ? 'The graphics card is used automatically when possible (DirectX 12).' : ''} You can keep tagging while it runs.</p>`;
   let opts = null;
@@ -67,7 +68,7 @@ async function aiStartDialog() {
     if (mode === 'io') { start = clipIO.in; d = clipIO.out - clipIO.in; }
     if (mode === 'all') { start = 0; d = dur; }
     d = Math.min(d, Math.max(0.5, dur - start));
-    opts = { start: Math.round(start * 1000) / 1000, duration: Math.round(d * 1000) / 1000, quality: b.querySelector('#aiQ').value, stride: Number(b.querySelector('#aiStride').value), cpuOnly: b.querySelector('#aiCpu').checked, ball: b.querySelector('#aiBallMode').value, wideOnly: !!(b.querySelector('#aiWide') && b.querySelector('#aiWide').checked) };
+    opts = { start: Math.round(start * 1000) / 1000, duration: Math.round(d * 1000) / 1000, quality: b.querySelector('#aiQ').value, stride: Number(b.querySelector('#aiStride').value), cpuOnly: b.querySelector('#aiCpu').checked, closer: !!(b.querySelector('#aiCloser') && b.querySelector('#aiCloser').checked), ball: b.querySelector('#aiBallMode').value, wideOnly: !!(b.querySelector('#aiWide') && b.querySelector('#aiWide').checked) };
   } }]);
   const cb = $('#dlgBody').querySelector('#aiCalNow');
   if (cb) cb.onclick = () => { $('#dlgX').click(); setTimeout(() => openCalibration(null), 300); toast('Click the pitch landmarks you can see – then start 🤖 Auto-detect players again', 'info', 6000); };
@@ -170,7 +171,8 @@ function aiApplyCamera(res, run) {
   if (res.camera && res.camera.length) {
     if (!TR.camera) TR.camera = [];
     TR.camera = TR.camera.map(sg => ({ id: sg.id, pts: sg.pts.filter(p => p[0] < t0 - 0.01 || p[0] > t1 + 0.01) })).filter(sg => sg.pts.length > 1);
-    const bySeg = new Map(); res.camera.forEach(p => { const k = run + ':' + (p[3] || 0); if (!bySeg.has(k)) bySeg.set(k, []); bySeg.get(k).push([p[0], p[1], p[2]]); });
+    // [t, x, y] (+ zoom since 3.4)
+    const bySeg = new Map(); res.camera.forEach(p => { const k = run + ':' + (p[3] || 0); if (!bySeg.has(k)) bySeg.set(k, []); bySeg.get(k).push(p[4] > 0 && p[4] !== 1 ? [p[0], p[1], p[2], p[4]] : [p[0], p[1], p[2]]); });
     bySeg.forEach((pts, id) => { if (pts.length > 1) TR.camera.push({ id, pts }); });
   }
 }

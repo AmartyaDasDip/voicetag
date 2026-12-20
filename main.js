@@ -575,9 +575,54 @@ ipcMain.handle('ai-analyse', async (e, o) => {
     aiProc.on('exit', code => finish({ ok: false, error: 'The AI engine stopped unexpectedly (code ' + code + '). ' + errText.slice(-400) }));
     aiProc.postMessage({ cmd: o.scan ? 'scan' : 'run', opts: { ffmpeg: ff, video: o.video, start, duration, srcW: pr.width, srcH: pr.height, fps: pr.fps || 25,
       model, stride: Math.max(1, Math.min(5, Number(o.stride) || 2)), prefer: o.cpuOnly ? 'cpu' : 'auto',
-      ball: ['off', 'normal', 'zoom'].includes(o.ball) ? o.ball : 'normal', sampleEvery: Number(o.sampleEvery) || 2 } });
+      ball: ['off', 'normal', 'zoom'].includes(o.ball) ? o.ball : 'normal', closer: !!o.closer, sampleEvery: Number(o.sampleEvery) || 2 } });
   });
 });
+// 3.4: follow one player from a click (manual tracking help). Its own background process, kept warm for a few
+// minutes so the next click starts at once; points are sent to the window as they come.
+let followProc = null, followIdle = null, followBusy = null;
+function followProcess() {
+  if (followProc) return followProc;
+  const script = path.join(__dirname, 'engine', 'worker.js').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
+  followProc = utilityProcess.fork(script, [], { serviceName: 'TACTIQ follow', stdio: 'pipe' });
+  let err = '';
+  if (followProc.stderr) followProc.stderr.on('data', d => { err = (err + d).slice(-1500); });
+  followProc.on('message', m => {
+    if (!m || !followBusy) return;
+    const b = followBusy;
+    if (m.type === 'fpoints' || m.type === 'fprogress') { try { b.sender.send('ai-follow', m); } catch (e) { /* window closed */ } }
+    else if (m.type === 'fdone') { followBusy = null; b.resolve(m.result); }
+  });
+  followProc.on('exit', code => { followProc = null; if (followBusy) { const b = followBusy; followBusy = null; b.resolve({ ok: false, error: 'The AI engine stopped (code ' + code + '). ' + err.slice(-300) }); } });
+  return followProc;
+}
+ipcMain.handle('ai-follow', async (e, o) => {
+  if (followBusy) return { ok: false, error: 'Already following a player.' };
+  const ff = ffmpegPath();
+  if (!ff) return { ok: false, error: 'Video tools (ffmpeg) are missing.' };
+  if (!o || !o.video || !allowedMedia.has(path.resolve(o.video))) return { ok: false, error: 'Open the video first.' };
+  // the small 640 x 384 model looks at a window around the player (about 4x faster); the full model if it is missing
+  const small = aiModelPath('yolo11n_640.onnx');
+  const model = small || aiModelPath('yolo11n.onnx');
+  if (!model) return { ok: false, error: 'The AI model files are missing from this installation.' };
+  const pr = await exporter.probe(ff, o.video);
+  if (!pr.width || !pr.height) return { ok: false, error: 'Could not read the video size.' };
+  clearTimeout(followIdle);
+  let proc;
+  try { proc = followProcess(); } catch (er) { return { ok: false, error: 'Could not start the AI engine: ' + er.message }; }
+  const res = await new Promise(resolve => {
+    followBusy = { sender: e.sender, resolve };
+    proc.postMessage({ cmd: 'follow', opts: { ffmpeg: ff, video: o.video, t: Math.max(0, Number(o.t) || 0), x: Number(o.x), y: Number(o.y),
+      stopAt: o.stopAt != null ? Number(o.stopAt) : null, maxSec: Math.max(1, Math.min(120, Number(o.maxSec) || 30)), srcW: pr.width, srcH: pr.height, fps: pr.fps || 25,
+      model, inW: small ? 640 : 1280, inH: small ? 384 : 736, stride: Math.max(1, Math.min(4, Number(o.stride) || 2)), prefer: o.cpuOnly ? 'cpu' : 'auto' } });
+  });
+  // stop the process after 5 idle minutes (it holds the model in memory)
+  followIdle = setTimeout(() => { if (followProc && !followBusy) { try { followProc.kill(); } catch (er) { /* gone */ } followProc = null; } }, 5 * 60000);
+  if (res && res.ok === false && res.error) logLine('error', 'ai', 'follow failed: ' + res.error);
+  return res;
+});
+ipcMain.handle('ai-follow-cancel', async () => { if (followProc && followBusy) { try { followProc.postMessage({ cmd: 'fcancel' }); } catch (e) { /* gone */ } } return true; });
+app.on('will-quit', () => { try { followProc && followProc.kill(); } catch (e) { /* gone */ } });
 ipcMain.handle('ai-cancel', async () => { if (aiProc) { try { aiProc.postMessage({ cmd: 'cancel' }); } catch (e) { /* gone */ } setTimeout(() => { try { aiProc && aiProc.kill(); } catch (e) { /* gone */ } }, 1500); } return true; });
 
 ipcMain.handle('system-info', async () => {

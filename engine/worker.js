@@ -4,8 +4,9 @@
 const os = require('os');
 const path = require('path');
 const fs = require('fs');
-const { IN_W, IN_H, frameReader, toTensor, decode, grassAround, shirtColour, resample, greyThumb, cameraShift, TW, TH } = require('./detect');
-const { Tracker, teamClusters, assignTeam } = require('./track');
+const { IN_W, IN_H, frameReader, toTensor, decode, nms, grassAround, shirtColour, kitOf, resample } = require('./detect');
+const { Tracker, Kal, kitDist, stitch, smooth, teamClusters, assignTeam } = require('./track');
+const { CameraTracker } = require('./camera');
 
 let cancelled = false;
 
@@ -85,17 +86,46 @@ async function analyse(o, progress) {
   const ballMode = o.ball || 'normal';                       // off | normal | zoom
   // zoom mode reads sharper frames (up to 1920 wide) so the ball pass can look closer
   let rw = w, rh = h;
-  if (ballMode === 'zoom' && o.srcW > w * 1.05) { rw = Math.min(o.srcW, 1920) & ~1; rh = Math.round(rw * o.srcH / o.srcW / 2) * 2; }
+  // 3.4 "look closer": the far half of the pitch is also shown to the model in two halves at the video's own
+  // resolution (players far away are small – about 10 % more of them are found on broadcast pictures), 3x slower
+  const closer = !!o.closer && o.srcW > w * 1.05;
+  if ((ballMode === 'zoom' || closer) && o.srcW > w * 1.05) { rw = Math.min(o.srcW, 1920) & ~1; rh = Math.round(rw * o.srcH / o.srcW / 2) * 2; }
   const native = rw !== w;
   const reader = frameReader({ ffmpeg: o.ffmpeg, video: o.video, start: o.start || 0, duration: o.duration, stride, w: rw, h: rh });
   const small = native ? Buffer.alloc(w * h * 3) : null;
   const ZOOM = 2.2, zcw = w / ZOOM, zch = h / ZOOM;            // ball-pass window in analysis pixels
   const zow = IN_W, zoh = Math.min(IN_H, Math.round(IN_W * zch / zcw));
   const zTensor = ballMode === 'zoom' ? new Float32Array(3 * IN_W * IN_H) : null;
-  let est = null, zoomHits = 0, zoomOnly = 0, refThumb = null, refCam = [0, 0], camX = 0, camY = 0, prevThumb = null, camSeg = 0, cuts = 0, lastStep = [0, 0];
-  const cutFrames = [];
-  const tracker = new Tracker({ maxAge: Math.round(30 / stride), minHits: 3, low: 0.12 });
+  let est = null, zoomHits = 0, zoomOnly = 0, camX = 0, camY = 0, camSeg = 0, cuts = 0;
+  const cutFrames = [], camK = [];
+  // 3.4: camera movement with zoom and without stripe jumps; players kept for 2 s while hidden
+  const camT = new CameraTracker();
+  const dump = process.env.DETDUMP ? [] : null;   // development: every frame's detections, to tune the tracker offline
+  const tracker = new Tracker({ maxLost: Math.max(8, Math.round(2 * fps / stride)), minHits: 3, low: 0.12, high: 0.4, perSec: fps / stride });
   const tensorData = new Float32Array(3 * IN_W * IN_H);
+  const tTensor = closer ? new Float32Array(3 * IN_W * IN_H) : null;
+  // two windows side by side over the far part of the pitch (from the first rows with grass), at the video's own
+  // resolution; their players are added to the whole-picture ones where they are not already there
+  const lookCloser = async (big, frame, people) => {
+    let top = 0;
+    for (let y = 0; y < h; y += 4) { let g = 0, n = 0; for (let x = 0; x < w; x += 8) { const i = (y * w + x) * 3; n++; if (frame[i + 1] > 60 && frame[i + 1] > frame[i] * 1.22 && frame[i + 1] > frame[i + 2] * 1.08) g++; } if (g / n > 0.3) { top = y; break; } }
+    const sc = rw / w, tw = Math.round(rw / 2), th = Math.min(rh, Math.round(tw * IN_H / IN_W));
+    const ty = Math.max(0, Math.min(rh - th, Math.round(top * sc - 0.04 * rh)));
+    const extra = [];
+    for (const tx of [0, rw - tw]) {
+      resample(big, rw, rh, tx, ty, tw, th, IN_W, IN_H, tTensor, true);
+      const to = (await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', tTensor, [1, 3, IN_H, IN_W]) }))[session.outputNames[0]];
+      const f = tw / IN_W / sc;
+      decode(to, to.dims[2], { personConf: o.personConf || 0.12, ballConf: 2 }).people.forEach(d => {
+        // a box cut by the window edge is left to the whole-picture look
+        if (d.box[0] < 2 || d.box[0] + d.box[2] > IN_W - 2 || d.box[1] < 2 || d.box[1] + d.box[3] > IN_H - 2) return;
+        extra.push({ box: [tx / sc + d.box[0] * f, ty / sc + d.box[1] * f, d.box[2] * f, d.box[3] * f], conf: d.conf, cls: 'person' });
+      });
+    }
+    // the same player seen in both looks: keep the whole-picture box (feet close together = one player)
+    const add = nms(extra, 0.5).filter(e => !people.some(p => { const fx = p.box[0] + p.box[2] / 2, fy = p.box[1] + p.box[3]; return Math.abs(e.box[0] + e.box[2] / 2 - fx) < Math.max(p.box[2], e.box[2]) * 0.6 && Math.abs(e.box[1] + e.box[3] - fy) < Math.max(p.box[3], e.box[3]) * 0.35; }));
+    return people.concat(add);
+  };
   const ballFrames = [], camera = [];
   let k = 0, t0 = Date.now(), dets = 0;
   try {
@@ -105,22 +135,12 @@ async function analyse(o, progress) {
       if (!big) break;
       const frame = native ? resample(big, rw, rh, 0, 0, rw, rh, w, h, small, false) : big;
       toTensor(frame, w, h, tensorData);
-      // camera position (cumulative pan) so the ball path can tell a still object from a moving camera
-      const thumb = greyThumb(frame, w, h);   // always: the app uses the camera movement to carry calibrations
-      if (thumb) {
-        // a camera cut (the picture no longer matches the previous frame) starts a new camera segment
-        // (similar wide shots can match fairly well, but the picture then 'jumps' – a pan never does that)
-        if (prevThumb) {
-          const cs = cameraShift(prevThumb, thumb), jump = Math.abs(cs[0] - lastStep[0]) + Math.abs(cs[1] - lastStep[1]);
-          if (cs[2] > 12 || (cs[2] > 6 && jump > 8)) { camSeg++; cuts++; cutFrames.push(k); refThumb = null; refCam = [0, 0]; lastStep = [0, 0]; tracker.interrupt(); }
-          else lastStep = [cs[0], cs[1]];
-        }
-        prevThumb = thumb;
-        // measured against a reference frame (not the previous one) so small pans do not get lost in rounding
-        const sh = cameraShift(refThumb, thumb);
-        camX = refCam[0] + sh[0] / TW; camY = refCam[1] + sh[1] / TH;
-        if (!refThumb || Math.abs(sh[0]) > 14 || Math.abs(sh[1]) > 7 || sh[2] > 18) { refThumb = thumb; refCam = [camX, camY]; }
-      }
+      // camera movement (pan, tilt, zoom) and cuts: the tracker takes it out of the players' movement, the ball path
+      // tells a still object from a moving camera, and the app carries the pitch calibration along with it
+      const mv = camT.push(frame, w, h);
+      if (mv.cut) { camSeg = mv.seg; cuts++; cutFrames.push(k); tracker.interrupt(); }
+      camX = mv.cum[0]; camY = mv.cum[1];
+      camK.push({ seg: mv.seg, x: mv.cum[0] * w, y: mv.cum[1] * h, z: mv.zoom });
       const feeds = () => ({ [session.inputNames[0]]: new ort.Tensor('float32', tensorData, [1, 3, IN_H, IN_W]) });
       let out;
       try { out = await session.run(feeds()); }
@@ -132,10 +152,12 @@ async function analyse(o, progress) {
       const o0 = out[session.outputNames[0]];
       // weak detections (0.12+) only continue existing tracks (tracker 'low' set) – players in an odd pose or half hidden are kept (3.1)
       const res = decode(o0, o0.dims[2], { personConf: o.personConf || 0.12, ballConf: o.ballConf || 0.12 });
+      if (closer) res.people = await lookCloser(big, frame, res.people);
       const people = res.people.filter(d => d.box[3] >= 8 && d.box[3] < h * 0.5 && d.box[1] + d.box[3] <= h + 2 && grassAround(frame, w, h, d.box) >= 0.3);
-      people.forEach(d => { d.colour = shirtColour(frame, w, h, d.box); });
+      people.forEach(d => { d.colour = shirtColour(frame, w, h, d.box); d.kit = kitOf(frame, w, h, d.box); });
       dets += people.length;
-      tracker.update(people, k);
+      tracker.update(people, k, { dx: mv.dx * w, dy: mv.dy * h, zs: mv.zs, cx: w / 2, cy: h / 2 });
+      if (dump) dump.push({ k, t: reader.times[k], mv: { dx: mv.dx, dy: mv.dy, zs: mv.zs, cut: mv.cut, cum: mv.cum, zoom: mv.zoom, seg: mv.seg }, people: people.map(d => ({ box: d.box.map(v => Math.round(v * 10) / 10), conf: Math.round(d.conf * 1000) / 1000, colour: d.colour && d.colour.map(Math.round), kit: d.kit && { shirt: d.kit.shirt.map(Math.round), shorts: d.kit.shorts && d.kit.shorts.map(Math.round) } })) });
       const okBall = b => b.box[2] < 30 && b.box[3] < 30 && b.box[2] > 1.2 && grassAround(frame, w, h, [b.box[0], b.box[1] - 4, b.box[2], b.box[3] + 4]) >= 0.25;
       let cands = ballMode === 'off' ? [] : res.balls.filter(okBall).slice(0, 4)
         .map(b => ({ x: (b.box[0] + b.box[2] / 2) / w, y: (b.box[1] + b.box[3] / 2) / h, conf: b.conf, z: 0 }));
@@ -174,13 +196,16 @@ async function analyse(o, progress) {
         }
       }
       ballFrames.push({ k, cands, feet, cam: [camX, camY] });
-      camera.push([camX, camY, camSeg]);
+      camera.push([camX, camY, camSeg, mv.zoom]);
       k++;
       if (progress && (k % 3 === 0 || k === 1)) { const el = (Date.now() - t0) / 1000; progress({ done: k, total, speed: k / el, eta: (total - k) / (k / el) }); }
     }
   } finally { reader.kill(); }
   if (!k) throw new Error('No frames could be read from the video. ' + reader.error().slice(-300));
-  const raw = tracker.all();
+  if (dump) fs.writeFileSync(process.env.DETDUMP, JSON.stringify({ w, h, fps, stride, start: o.start || 0, frames: dump }));
+  // pieces of one player cut by a longer hide are joined; foot points smoothed with the camera movement taken out
+  const raw = stitch(tracker.all(), camK, { cx: w / 2, cy: h / 2, fps, stride });
+  smooth(raw, camK, w / 2, h / 2);
   const cl = teamClusters(raw);
   // real frame times when ffmpeg reported them (variable frame rate safe), otherwise frame count / fps
   const tOf = f => Math.round(((o.start || 0) + (reader.times.length > f ? reader.times[f] : f * stride / fps)) * 1000) / 1000;
@@ -189,7 +214,7 @@ async function analyse(o, progress) {
     const f0 = t.points[0].frame;
     return { id: t.id, team: team.team, colour: t.colour ? t.colour.map(Math.round) : null,
       interrupted: !!t.cutAfter, afterCut: cutFrames.some(c => f0 >= c && f0 - c <= Math.ceil(fps / stride)),
-      points: t.points.map(p => ({ t: tOf(p.frame), x: Math.round((p.box[0] + p.box[2] / 2) / w * 10000) / 10000, y: Math.round((p.box[1] + p.box[3]) / h * 10000) / 10000,
+      points: t.points.map(p => ({ t: tOf(p.frame), x: Math.round((p.fx != null ? p.fx : p.box[0] + p.box[2] / 2) / w * 10000) / 10000, y: Math.round((p.fy != null ? p.fy : p.box[1] + p.box[3]) / h * 10000) / 10000,
         conf: Math.round(p.conf * 100) / 100, box: p.box.map((v, i) => Math.round(v / (i % 2 ? h : w) * 10000) / 10000) })) };
   }).filter(t => t.points.length >= 4);
   // the ball is judged against real players only (teams A/B), not stewards or camera operators by the touchline
@@ -201,11 +226,11 @@ async function analyse(o, progress) {
   const el = (Date.now() - t0) / 1000;
   return { ok: true, tracks, ball: balls.map(b => ({ t: tOf(b.k), x: Math.round(b.x * 10000) / 10000, y: Math.round(b.y * 10000) / 10000, conf: Math.round(b.conf * 100) / 100 })),
     // camera movement per analysed frame (picture content shift, in fractions of the frame), for carrying calibrations
-    camera: camera.map((c, f) => [tOf(f), Math.round(c[0] * 1e5) / 1e5, Math.round(c[1] * 1e5) / 1e5, c[2]]),
+    camera: camera.map((c, f) => [tOf(f), Math.round(c[0] * 1e5) / 1e5, Math.round(c[1] * 1e5) / 1e5, c[2], Math.round(c[3] * 1e5) / 1e5]),
     cameraCuts: cuts, cutTimes: cutFrames.map(tOf),
     clusters: cl ? cl.centres.map(c => c.map(Math.round)) : null,
     ballStats: { mode: ballMode, frames: k, found: balls.length, coverage: Math.round(balls.length / Math.max(1, k) * 1000) / 10, zoomHits, zoomOnly, fromZoom: balls.filter(b => b.z === 1).length, readSize: [rw, rh] },
-    meta: { timing: reader.times.length >= k ? 'frame timestamps' : 'frame rate', model: path.basename(o.model), provider, frames: k, stride, fps, seconds: Math.round(el * 10) / 10, framesPerSecond: Math.round(k / el * 10) / 10, detections: dets, analysisSize: [w, h], start: o.start || 0, duration: o.duration } };
+    meta: { timing: reader.times.length >= k ? 'frame timestamps' : 'frame rate', model: path.basename(o.model), provider, closer, frames: k, stride, fps, seconds: Math.round(el * 10) / 10, framesPerSecond: Math.round(k / el * 10) / 10, detections: dets, analysisSize: [w, h], start: o.start || 0, duration: o.duration } };
 }
 
 /* ---------------------------------------------------------------- SHOT SCAN (phase 0.8)
@@ -229,24 +254,17 @@ async function scan(o, progress) {
   const total = Math.max(1, Math.floor((o.duration || 1) * fps / stride));
   const tensor = new Float32Array(3 * IN_W * IN_H), up = IN_W / w, uh = Math.round(h * up);
   const camera = [], cutFrames = [0], samples = [];
-  let k = 0, refThumb = null, refCam = [0, 0], prevThumb = null, lastStep = [0, 0], seg = 0, lastSample = -1e9, segStart = 0, t0 = Date.now();
+  let k = 0, seg = 0, lastSample = -1e9, segStart = 0, t0 = Date.now();
+  const camT = new CameraTracker();
   const tAt = f => (o.start || 0) + (reader.times.length > f ? reader.times[f] : f * stride / fps);
   try {
     for (;;) {
       if (cancelled) throw new Error('cancelled');
       const frame = await reader.next();
       if (!frame) break;
-      const thumb = greyThumb(frame, w, h);
-      if (prevThumb) {
-        const cs = cameraShift(prevThumb, thumb), jump = Math.abs(cs[0] - lastStep[0]) + Math.abs(cs[1] - lastStep[1]);
-        if (cs[2] > 12 || (cs[2] > 6 && jump > 8)) { seg++; cutFrames.push(k); refThumb = null; refCam = [0, 0]; lastStep = [0, 0]; segStart = k; }
-        else lastStep = [cs[0], cs[1]];
-      }
-      prevThumb = thumb;
-      const sh = cameraShift(refThumb, thumb);
-      const cx = refCam[0] + sh[0] / TW, cy = refCam[1] + sh[1] / TH;
-      if (!refThumb || Math.abs(sh[0]) > 14 || Math.abs(sh[1]) > 7 || sh[2] > 18) { refThumb = thumb; refCam = [cx, cy]; }
-      camera.push([cx, cy, seg]);
+      const mv = camT.push(frame, w, h);
+      if (mv.cut) { seg = mv.seg; cutFrames.push(k); segStart = k; }
+      camera.push([mv.cum[0], mv.cum[1], seg, mv.zoom]);
       // look at the picture: just after a cut, then every `every` seconds
       const sinceCut = k - segStart, tk = k * stride / fps;
       if (sinceCut === 2 || tk - lastSample >= every) {
@@ -276,8 +294,125 @@ async function scan(o, progress) {
   }
   const el = (Date.now() - t0) / 1000;
   return { ok: true, kind: 'scan', segments,
-    camera: camera.map((c, f) => [Math.round(tAt(f) * 1000) / 1000, Math.round(c[0] * 1e5) / 1e5, Math.round(c[1] * 1e5) / 1e5, c[2]]),
+    camera: camera.map((c, f) => [Math.round(tAt(f) * 1000) / 1000, Math.round(c[0] * 1e5) / 1e5, Math.round(c[1] * 1e5) / 1e5, c[2], Math.round(c[3] * 1e5) / 1e5]),
     meta: { frames: k, stride, fps, seconds: Math.round(el * 10) / 10, framesPerSecond: Math.round(k / el * 10) / 10, provider, start: o.start || 0, duration: o.duration, looks: samples.length } };
+}
+
+/* ---------------------------------------------------------------- FOLLOW ONE PLAYER (3.4)
+   Manual tracking help: the analyst clicks a player once, the engine follows him frame by frame from there – a
+   detector look in a window around where he should be (at the video's own resolution, so small players are seen
+   better), the camera movement taken out, his kit and his motion telling him apart from team-mates – until he is
+   lost, two players of the same kit overlap and it is not clear which is which, the camera cuts, he leaves the
+   picture, or the next keyframe the analyst set himself is reached. The analyst checks and clicks again there. */
+let followCancelled = false, followSession = null;
+async function follow(o, emit) {
+  const ort = require('onnxruntime-node');
+  if (!followSession || followSession.model !== o.model || followSession.prefer !== o.prefer) {
+    const s = await createSession(ort, o.model, o.prefer);
+    followSession = { session: s.session, provider: s.provider, model: o.model, prefer: o.prefer };
+  }
+  const { session } = followSession;
+  const fps = o.fps || 25, stride = Math.max(1, o.stride || 2), perSec = fps / stride;
+  // read at the video's own size (up to 1920 wide): the window around the player is cut from it. The window is
+  // shown to the model a third bigger than it is (small players are found better); the small 640 x 384 model
+  // (when installed) needs a window of 480 x 288 – about four times faster than the full-size model
+  const MW = o.inW || IN_W, MH = o.inH || IN_H;
+  const rw = Math.min(o.srcW, 1920) & ~1, rh = Math.round(rw * o.srcH / o.srcW / 2) * 2;
+  const winFor = h => { let cw = Math.min(rw, Math.max(Math.round(MW * 0.75), Math.round(h * 4.5))), ch = Math.round(cw * MH / MW); if (ch > rh) { ch = rh; cw = Math.round(ch * MW / MH); } return [cw, ch]; };
+  let [cw, ch] = winFor(0);
+  const maxSec = Math.max(1, Math.min(120, o.maxSec || 30));
+  // start half a frame early: seeking to the exact time of the shown picture can land on the next one
+  const t0 = Math.max(0, o.t - 0.5 / fps);
+  const reader = frameReader({ ffmpeg: o.ffmpeg, video: o.video, start: t0, duration: maxSec, stride, w: rw, h: rh });
+  const tensor = new Float32Array(3 * MW * MH), camT = new CameraTracker();
+  const look = async (big, cx, cy) => {
+    const zx = Math.max(0, Math.min(rw - cw, cx - cw / 2)), zy = Math.max(0, Math.min(rh - ch, cy - ch / 2));
+    resample(big, rw, rh, zx, zy, cw, ch, MW, MH, tensor, true, MW, MH);
+    const out = (await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', tensor, [1, 3, MH, MW]) }))[session.outputNames[0]];
+    const f = cw / MW;
+    return decode(out, out.dims[2], { personConf: 0.15, ballConf: 2 }).people
+      .map(d => ({ box: [zx + d.box[0] * f, zy + d.box[1] * f, d.box[2] * f, d.box[3] * f], conf: d.conf }))
+      .filter(d => d.box[3] >= 8 && grassAround(big, rw, rh, d.box) >= 0.25)
+      .map(d => Object.assign(d, { kit: kitOf(big, rw, rh, d.box) }));
+  };
+  const feet = b => [b[0] + b[2] / 2, b[1] + b[3]];
+  const tOf = k => Math.round((t0 + (reader.times.length > k ? reader.times[k] : k * stride / fps)) * 1000) / 1000;
+  const pts = [], camK = [];
+  let k = 0, tg = null, lost = 0, unsure = 0, reason = 'limit', sent = 0;
+  const flush = force => { if (pts.length - sent >= 4 || (force && pts.length > sent)) { emit({ type: 'fpoints', points: pts.slice(sent) }); sent = pts.length; } };
+  try {
+    for (;;) {
+      if (followCancelled) { reason = 'stopped'; break; }
+      const big = await reader.next();
+      if (!big) { reason = k ? 'end' : 'noframes'; break; }
+      const mv = camT.push(big, rw, rh), t = tOf(k);
+      camK.push([t, mv.cum[0], mv.cum[1], mv.seg, mv.zoom]);
+      if (k && mv.cut) { reason = 'cut'; break; }
+      if (o.stopAt != null && k && t >= o.stopAt - 0.02) { reason = 'keyframe'; break; }
+      if (!tg) {
+        // the click: the player whose feet are nearest (snaps the point onto his feet)
+        const cx = o.x * rw, cy = o.y * rh;
+        const ds = (await look(big, cx, cy - ch * 0.15)).map(d => { const f = feet(d.box); return { d, dist: Math.hypot(f[0] - cx, (f[1] - cy) * 1.3) / Math.max(d.box[3], 12) }; })
+          .filter(x => x.dist < 0.9).sort((a, b) => a.dist - b.dist);
+        if (!ds.length) { reason = 'noplayer'; break; }
+        const d = ds[0].d, f = feet(d.box);
+        tg = { kx: new Kal(f[0]), ky: new Kal(f[1]), h: d.box[3], w: d.box[2], kit: d.kit };
+        pts.push({ t, x: f[0] / rw, y: f[1] / rh, conf: Math.round(d.conf * 100) / 100, box: d.box.map((v, i) => v / (i % 2 ? rh : rw)), k });
+        k++; continue;
+      }
+      // predict with the camera movement taken out
+      const sx = (mv.zs - 1) * (tg.kx.x - rw / 2) + mv.dx * rw, sy = (mv.zs - 1) * (tg.ky.x - rh / 2) + mv.dy * rh;
+      if (lost || unsure) { tg.kx.v *= 0.85; tg.ky.v *= 0.85; }
+      tg.kx.predict(0.035 * tg.h, sx); tg.ky.predict(0.03 * tg.h, sy); tg.h *= mv.zs; tg.w *= mv.zs;
+      const px = tg.kx.x, py = tg.ky.x, h = tg.h;
+      if (px < -h * 0.3 || px > rw + h * 0.3 || py < h * 0.3 || py > rh + h * 0.4) { reason = 'out'; break; }
+      [cw, ch] = winFor(h);
+      const ds = await look(big, px, py - h * 0.5);
+      const gone = lost + unsure;
+      const cand = ds.map(d => {
+        const f = feet(d.box), ex = f[0] - px, ey = f[1] - py;
+        const s1 = Math.sqrt(tg.kx.P[0][0]) + 0.12 * h, s2 = Math.sqrt(tg.ky.P[0][0]) + 0.1 * h;
+        const md = Math.hypot(ex / s1, ey / s2), lim = 3.2 * (gone > 1 ? 1.3 : 1);
+        if (md > lim) return null;
+        if (gone > 2 && Math.hypot(ex, ey * 1.3) > h * (0.6 + 2.5 * (gone - 1) / perSec)) return null;
+        const hr = d.box[3] / h; if (hr > 1.9 || hr < 0.5) return null;
+        const kd = kitDist(tg.kit, d.kit); if (kd != null && kd > (gone > 2 ? 62 : 95)) return null;
+        return { d, f, kd, c: md / lim + (kd != null ? 0.6 * kd / 95 : 0.45) + 0.2 * Math.abs(Math.log(hr)) };
+      }).filter(Boolean).sort((a, b) => a.c - b.c);
+      const best = cand[0], second = cand[1];
+      // two players of the same kit on top of each other and nothing to tell them apart: wait (keep predicting)
+      const amb = best && second && second.c - best.c < 0.18 && (best.kd == null || second.kd == null || kitDist(best.d.kit, second.d.kit) < 45) &&
+        Math.hypot(best.f[0] - second.f[0], best.f[1] - second.f[1]) < h * 0.9;
+      if (best && !amb) {
+        const r = Math.max(1.2, 0.06 * h);
+        tg.kx.update(best.f[0], r); tg.ky.update(best.f[1], r * 0.8);
+        tg.h = tg.h * 0.7 + best.d.box[3] * 0.3; tg.w = tg.w * 0.7 + best.d.box[2] * 0.3;
+        if (best.d.kit && tg.kit) tg.kit = { shirt: tg.kit.shirt.map((c, i) => c * 0.9 + best.d.kit.shirt[i] * 0.1), shorts: tg.kit.shorts && best.d.kit.shorts ? tg.kit.shorts.map((c, i) => c * 0.9 + best.d.kit.shorts[i] * 0.1) : tg.kit.shorts };
+        else if (best.d.kit) tg.kit = best.d.kit;
+        // after a moment of doubt the first sure point is marked, so it is easy to check
+        pts.push({ t, x: best.f[0] / rw, y: best.f[1] / rh, conf: Math.round(best.d.conf * 100) / 100, box: best.d.box.map((v, i) => v / (i % 2 ? rh : rw)), k, check: gone > 2 ? 1 : undefined });
+        lost = 0; unsure = 0;
+      } else if (amb) { if (++unsure > Math.max(3, Math.round(0.6 * perSec))) { reason = 'unsure'; break; } }
+      else if (++lost > Math.max(4, Math.round(0.8 * perSec))) { reason = 'lost'; break; }
+      flush(false);
+      k++;
+      if (k % 6 === 0) emit({ type: 'fprogress', t });
+    }
+  } finally { reader.kill(); }
+  // smooth the foot points with the camera movement taken out (as in the full analysis)
+  if (pts.length > 2) {
+    const W = (kk, x, y) => { const c = camK[kk]; return [0.5 + (x - 0.5 - c[1]) / c[4], 0.5 + (y - 0.5 - c[2]) / c[4]]; };
+    const F = (kk, X, Y) => { const c = camK[kk]; return [0.5 + c[4] * (X - 0.5) + c[1], 0.5 + c[4] * (Y - 0.5) + c[2]]; };
+    const w = pts.map(p => W(p.k, p.x, p.y));
+    pts.forEach((p, i) => {
+      let sx = 0, sy = 0, sw = 0;
+      for (let j = -2; j <= 2; j++) { const q = pts[i + j]; if (!q || Math.abs(q.k - p.k) > Math.abs(j) + 1) continue; const g = j === 0 ? 3 : Math.abs(j) === 1 ? 2 : 1; sx += w[i + j][0] * g; sy += w[i + j][1] * g; sw += g; }
+      if (i === 0) return;   // the clicked frame stays where the player's feet are
+      const s = F(p.k, sx / sw, sy / sw); p.sx = s[0]; p.sy = s[1];
+    });
+  }
+  return { ok: true, reason, points: pts.map(p => ({ t: p.t, x: Math.round((p.sx != null ? p.sx : p.x) * 10000) / 10000, y: Math.round((p.sy != null ? p.sy : p.y) * 10000) / 10000, conf: p.conf, check: p.check })),
+    last: pts.length ? pts[pts.length - 1].t : null, camera: camK, provider: followSession.provider, frames: k };
 }
 
 // Electron background process
@@ -285,6 +420,13 @@ if (process.parentPort) {
   process.parentPort.on('message', async e => {
     const m = e.data || {};
     if (m.cmd === 'cancel') { cancelled = true; return; }
+    if (m.cmd === 'fcancel') { followCancelled = true; return; }
+    if (m.cmd === 'follow') {
+      followCancelled = false;
+      try { const r = await follow(m.opts, x => process.parentPort.postMessage(x)); process.parentPort.postMessage({ type: 'fdone', result: r }); }
+      catch (err) { process.parentPort.postMessage({ type: 'fdone', result: { ok: false, error: String(err && err.message || err) } }); }
+      return;
+    }
     if (m.cmd === 'scan') {
       cancelled = false;
       try { const r = await scan(m.opts, p => process.parentPort.postMessage({ type: 'progress', ...p })); process.parentPort.postMessage({ type: 'result', result: r }); }
@@ -306,16 +448,22 @@ if (process.parentPort) {
   try { execFileSync(ff, ['-hide_banner', '-i', video]); } catch (e) { info = String(e.stderr || ''); }
   const wh = /, (\d{2,5})x(\d{2,5})[ ,\[]/.exec(info), fpsm = /([\d.]+) fps/.exec(info), dm = /Duration: (\d+):(\d+):([\d.]+)/.exec(info);
   const dur = duration ? Number(duration) : (dm ? Number(dm[1]) * 3600 + Number(dm[2]) * 60 + Number(dm[3]) : 10);
-  if (process.env.SCAN) {
+  if (process.env.FOLLOW) {   // FOLLOW=x,y (feet, fractions of the frame) [STOPAT=t]
+    const [fx, fy] = process.env.FOLLOW.split(',').map(Number);
+    follow({ ffmpeg: ff, video, t: Number(start), x: fx, y: fy, maxSec: dur, inW: /_640/.test(model) ? 640 : 1280, inH: /_640/.test(model) ? 384 : 736, srcW: Number(wh[1]), srcH: Number(wh[2]), fps: Number(fpsm[1]), model, stride: Number(stride), stopAt: process.env.STOPAT ? Number(process.env.STOPAT) : null },
+      m => { if (m.type === 'fpoints') process.stderr.write(`\r${m.points[m.points.length - 1].t.toFixed(2)} s   `); })
+      .then(r => { fs.writeFileSync(out, JSON.stringify(r)); console.error(`\n${r.reason} after ${r.frames} frames, ${r.points.length} points, last ${r.last}`); })
+      .catch(e => { console.error('FAILED', e); process.exit(1); });
+  } else if (process.env.SCAN) {
     scan({ ffmpeg: ff, video, start: Number(start), duration: dur, srcW: Number(wh[1]), srcH: Number(wh[2]), fps: Number(fpsm[1]), model, stride: Number(stride) },
       p => process.stderr.write(`\r${p.done}/${p.total} frames  ${p.speed.toFixed(1)} f/s   `))
       .then(r => { fs.writeFileSync(out, JSON.stringify(r)); console.error('\n' + JSON.stringify(r.meta)); r.segments.forEach(sg => console.error(`${sg.t0.toFixed(2)}–${sg.t1.toFixed(2)} ${sg.type}  ` + sg.looks.map(l => `${l.type}(n${l.n} med${l.medH} max${l.maxH} g${l.green})`).join(' '))); })
       .catch(e => { console.error('FAILED', e); process.exit(1); });
   } else
-  analyse({ ffmpeg: ff, video, start: Number(start), duration: dur, srcW: Number(wh[1]), srcH: Number(wh[2]), fps: Number(fpsm[1]), model, stride: Number(stride), ball },
+  analyse({ ffmpeg: ff, video, start: Number(start), duration: dur, srcW: Number(wh[1]), srcH: Number(wh[2]), fps: Number(fpsm[1]), model, stride: Number(stride), ball, closer: !!process.env.CLOSER },
     p => process.stderr.write(`\r${p.done}/${p.total} frames  ${p.speed.toFixed(1)} f/s  eta ${Math.round(p.eta)}s   `))
     .then(r => { fs.writeFileSync(out, JSON.stringify(r)); console.error('\n' + JSON.stringify(r.meta) + '\ntracks: ' + r.tracks.length + ' (A ' + r.tracks.filter(t => t.team === 'A').length + ', B ' + r.tracks.filter(t => t.team === 'B').length + ', other ' + r.tracks.filter(t => t.team === 'other').length + ') ball points: ' + r.ball.length + ' clusters ' + JSON.stringify(r.clusters) + '\nball ' + JSON.stringify(r.ballStats)); })
     .catch(e => { console.error('FAILED', e); process.exit(1); });
 }
 
-module.exports = { analyse, scan, shotType };
+module.exports = { analyse, scan, follow, shotType };

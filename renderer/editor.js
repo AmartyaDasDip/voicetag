@@ -265,7 +265,7 @@ function renderEditorBox() {
     <button class="small" id="edLog" title="Every change made by hand to AI data">📝 Corrections (${(TR.log || []).length})</button>
     <label class="small" title="Show where the AI had every corrected point"><input type="checkbox" id="edOrig" ${TR.settings.showOrig ? 'checked' : ''}> show AI originals (${nCorr})</label>
     <label class="small"><input type="checkbox" id="edTl" ${TR.settings.timeline !== false ? 'checked' : ''}> track timeline</label></div>
-    ${TR.settings.timeline !== false && TR.tracks.some(x => x.points.length) ? '<canvas id="trkTimeline" title="Track timeline – click a row to select the track and jump there. Green AI, orange unsure AI, blue by hand, magenta tick = corrected, grey = estimated between points, empty = no position."></canvas>' : ''}`;
+    ${TR.settings.timeline !== false && TR.tracks.some(x => x.points.length) ? '<canvas id="trkTimeline" title="Track timeline – click a row to select the track and jump there. Green AI, orange unsure AI, blue by hand, light blue 🎯 followed from your click, magenta tick = corrected, grey = estimated between points, empty = no position."></canvas>' : ''}`;
   box.innerHTML = html;
   const b = (id, fn) => { const x = box.querySelector(id); if (x) x.onclick = fn; };
   const who = () => { const p = playerFromText(box.querySelector('#edWho').value, tk.team === 'Neutral' ? '' : tk.team); if (!p) { toast('No squad player matches that', 'bad'); return; } assignIdentity(tk, p); };
@@ -339,7 +339,7 @@ function drawTrackTimeline() {
       const marks = [];
       for (let k = 0; k < pts.length; k++) {
         const p = pts[k], n = pts[k + 1];
-        const col = p.vis !== 'v' ? '#777' : p.src === 'manual' ? (p.orig ? '#ff4fd8' : '#4da3ff') : p.conf != null && p.conf < 0.4 ? '#f5b041' : '#2ecc71';
+        const col = p.vis !== 'v' ? '#777' : p.src === 'manual' ? (p.orig ? '#ff4fd8' : '#4da3ff') : p.src === 'follow' ? (p.check ? '#f5b041' : '#7fd6ff') : p.conf != null && p.conf < 0.4 ? '#f5b041' : '#2ecc71';
         const x0 = X(p.t);
         if (n && p.vis === 'v' && n.vis === 'v' && n.t - p.t <= gapMax) { const dense = n.t - p.t <= 0.35; add(x0, X(n.t), dense ? col : '#9aa5b5', dense ? 0.95 : 0.35, 1); }
         else add(x0, x0 + 1.5, col, 1, 1.5);

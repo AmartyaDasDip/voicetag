@@ -438,7 +438,7 @@ function annPlace() {
 }
 function paintAnnotations() {
   if (!hasVideo()) { annView.classList.add('hidden'); return; }
-  const t = video.currentTime, any = Ann.on || annActive(t).length;
+  const t = typeof shownTime === 'function' ? shownTime() : video.currentTime, any = Ann.on || annActive(t).length;
   annView.classList.toggle('hidden', !any);
   if (!any) return;
   // palette open but tracking mode on and no tool chosen: the clicks belong to the tracking layer underneath

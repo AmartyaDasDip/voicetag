@@ -72,7 +72,7 @@ function importShots(res, o) {
   if (res.camera && res.camera.length) {
     const scanId = 'scan' + Date.now().toString(36);
     TR.camera = (TR.camera || []).map(sg => ({ id: sg.id, pts: sg.pts.filter(p => p[0] < t0 - 0.01 || p[0] > t1 + 0.01) })).filter(sg => sg.pts.length > 1);
-    const by = new Map(); res.camera.forEach(p => { const k = scanId + ':' + (p[3] || 0); if (!by.has(k)) by.set(k, []); by.get(k).push([p[0], p[1], p[2]]); });
+    const by = new Map(); res.camera.forEach(p => { const k = scanId + ':' + (p[3] || 0); if (!by.has(k)) by.set(k, []); by.get(k).push(p[4] > 0 && p[4] !== 1 ? [p[0], p[1], p[2], p[4]] : [p[0], p[1], p[2]]); });
     // scan segments go first: later AI runs (more precise) take priority where they overlap
     TR.camera = [...by.entries()].filter(([, pts]) => pts.length > 1).map(([id, pts]) => ({ id, pts })).concat(TR.camera);
   }

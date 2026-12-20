@@ -266,6 +266,32 @@ const step = async (name, fn) => { const t = Date.now(); try { await fn(); } cat
       check('opens and plays ' + f, ok && plays, await h.ev(() => JSON.stringify({ name: videoInfo.name, d: video.duration, play: videoInfo.playPath })));
     }
   });
+  // 3.4: the tracker and 🎯 follow on real football pictures (Spain v England, 720p, from testdata/)
+  await step('tracking', async () => {
+    const clip = path.join(REPO, 'testdata', 'clips', '54_22_build-up_54_37_attacking_1.mp4');
+    if (!fs.existsSync(clip)) { check('football test clip present', false, clip); return; }
+    fs.copyFileSync(clip, path.join(MEDIA, 'football.mp4'));
+    await h.open(path.join(MEDIA, 'football.mp4')); await page.click('#btnLoad');
+    await h.wait(800); if (await h.ev(() => !document.querySelector('#dlg').classList.contains('hidden'))) await page.click('#dlgFoot .primary').catch(() => {});
+    const ok = await h.waitFor(() => videoInfo && videoInfo.name === 'football.mp4' && video.readyState >= 2, 60000);
+    check('football clip opens', ok);
+    await page.click('[data-tab=track]').catch(() => {}); await h.wait(300);
+    const run = await h.ev(async () => { const t0 = Date.now(); const r = await aiRunPieces({ start: 2, duration: 4, quality: 'fast', stride: 2, ball: 'off' }); return { ok: !!(r && r.ok), err: r && r.error, tracks: r && r.tracks ? r.tracks.length : 0, teams: r && r.tracks ? [r.tracks.filter(t => t.team === 'A').length, r.tracks.filter(t => t.team === 'B').length] : null, provider: r && r.meta && r.meta.provider, fps: r && r.meta && r.meta.framesPerSecond, cam: r && r.camera ? r.camera.length : 0, sec: (Date.now() - t0) / 1000 }; });
+    note('ai tracking', run);
+    check('AI finds and follows the players (both teams)', run.ok && run.tracks >= 15 && run.teams[0] >= 6 && run.teams[1] >= 6 && run.cam > 40, JSON.stringify(run));
+    // one click on a player (a little above his feet) → the AI follows him
+    const f = await h.ev(async () => {
+      video.pause(); video.currentTime = 2.013; await new Promise(r => setTimeout(r, 500));
+      const tk = newTrack({ team: 'Home', label: 'F1' }); TR.sel = tk.id;
+      setPoint(tk, video.currentTime, { x: 0.6612, y: 0.495, src: 'manual', vis: 'v' });
+      TR.settings.followMax = 3; const t0 = Date.now();
+      await startFollow(tk, video.currentTime, 0.6612, 0.495);
+      const p0 = tk.points[0];
+      return { n: tk.points.length, follow: tk.points.filter(p => p.src === 'follow').length, snapped: !!p0.snapped, y0: p0.y, last: tk.points[tk.points.length - 1].t, sec: (Date.now() - t0) / 1000 };
+    });
+    note('follow', f);
+    check('🎯 one click follows the player', f.follow >= 15 && f.snapped && f.last > 4.4, JSON.stringify(f));
+  });
   await h.close();
   const failed = results.filter(r => !r.ok);
   const total = ((Date.now() - T0) / 1000).toFixed(0);

@@ -80,6 +80,7 @@ const sortedCals = () => TR.cals.slice().sort((a, b) => a.t - b.t);
    TR.camera = [{ id, pts: [[t, x, y], ...] }]: one entry per camera shot (a cut starts a new one); x, y = how far
    the picture content has moved (fractions of the frame) since the start of that shot. */
 const _camIdx = { arr: null, n: -1, order: [] };
+const camZ = p => (p.length > 3 && p[3] > 0 ? p[3] : 1);   // zoom since the start of the shot (3.4; 1 in older data)
 function camAt(t) {
   const segs = TR.camera || [];
   if (segs.length > 8) {                                   // many shots: find the shot by binary search over start times
@@ -94,19 +95,30 @@ function camAt(t) {
     const p = segs[pick].pts; let lo2 = 0, hi2 = p.length - 1;
     while (hi2 - lo2 > 1) { const m = (lo2 + hi2) >> 1; if (p[m][0] <= t) lo2 = m; else hi2 = m; }
     const a = p[lo2], b = p[hi2], w = b[0] > a[0] ? clamp((t - a[0]) / (b[0] - a[0]), 0, 1) : 0;
-    return { seg: segs[pick].id, x: a[1] + (b[1] - a[1]) * w, y: a[2] + (b[2] - a[2]) * w };
+    return { seg: segs[pick].id, x: a[1] + (b[1] - a[1]) * w, y: a[2] + (b[2] - a[2]) * w, z: camZ(a) + (camZ(b) - camZ(a)) * w };
   }
   for (let s = segs.length - 1; s >= 0; s--) {
     const p = segs[s].pts; if (!p.length || t < p[0][0] - 0.06 || t > p[p.length - 1][0] + 0.06) continue;
     let lo = 0, hi = p.length - 1;
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (p[m][0] <= t) lo = m; else hi = m; }
     const a = p[lo], b = p[hi], w = b[0] > a[0] ? clamp((t - a[0]) / (b[0] - a[0]), 0, 1) : 0;
-    return { seg: segs[s].id, x: a[1] + (b[1] - a[1]) * w, y: a[2] + (b[2] - a[2]) * w };
+    return { seg: segs[s].id, x: a[1] + (b[1] - a[1]) * w, y: a[2] + (b[2] - a[2]) * w, z: camZ(a) + (camZ(b) - camZ(a)) * w };
   }
   return null;
 }
-// image point now = image point at calibration time + d  ->  pitch = H(x - dx, y - dy)
-const shiftH = (H, d) => [H[0], H[1], H[2] - H[0] * d[0] - H[1] * d[1], H[3], H[4], H[5] - H[3] * d[0] - H[4] * d[1], H[6], H[7], H[8] - H[6] * d[0] - H[7] * d[1]];
+// Carrying a calibration along with the camera (3.4: zoom as well as pan). The content of the first frame of a shot
+// at p is, at a moment with camera {x, y, z}, at c + z (p - c) + (x, y) (c = picture centre). A picture point q now was at  c + k (q - c) + e  at the calibration
+// (k = z_cal / z_now, e = d_cal - k d_now), so the calibration H becomes H · A for now. `mag` = how far the picture moved.
+function carryH(H, from, to) {
+  const k = (from.z || 1) / (to.z || 1), ex = from.x - k * to.x, ey = from.y - k * to.y;
+  const A = [k, 0, 0.5 * (1 - k) + ex, 0, k, 0.5 * (1 - k) + ey, 0, 0, 1];
+  return { H: normH(mul3(H, A)), mag: Math.hypot(to.x - from.x, (to.y - from.y) * 0.56) + Math.abs(Math.log(k)) * 0.5 };
+}
+// where a picture point (x, y) at camera `from` is at camera `to` (same shot)
+function camMove(x, y, from, to) {
+  const k = (to.z || 1) / (from.z || 1);
+  return [0.5 + k * (x - 0.5 - from.x) + to.x, 0.5 + k * (y - 0.5 - from.y) + to.y];
+}
 const normH = H => H.map(v => v / (H[8] || 1));
 const mpwCache = new WeakMap();
 // metres of pitch across the whole frame width at the picture centre (scales the error estimate)
@@ -116,7 +128,8 @@ function metresPerWidth(c) {
   const v = a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) * 10 : 80; mpwCache.set(c, v); return v;
 }
 // error of a carried calibration, from the Spain v England test: about 20% of the distance the camera panned
-const carryErr = (c, d) => 0.2 * Math.hypot(d[0], d[1] * 0.56) * metresPerWidth(c);
+// (3.4: d may also be the picture movement `mag` of carryH, a number)
+const carryErr = (c, d) => 0.2 * (typeof d === 'number' ? d : Math.hypot(d[0], d[1] * 0.56)) * metresPerWidth(c);
 const CARRY_MAX_ERR = 4;   // metres – beyond this a carried calibration is not used
 // calibration valid at time t (segment = from this calibration until the next one)
 // calAt is asked for the same moments again and again (every track at the same frame times, trails, statistics):
@@ -143,8 +156,8 @@ function calAtRaw(t) {
     if (!f || f.type === 'none' || !f.H || TR.settings.followCam === false || !(TR.camera || []).length) return null;
     const ct = camAt(t), cf = camAt(f.t);
     if (!ct || !cf || ct.seg !== cf.seg) return null;
-    const d = [ct.x - cf.x, ct.y - cf.y], err = carryErr(f, d) + 0.15;
-    return err <= CARRY_MAX_ERR ? { H: normH(shiftH(f.H, d)), cal: f, carried: true, err } : null;
+    const m = carryH(f.H, cf, ct), err = carryErr(f, m.mag) + 0.15;
+    return err <= CARRY_MAX_ERR ? { H: m.H, cal: f, carried: true, err } : null;
   }
   const c = cs[i];
   if (c.type === 'none' || !c.H) return null;
@@ -155,16 +168,16 @@ function calAtRaw(t) {
     const ct = camAt(t);
     if (ct) {
       const ca = camAt(c.t), cb = n && n.type !== 'none' && n.H ? camAt(n.t) : null;
-      const A = ca && ca.seg === ct.seg ? { d: [ct.x - ca.x, ct.y - ca.y] } : null;
-      const B = cb && cb.seg === ct.seg ? { d: [ct.x - cb.x, ct.y - cb.y] } : null;
-      if (A) { A.H = normH(shiftH(c.H, A.d)); A.err = carryErr(c, A.d); }
-      if (B) { B.H = normH(shiftH(n.H, B.d)); B.err = carryErr(n, B.d); }
+      const A = ca && ca.seg === ct.seg ? carryH(c.H, ca, ct) : null;
+      const B = cb && cb.seg === ct.seg ? carryH(n.H, cb, ct) : null;
+      if (A) A.err = carryErr(c, A.mag);
+      if (B) B.err = carryErr(n, B.mag);
       if (A && B) {     // carried forward from this calibration and back from the next one, blended by time
         const w = clamp((t - c.t) / (n.t - c.t), 0, 1);
         const err = Math.min(A.err, B.err) * 0.6 + 0.15;
         return { H: A.H.map((v, k) => v * (1 - w) + B.H[k] * w), cal: c, carried: true, between: n, err };
       }
-      if (A) return A.err <= CARRY_MAX_ERR ? { H: A.H, cal: c, carried: Math.hypot(A.d[0], A.d[1]) > 0.002, err: A.err + 0.15 } : null;
+      if (A) return A.err <= CARRY_MAX_ERR ? { H: A.H, cal: c, carried: A.mag > 0.002, err: A.err + 0.15 } : null;
       if (B && B.err <= CARRY_MAX_ERR) return { H: B.H, cal: n, carried: true, err: B.err + 0.15 };
     }
   }
@@ -250,9 +263,20 @@ function posAt(tk, t) {
   if (prev.vis !== 'v') return { kind: 'status', vis: prev.vis, t: prev.t };
   if (next && next.vis === 'v' && TR.settings.interp && tk.interp !== false && next.t - prev.t <= Number(tk.maxGap || TR.settings.maxGap || 3)) {
     const a = (t - prev.t) / (next.t - prev.t);
+    let x = prev.x + (next.x - prev.x) * a, y = prev.y + (next.y - prev.y) * a;
+    // 3.4: when the camera pans or zooms between the two points, the player moves in a straight line on the pitch,
+    // not on the screen – both points are moved into this frame's camera position first (needs the camera
+    // movement from 🤖 Auto-detect, the 📺 shot scan or 🎯 follow)
+    if (next.t - prev.t > 0.1 && TR.camera && TR.camera.length) {
+      const c0 = camAt(prev.t), c1 = camAt(next.t), ct = camAt(t);
+      if (c0 && c1 && ct && c0.seg === ct.seg && c1.seg === ct.seg) {
+        const p0 = camMove(prev.x, prev.y, c0, ct), p1 = camMove(next.x, next.y, c1, ct);
+        x = p0[0] + (p1[0] - p0[0]) * a; y = p0[1] + (p1[1] - p0[1]) * a;
+      }
+    }
     // gap = distance between the two known points: a few hundredths of a second (AI looking at every 2nd frame)
     // is as good as a keyframe; only longer gaps are real estimates
-    return { kind: 'interp', x: prev.x + (next.x - prev.x) * a, y: prev.y + (next.y - prev.y) * a, t, src: 'interp', vis: 'v', gap: next.t - prev.t, conf: prev.conf != null && next.conf != null ? Math.min(prev.conf, next.conf) : undefined, fromAi: prev.src === 'ai' || next.src === 'ai' };
+    return { kind: 'interp', x, y, t, src: 'interp', vis: 'v', gap: next.t - prev.t, conf: prev.conf != null && next.conf != null ? Math.min(prev.conf, next.conf) : undefined, fromAi: prev.src === 'ai' || next.src === 'ai' };
   }
   return null;
 }
@@ -376,18 +400,31 @@ function placeTrackView() {
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
 }
 let lastPaintT = -1;
+// 3.4: the time of the picture that is on the screen. While the video plays, video.currentTime runs a little ahead
+// of the picture shown (a frame or so) – during a camera pan the markers then sat next to the players. The browser
+// tells us the time of every picture it shows (requestVideoFrameCallback); the overlays are drawn for that picture.
+const VF = { t: null, wall: 0 };
+function shownTime() { return hasVideo() && !video.paused && VF.t != null && performance.now() - VF.wall < 300 ? VF.t : video.currentTime; }
+if (video.requestVideoFrameCallback) {
+  const onFrame = (now, md) => {
+    VF.t = md.mediaTime; VF.wall = performance.now();
+    try { if (!video.paused && (TR.on || TR.settings.overlay)) paintTracking(false); } catch (e) { console.error(e); }
+    video.requestVideoFrameCallback(onFrame);
+  };
+  video.requestVideoFrameCallback(onFrame);
+}
 function paintTracking(force) {
   const show = (TR.on || TR.settings.overlay) && hasVideo();
   trackView.classList.toggle('hidden', !show);
   trackView.style.pointerEvents = TR.on ? '' : 'none';   // view-only overlay when tracking mode is off
   if (!show) return;
-  const t = video.currentTime;
+  const t = shownTime();
   if (!force && t === lastPaintT && !TR.drag) return;
   lastPaintT = t;
   placeTrackView();
   const ctx = trackView.getContext('2d');
   ctx.clearRect(0, 0, trackView.width, trackView.height);
-  drawTrackingOverlay(ctx, trackView.width, trackView.height, false);
+  drawTrackingOverlay(ctx, trackView.width, trackView.height, false, t);
   renderTrackBar();
 }
 function renderTrackBar() {
@@ -400,7 +437,7 @@ function renderTrackBar() {
   bar.innerHTML = `<b style="color:var(--ok)">● TRACKING</b>
     <span>${tk ? `<span class="dot" style="background:${esc(trackColor(tk))}"></span>${esc(trackLabel(tk))}` : '<span class="warn">select a player / ball in the Track tab (Tab key)</span>'}</span>
     ${tk ? `<span class="muted small">${p ? (p.kind === 'key' ? '✓ keyframe' : p.kind === 'interp' ? '≈ interpolated' : VIS_NAME[p.vis]) : '— no position here'}</span>` : ''}
-    <span class="muted small">· click = set position${TR.settings.autoAdvance ? ' & jump ' + TR.settings.step : ''} · right-click = delete · Enter/Backspace = step</span>
+    ${typeof FOL !== 'undefined' && FOL.on ? followBarText() : `<span class="muted small">· click = set position${tk && typeof followWanted === 'function' && followWanted(tk) ? ' & 🎯 follow him' : TR.settings.autoAdvance ? ' & jump ' + TR.settings.step : ''} · Shift+click = choose another player · right-click = delete · Enter/Backspace = step</span>`}
     <span class="small ${c ? '' : 'warn'}">${c ? 'pitch ✓' : 'no calibration here'}</span>`;
 }
 
@@ -432,8 +469,11 @@ trackView.addEventListener('mousedown', e => {
   if (hitAny && (e.shiftKey || !tk) && video.paused) { TR.sel = hitAny.tk.id; renderTrackTab(); paintTracking(true); return; }
   if (!tk) { toast('Choose a player or the ball in the Track tab first (or press Tab)', 'bad', 2500); return; }
   checkpoint();
-  setPoint(tk, video.currentTime, { x, y, src: 'manual', vis: 'v' });
+  const t = video.currentTime;
+  setPoint(tk, t, { x, y, src: 'manual', vis: 'v' });
   autosave(); paintTracking(true); renderTrackTab();
+  // 3.4: one click and the AI follows the player from here (🎯); otherwise jump on for the next click
+  if (video.paused && typeof followWanted === 'function' && followWanted(tk)) { startFollow(tk, t, x, y); return; }
   if (TR.settings.autoAdvance && video.paused) setTimeout(() => advance(1), 60);   // while playing: just add the point
 });
 window.addEventListener('mousemove', e => {
@@ -463,6 +503,7 @@ HOOKS.key.push(e => {
 function setTracking(on) {
   if (on && !hasVideo()) { toast('Open a video first', 'bad'); return; }
   TR.on = on;
+  if (!on && typeof FOL !== 'undefined' && FOL.on) stopFollow(true);
   if (on) { video.pause(); if (!TR.tracks.length) toast('Tracking mode: add players / ball in the Track tab', 'info', 3000); }
   paintTracking(true); renderTrackTab(); renderTrackBar();
   if (typeof paintAnnotations === 'function') paintAnnotations();   // the annotation layer lets the tracking clicks through
@@ -494,7 +535,8 @@ function renderTrackTab() {
   el.innerHTML = `
     <div class="toolbar"><button id="tkToggle" class="${TR.on ? 'primary' : ''}">${TR.on ? '● Tracking ON' : '○ Tracking OFF'} <kbd>F8</kbd></button>
       <label class="small">Step <select id="tkStep">${['1f', '5f', '10f', '0.5s', '1s', '2s'].map(v => `<option ${s.step === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-      <label class="small"><input type="checkbox" id="tkAuto" ${s.autoAdvance ? 'checked' : ''}> jump after click</label></div>
+      <label class="small"><input type="checkbox" id="tkAuto" ${s.autoAdvance ? 'checked' : ''}> jump after click</label>
+      ${api.aiFollow ? `<label class="small" title="After you click a player, the AI follows him from there and fills in his track until he is lost, two team-mates overlap, the camera cuts or he leaves the picture. Check where it stopped and click again. Your own keyframes are never changed."><input type="checkbox" id="tkFollowAi" ${s.follow !== false ? 'checked' : ''}> 🎯 click = follow him (AI)</label>` : ''}</div>
     <div class="toolbar small"><label><input type="checkbox" id="tkInterp" ${s.interp ? 'checked' : ''}> interpolate between keyframes</label>
       <label>max gap <input type="number" id="tkGap" value="${esc(s.maxGap)}" min="0.2" max="30" step="0.5" style="width:60px"> s</label>
       <label><input type="checkbox" id="tkLines" ${s.showLines ? 'checked' : ''}> pitch lines</label>
@@ -527,6 +569,7 @@ function renderTrackTab() {
   b('#tkToggle', () => setTracking(!TR.on));
   el.querySelector('#tkStep').onchange = e => { s.step = e.target.value; renderTrackBar(); };
   el.querySelector('#tkAuto').onchange = e => { s.autoAdvance = e.target.checked; renderTrackBar(); };
+  const fo = el.querySelector('#tkFollowAi'); if (fo) fo.onchange = e => { s.follow = e.target.checked; markDirty(); renderTrackBar(); };
   el.querySelector('#tkInterp').onchange = e => { s.interp = e.target.checked; markDirty(); paintTracking(true); };
   el.querySelector('#tkGap').onchange = e => { s.maxGap = Number(e.target.value) || 3; markDirty(); paintTracking(true); };
   el.querySelector('#tkLines').onchange = e => { s.showLines = e.target.checked; paintTracking(true); };
