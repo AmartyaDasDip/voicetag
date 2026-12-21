@@ -1,0 +1,633 @@
+/* TACTIQ ANALYST – how every annotation looks (3.6, broadcast style after RT Software's Tactic).
+   Flat, solid colours with a thin dark edge and a soft shadow, sizes in metres on the grass, players in front (see
+   annrender.js for how the ground is laid into the picture). Things come in with an ease (rings pop up, lines draw
+   themselves, labels open from their pointer) and go out with a fade.
+   Each painter gets S: { R (render job), G (ground mapping), ctx (top layer, pixels), a, t, clk, col, fs, lw, hit, frame, W, H, al }. */
+'use strict';
+
+/* ---------------------------------------------------------------- shared */
+// a track's ground point, a little smoothed (tracked feet wobble from frame to frame)
+function apGround(S, tk, t = S.t) {
+  if (!tk) return null;
+  let x = 0, y = 0, n = 0;
+  for (const d of [-0.08, 0, 0.08]) { const p = gpt(S.G, annPos(tk, t + d)); if (p) { x += p[0]; y += p[1]; n++; } }
+  if (!n) return null;
+  return [x / n, y / n];
+}
+const apScreen = (S, P) => P ? g2s(S.G, P[0], P[1]) : null;
+const apGroundLayer = (S, bounds, draw, opt = {}) => arGround(S.R, bounds, draw, Object.assign({ alpha: S.al }, opt));
+// the keyed layer itself (pixels) – for upright things standing on the grass; the players in front are cut out of it
+const apKeyed = S => { S.R.keyAll = true; return S.R.kx; };
+const apHitGround = (S, pts, line) => { if (!S.hit) return; const P = gHit(S.G, pts); if (P && P.length > 1) S.hit.shapes.push(line ? { k: 'poly', P, open: true, line: true } : { k: 'poly', P }); };
+const apHitRect = (S, b) => { if (S.hit && b) S.hit.shapes.push(Object.assign({ k: 'rect' }, b)); };
+// the ground direction towards the camera at a point (for slab sides and text offsets)
+const apToward = (S, X, Y) => { const f = gFrame(S.G, X, Y); return f ? [-f.up[0], -f.up[1]] : [0, 1]; };
+// a circle (or shape) outline in ground points
+function apShapePts(c, r, shape = 'circle', rot = 0, n = 64) {
+  if (shape === 'circle') return Array.from({ length: n }, (_, k) => { const a = rot + k / n * Math.PI * 2; return [c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r]; });
+  return annShapePts(c, r, shape, rot);
+}
+// a ring band between radii r0 < r1 (closed shapes: outer path + inner path reversed, filled even-odd)
+function apBand(g, c, r0, r1, shape, rot, col, o = {}) {
+  const O = apShapePts(c, r1, shape, rot), I = apShapePts(c, r0, shape, rot);
+  g.beginPath(); O.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath();
+  I.slice().reverse().forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath();
+  if (o.shadow) { g.save(); g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = Math.max(1, 0.18 / g.px); g.fillStyle = 'rgba(0,0,0,0.4)'; g.fill('evenodd'); g.restore(); }
+  g.fillStyle = col; g.fill('evenodd');
+  if (o.edge !== false) { g.lineWidth = Math.max(g.px, 0.03); g.strokeStyle = o.edgeCol || 'rgba(0,0,0,0.5)'; g.stroke(); }
+}
+// arcs of a band (segments with gaps, turning with rot) – the "holo" ring of RT
+function apArcs(g, c, r0, r1, n, gapDeg, rot, col, o = {}) {
+  const gap = gapDeg * Math.PI / 180, seg = Math.PI * 2 / n;
+  g.beginPath();
+  for (let k = 0; k < n; k++) {
+    const a0 = rot + k * seg + gap / 2, a1 = rot + (k + 1) * seg - gap / 2;
+    g.moveTo(c[0] + Math.cos(a0) * r1, c[1] + Math.sin(a0) * r1); g.arc(c[0], c[1], r1, a0, a1); g.arc(c[0], c[1], r0, a1, a0, true); g.closePath();
+  }
+  if (o.shadow) { g.save(); g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = Math.max(1, 0.18 / g.px); g.fillStyle = 'rgba(0,0,0,0.4)'; g.fill(); g.restore(); }
+  g.fillStyle = col; g.fill();
+  g.lineWidth = Math.max(g.px, 0.03); g.strokeStyle = 'rgba(0,0,0,0.5)'; g.stroke();
+}
+// a player ring of a style (ground units, centre c, radius R) – used by Ring and the rings at the ends of lines
+// the second colour when none is set: blue with light colours (yellow, white, cyan), white with the others
+const apSecond = col => luma(col) > 0.6 ? '#1d3fbf' : '#ffffff';
+function apRing(g, c, R, style, col, col2, rot = 0, shape = 'circle') {
+  const c2 = col2 || (style === 'holo' || style === 'classic' ? '#ffffff' : apSecond(col));
+  if (shape !== 'circle' && style === 'holo') style = 'duo';
+  if (style === 'holo') {
+    g.beginPath(); g.arc(c[0], c[1], R * 0.74, 0, Math.PI * 2); g.fillStyle = hexA(col, 0.22); g.fill();
+    apArcs(g, c, R * 0.96, R * 1.18, 4, 16, rot, c2, { shadow: true });
+    apBand(g, c, R * 0.74, R * 0.88, 'circle', 0, col);
+  } else if (style === 'duo') {
+    const I = apShapePts(c, R * 0.72, shape, rot); gPath(g, I); g.fillStyle = hexA(col, 0.16); g.fill();
+    apBand(g, c, R * 0.95, R * 1.18, shape, rot, c2, { shadow: true });
+    apBand(g, c, R * 0.72, R * 0.95, shape, rot, col);
+    if (shape === 'circle') { // one notch in the outer band, turning
+      const a = rot, w = 0.16; g.beginPath(); g.arc(c[0], c[1], R * 1.18 + g.px, a - w, a + w); g.arc(c[0], c[1], R * 0.95 - g.px, a + w, a - w, true); g.closePath(); g.fillStyle = col; g.fill();
+    }
+  } else if (style === 'target') {
+    apBand(g, c, R * 0.9, R * 1.12, shape, rot, col, { shadow: true });
+    apBand(g, c, R * 0.55, R * 0.72, shape, rot, c2);
+    const D = apShapePts(c, R * 0.26, shape, rot); gPath(g, D); g.fillStyle = col; g.fill(); g.lineWidth = Math.max(g.px, 0.03); g.strokeStyle = 'rgba(0,0,0,0.5)'; g.stroke();
+  } else if (style === 'disc') {
+    const D = apShapePts(c, R * 1.02, shape, rot); gPath(g, D); g.fillStyle = hexA(col, 0.42); g.fill();
+    apBand(g, c, R * 0.9, R * 1.08, shape, rot, col, { shadow: true });
+  } else {   // classic: thin, a light band with a dark rim (as England's rings in the RT reel)
+    apBand(g, c, R * 0.86, R * 1.0, shape, rot, c2, { shadow: true });
+    apBand(g, c, R * 1.0, R * 1.1, shape, rot, col);
+  }
+}
+const apRot = (S, vel) => (S.clk * vel) * Math.PI / 180;
+// the pop-in of a ring: grows with a little overshoot
+const apPop = (S, delay = 0) => ease.back(annIn(S.a, S.t, 0.42, delay));
+
+/* ---------------------------------------------------------------- callouts (boxes with a pointer, top layer) */
+// box above the player's head with one or two lines; returns the box (pixels)
+function apCallout(S, sx, sy, body, line1, line2, o = {}) {
+  const { ctx, fs, W, a, t } = S, k = ease.out(annIn(a, t, 0.36, o.delay || 0));
+  if (k <= 0) return null;
+  const light = (o.style || annOpt(a, 'callout') || 'dark') === 'light';
+  const f1 = Math.round(fs * (o.big || 1.12)), f2 = Math.round(fs * 0.78), pad = fs * 0.55;
+  ctx.save();
+  ctx.font = `700 ${f1}px ${AR_FONT}`; const w1 = ctx.measureText(line1).width;
+  ctx.font = `500 ${f2}px ${AR_FONT}`; const w2 = line2 ? ctx.measureText(line2).width : 0;
+  const bw = Math.max(w1, w2) + pad * 2, bh = pad * 1.25 + f1 * 0.95 + (line2 ? f2 * 1.15 : 0) + (o.bar ? fs * 0.35 : 0);
+  // beside the head, on the side with room
+  const right = sx + body * 0.4 + bw < W - 8, gap = body * 0.55;
+  const bx = right ? sx + body * 0.3 : sx - body * 0.3 - bw, by = Math.max(4, sy - body - gap - bh);
+  const tipX = sx, tipY = sy - body * 1.04;
+  const aw = bw * k, ax = right ? bx : bx + bw - aw;
+  // pointer: a thin wedge from the box to the head
+  const baseX = right ? bx + Math.min(bw * 0.22, fs * 1.4) : bx + bw - Math.min(bw * 0.22, fs * 1.4), baseY = by + bh;
+  ctx.beginPath(); ctx.moveTo(baseX - fs * 0.32, baseY - 1); ctx.lineTo(baseX + fs * 0.32, baseY - 1); ctx.lineTo(tipX, tipY); ctx.closePath();
+  ctx.fillStyle = light ? 'rgba(235,238,242,0.95)' : 'rgba(30,34,40,0.93)'; ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = fs * 0.4; ctx.fill();
+  // the box
+  roundRect(ctx, ax, by, aw, bh, fs * 0.22);
+  if (light) { const lg = ctx.createLinearGradient(0, by, 0, by + bh); lg.addColorStop(0, '#ffffff'); lg.addColorStop(1, '#d4d9df'); ctx.fillStyle = lg; }
+  else ctx.fillStyle = 'rgba(30,34,40,0.94)';
+  ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = fs * 0.6; ctx.shadowOffsetY = fs * 0.12; ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.save(); roundRect(ctx, ax, by, aw, bh, fs * 0.22); ctx.clip();
+  if (o.bar) { ctx.fillStyle = o.barCol || S.col; ctx.fillRect(ax, by + bh - fs * 0.22, aw * clamp(o.bar, 0, 1), fs * 0.22); }
+  const ta = clamp((k - 0.55) / 0.45, 0, 1);
+  ctx.globalAlpha *= ta; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  ctx.font = `700 ${f1}px ${AR_FONT}`; ctx.fillStyle = o.col1 || (light ? '#8b1125' : (luma(S.col) < 0.25 ? '#ffffff' : S.col));
+  ctx.fillText(line1, bx + pad, by + pad * 0.55 + f1 * 0.88);
+  if (line2) { ctx.font = `500 ${f2}px ${AR_FONT}`; ctx.fillStyle = light ? '#3a3f46' : '#b9c1cb'; ctx.fillText(line2, bx + pad, by + pad * 0.55 + f1 * 0.95 + f2 * 1.05); }
+  ctx.restore(); ctx.restore();
+  return { x: Math.min(bx, tipX - 4), y: by, w: bw, h: tipY - by };
+}
+// the name of a track for a callout (squad name if known) and a second line (position or team)
+function apNames(tk) {
+  const p = tk && tk.playerId && VOC.playersById[tk.playerId];
+  const n1 = p ? (p.name || playerLabel(p)) : trackLabel(tk);
+  const n2 = p ? [p.num !== '' && p.num != null ? '#' + p.num : '', p.pos || ''].filter(Boolean).join(' · ') : (tk && tk.kind === 'player' ? teamName(tk.team) : '');
+  return [n1, n2 || (tk && tk.kind === 'player' ? teamName(tk.team) : '')];
+}
+// screen position and body height (pixels) of a ground point
+function apBody(S, P) { const s = apScreen(S, P); if (!s) return null; const u = gUpScale(S.G, P[0], P[1]) || S.W / 95; return { x: s[0], y: s[1], body: u * 1.85 }; }
+
+/* ---------------------------------------------------------------- ◎ ring */
+function apRingP(S) {
+  const { a, col, tk } = S, P = apGround(S, tk); if (!P) return;
+  const k = apPop(S); if (k <= 0) return;
+  const R = 1.0 * (annOpt(a, 'size') || 1), style = annOpt(a, 'style'), shape = annOpt(a, 'shape') || 'circle';
+  const rot = apRot(S, style === 'holo' || style === 'duo' ? (annOpt(a, 'spin') ? 28 : 0) : 0);
+  apGroundLayer(S, gBounds([P], R * 1.5), g => apRing(g, P, R * k, style, col, annOpt(a, 'col2'), rot, shape));
+  apHitGround(S, apShapePts(P, R * 1.2, 'circle', 0, 24));
+  const b = apBody(S, P); if (!b) return;
+  const ptr = annOpt(a, 'pointer');
+  if (ptr === 'name') { const [n1, n2] = apNames(tk); apHitRect(S, apCallout(S, b.x, b.y, b.body, a.text || n1, n2, { delay: 0.15 })); }
+  else if (ptr === 'arrow') {
+    const { ctx, fs, clk } = S, s = fs * 0.62, y = b.y - b.body - fs * 0.45 - Math.abs(Math.sin(clk * 3)) * fs * 0.3;
+    ctx.save(); ctx.beginPath(); ctx.moveTo(b.x - s, y - s * 1.15); ctx.lineTo(b.x + s, y - s * 1.15); ctx.lineTo(b.x, y); ctx.closePath();
+    ctx.fillStyle = col; ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = fs * 0.35; ctx.fill(); ctx.shadowColor = 'transparent'; ctx.lineWidth = Math.max(1.5, fs * 0.08); ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.stroke(); ctx.restore();
+    apHitRect(S, { x: b.x - s, y: y - s * 1.2, w: 2 * s, h: s * 1.2 });
+  } else if (ptr === 'number') {
+    const { ctx, fs } = S, r = fs * 0.92, cy = b.y - b.body - r - fs * 0.25, n = trackShort(tk);
+    ctx.save(); ctx.beginPath(); ctx.arc(b.x, cy, r, 0, Math.PI * 2); ctx.fillStyle = 'rgba(30,34,40,0.94)'; ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = fs * 0.5; ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.lineWidth = Math.max(2, fs * 0.14); ctx.strokeStyle = col; ctx.stroke();
+    ctx.fillStyle = '#ffffff'; ctx.font = `700 ${Math.round(fs * 1.05)}px ${AR_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(n, b.x, cy + fs * 0.04); ctx.restore();
+    apHitRect(S, { x: b.x - r, y: cy - r, w: 2 * r, h: 2 * r });
+  }
+}
+
+/* ---------------------------------------------------------------- 🔦 spotlight: a column of light standing on the player */
+function apSpotP(S) {
+  const { a, col, tk, G } = S, P = apGround(S, tk); if (!P) return;
+  const k = ease.out(annIn(a, S.t, 0.5)); if (k <= 0) return;
+  const R = 0.95, hM = 2.7 * k;
+  // on the grass: a soft pool of light and a bright rim
+  apGroundLayer(S, gBounds([P], R * 1.6), g => {
+    const rg = g.createRadialGradient(P[0], P[1], 0, P[0], P[1], R * 1.35);
+    rg.addColorStop(0, hexA(col, 0.5)); rg.addColorStop(0.7, hexA(col, 0.32)); rg.addColorStop(1, hexA(col, 0));
+    g.beginPath(); g.arc(P[0], P[1], R * 1.35, 0, Math.PI * 2); g.fillStyle = rg; g.fill();
+    apBand(g, P, R * 0.93, R * 1.03, 'circle', 0, shade(col, 0.45), { shadow: false, edgeCol: hexA(col, 0.9) });
+  });
+  if (!annOpt(a, 'beam')) { apHitGround(S, apShapePts(P, R * 1.2, 'circle', 0, 24)); return; }
+  // the column: base and top ellipses and the sides, keyed so the player stands inside it
+  const base = apShapePts(P, R, 'circle', 0, 48).map(q => apScreen(S, q)); if (base.some(q => !q)) return;
+  const u = gUpScale(G, P[0], P[1]) || S.W / 95, h = hM * u, top = base.map(([x, y]) => [x, y - h]);
+  const hull = apHull(base.concat(top)), kx = apKeyed(S);
+  const ys = hull.map(q => q[1]), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  kx.save();
+  const lg = kx.createLinearGradient(0, y0, 0, y1); lg.addColorStop(0, hexA(col, 0.04)); lg.addColorStop(0.65, hexA(col, 0.2)); lg.addColorStop(1, hexA(col, 0.34));
+  kx.beginPath(); hull.forEach(([x, y], i) => i ? kx.lineTo(x, y) : kx.moveTo(x, y)); kx.closePath(); kx.fillStyle = lg; kx.fill();
+  // the edges: the sides bright at the foot, fading up; the top rim
+  const li = base.reduce((m, q, i) => q[0] < base[m][0] ? i : m, 0), ri = base.reduce((m, q, i) => q[0] > base[m][0] ? i : m, 0);
+  const side = (i) => { const eg = kx.createLinearGradient(0, base[i][1], 0, top[i][1]); eg.addColorStop(0, hexA(shade(col, 0.5), 0.85)); eg.addColorStop(1, hexA(shade(col, 0.5), 0.08)); kx.beginPath(); kx.moveTo(base[i][0], base[i][1]); kx.lineTo(top[i][0], top[i][1]); kx.lineWidth = Math.max(1.5, S.lw * 0.7); kx.strokeStyle = eg; kx.stroke(); };
+  side(li); side(ri);
+  kx.beginPath(); top.forEach(([x, y], i) => i ? kx.lineTo(x, y) : kx.moveTo(x, y)); kx.closePath(); kx.lineWidth = Math.max(1, S.lw * 0.5); kx.strokeStyle = hexA(shade(col, 0.5), 0.25); kx.stroke();
+  kx.restore();
+  if (S.hit) S.hit.shapes.push({ k: 'poly', P: hull });
+  if (a.text) { const b = apBody(S, P); if (b) apHitRect(S, apCallout(S, b.x, b.y - h * 0.35, b.body, a.text, '', { delay: 0.2 })); }
+}
+function apHull(pts) {
+  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); if (p.length < 3) return p;
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = []; for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  const up = []; for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+
+/* ---------------------------------------------------------------- 🏷 name tag: a broadcast callout */
+function apTagP(S) {
+  const { a, tk } = S, P = apGround(S, tk); if (!P) return;
+  const b = apBody(S, P); if (!b) return;
+  const [n1, n2] = apNames(tk);
+  apHitRect(S, apCallout(S, b.x, b.y, b.body, a.text || n1, a.text ? '' : n2));
+}
+
+/* ---------------------------------------------------------------- ➜ run: the path he runs, a band on the grass */
+function apRunP(S) {
+  const { a, t, col, G } = S, path = annRunPath(a); if (!path) return;
+  const pts = path.map(q => q.m && G.real ? q.m : gpt(G, { x: q.x, y: q.y })).filter(Boolean); if (pts.length < 2) return;
+  const n = pts.length, done = clamp(Math.round((t - a.t0) / Math.max(0.01, a.t1 - a.t0) * (n - 1)), 0, n - 1);
+  const grow = ease.inOut(annIn(a, t, Math.min(1.2, (a.t1 - a.t0) * 0.4)));
+  const vis = pts.slice(0, Math.max(2, Math.ceil(n * grow)));
+  const w = 0.75 * (annOpt(a, 'width') || 1);
+  apGroundLayer(S, gBounds(vis, 2), g => {
+    // the part he has run already stays, lighter; the part still to come is solid
+    if (done > 0) { g.save(); g.globalAlpha *= 0.55; gRibbon(g, vis.slice(0, Math.min(done + 1, vis.length)), w * 0.9, col, { taper: 1.2 }); g.restore(); }
+    const rest = vis.slice(Math.min(done, vis.length - 2));
+    gRibbon(g, rest, w, col, { taper: done ? 0 : 1.2 });
+    // the head where the run ends (once it is drawn to there)
+    if (vis.length === n || grow >= 1) { const e = rest[rest.length - 1]; let b = rest[0]; for (let k = rest.length - 2; k >= 0; k--) { b = rest[k]; if (Math.hypot(e[0] - b[0], e[1] - b[1]) > 1.2) break; } gHead(g, [e[0] + (e[0] - b[0]) * 0.05, e[1] + (e[1] - b[1]) * 0.05], [e[0] - b[0], e[1] - b[1]], 2.0, 1.9 * (annOpt(a, 'width') || 1), col); }
+  });
+  apHitGround(S, vis, true);
+}
+
+/* ---------------------------------------------------------------- ↔ 〰 lines between players: bands on the grass */
+function apLinksP(S) {
+  const { a } = S;
+  const nodes = a.tracks.map(id => apGround(S, annTrack(id))).filter(Boolean);
+  if (nodes.length < 2) return;
+  apChain(S, nodes, a.type === 'chain' && a.fill, a.type === 'link' ? 'link' : 'chain');
+}
+// rings at the players, bands between their rings, the area between them, the gaps painted on the grass
+function apChain(S, nodes, fill, kind, extra) {
+  const { a, t, col, G } = S, R = 0.95;
+  const grow = ease.inOut(annIn(a, t, 0.35 + 0.15 * nodes.length, 0.1)), pop = apPop(S);
+  const w = (kind === 'link' ? 0.45 : 0.75) * (annOpt(a, 'width') || 1), band = annOpt(a, 'band') !== false;
+  const style = annOpt(a, 'rings'), labels = annOpt(a, 'labels') !== false;
+  const metres = G.real;
+  // the segments, shortened to the edges of the rings, growing one after another
+  const segs = []; let L = 0;
+  for (let i = 0; i + 1 < nodes.length; i++) { const A = nodes[i], B = nodes[i + 1], d = Math.hypot(B[0] - A[0], B[1] - A[1]); segs.push({ A, B, d, L0: L }); L += d; }
+  const shown = L * grow;
+  apGroundLayer(S, gBounds(nodes, 4.5), g => {
+    if (fill && nodes.length >= 3) apArea(g, S, nodes, annOpt(a, 'area') || 'hatch', grow);
+    if (band) segs.forEach(sg => {
+      const k = clamp((shown - sg.L0) / (sg.d || 1), 0, 1); if (k <= 0 || sg.d < 0.1) return;
+      const ux = (sg.B[0] - sg.A[0]) / sg.d, uy = (sg.B[1] - sg.A[1]) / sg.d, r0 = style === 'none' ? 0 : R * 1.05;
+      if (sg.d <= r0 * 2) return;
+      const s0 = [sg.A[0] + ux * r0, sg.A[1] + uy * r0], e = [sg.A[0] + ux * (r0 + (sg.d - 2 * r0) * k), sg.A[1] + uy * (r0 + (sg.d - 2 * r0) * k)];
+      gRibbon(g, [s0, e], w, col, { slab: annOpt(a, 'slab') !== false, toward: apToward(S, (s0[0] + e[0]) / 2, (s0[1] + e[1]) / 2) });
+    });
+    else segs.forEach(sg => { const k = clamp((shown - sg.L0) / (sg.d || 1), 0, 1); if (k <= 0) return; gRibbon(g, [sg.A, [sg.A[0] + (sg.B[0] - sg.A[0]) * k, sg.A[1] + (sg.B[1] - sg.A[1]) * k]], 0.14, col, { shadow: false }); });
+    if (style !== 'none') nodes.forEach(c => apRing(g, c, R * pop, style || 'duo', col, annOpt(a, 'col2'), 0));
+    // the gaps in metres, painted beside each band on the camera's side
+    if (labels && metres && grow >= 1 && (kind === 'link' || nodes.length <= 7)) segs.forEach(sg => {
+      const mx = (sg.A[0] + sg.B[0]) / 2, my = (sg.A[1] + sg.B[1]) / 2, tw = apToward(S, mx, my);
+      let nx = -(sg.B[1] - sg.A[1]) / (sg.d || 1), ny = (sg.B[0] - sg.A[0]) / (sg.d || 1); if (nx * tw[0] + ny * tw[1] < 0) { nx = -nx; ny = -ny; }
+      const size = kind === 'link' ? 2.0 : 1.7, off = w / 2 + size * 0.85;
+      gText(g, G, mx + nx * off, my + ny * off, fmtMs(sg.d), size, annOpt(a, 'textCol') || '#ffffff', { dir: [sg.B[0] - sg.A[0], sg.B[1] - sg.A[1]], bold: 0.07 });
+    });
+    if (extra) extra(g);
+  });
+  segs.forEach(sg => apHitGround(S, [sg.A, sg.B], true));
+  nodes.forEach(c => apHitGround(S, apShapePts(c, R * 1.2, 'circle', 0, 16)));
+}
+const fmtMs = d => (d < 100 ? d.toFixed(1) : Math.round(d)) + 'm';
+// the area of a polygon (ground points): stripes, a grid or a flat fill, and its outline
+function apArea(g, S, P, kind, k = 1, o = {}) {
+  const { col } = S;
+  g.save(); g.globalAlpha *= clamp(k * 1.4 - 0.2, 0, 1);
+  gPath(g, P); g.fillStyle = hexA(col, kind === 'flat' ? 0.38 : 0.12); g.fill();
+  if (kind === 'hatch' || kind === 'grid') {
+    // stripes (or grid lines) as thin strips of grass – exact widths in perspective
+    g.save(); gPath(g, P); g.clip();
+    const b = gBounds(P), d = Math.hypot(b[2] - b[0], b[3] - b[1]) * 0.55 + 1, cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+    const step = kind === 'hatch' ? 1.5 : 1.25, sw = kind === 'hatch' ? 0.55 : 0.09;
+    g.fillStyle = kind === 'hatch' ? hexA(col, 0.85) : hexA(col, 0.95);
+    const dirs = kind === 'hatch' ? [Math.PI / 4] : [Math.PI / 4, -Math.PI / 4];
+    g.beginPath();
+    dirs.forEach(an => {
+      const ux = Math.cos(an), uy = Math.sin(an), nx = -uy, ny = ux;
+      for (let s = -d; s <= d; s += step) {
+        const a0 = [cx + nx * s - ux * d, cy + ny * s - uy * d], a1 = [cx + nx * s + ux * d, cy + ny * s + uy * d];
+        g.moveTo(a0[0], a0[1]); g.lineTo(a1[0], a1[1]); g.lineTo(a1[0] + nx * sw, a1[1] + ny * sw); g.lineTo(a0[0] + nx * sw, a0[1] + ny * sw); g.closePath();
+      }
+    });
+    g.fill();
+    g.restore();
+  }
+  if (o.outline !== false) { gPath(g, P); g.lineWidth = o.edgeW || 0.16; g.strokeStyle = o.edgeCol || shade(col, 0.15); g.lineJoin = 'round'; g.stroke(); }
+  g.restore();
+}
+
+/* ---------------------------------------------------------------- ▭ zone */
+function apZoneP(S) {
+  const { a, G, col } = S;
+  let P = null;
+  if (a.zone && G.real) { const [x0, y0, x1, y1] = a.zone; P = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; }
+  else if (a.img) { const [x0, y0, x1, y1] = a.img; P = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => gpt(G, { x, y })); if (P.some(q => !q)) return; }
+  if (!P) return;
+  const k = ease.out(annIn(a, S.t, 0.5));
+  apGroundLayer(S, gBounds(P, 3), g => {
+    apArea(g, S, P, annOpt(a, 'area') || 'hatch', k, { edgeW: 0.18 });
+    if (a.text && apFlatOK(G, P)) {
+      const b = gBounds(P), side = Math.min(b[2] - b[0], b[3] - b[1]), size = clamp(side * 0.3, 1.2, 4.5);
+      gText(g, G, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2, a.text.length > 14 ? a.text.slice(0, 14) : a.text, size * k, '#ffffff', { font: /^\d+$/.test(a.text) ? AR_FONT_NUM : AR_FONT_COND, weight: /^\d+$/.test(a.text) ? 400 : 700, bold: 0.05 });
+    }
+  });
+  if (a.text && !apFlatOK(G, P)) {
+    // a low camera would squash text lying on the grass: it stands up in the middle of the zone
+    const b = gBounds(P), cxy = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], s0 = apScreen(S, cxy);
+    if (s0) apHitRect(S, apStanding(S, s0[0], s0[1], a.text, k));
+  }
+  if (annOpt(a, 'focus')) apGroundLayer(S, gBounds(P, 0.5), g => { gPath(g, P); g.fillStyle = '#ffffff'; g.fill(); }, { focus: 0.95 * S.al, alpha: 1 });
+  const H = gHit(G, P); if (S.hit && H) { S.hit.shapes.push({ k: 'poly', P: H }); S.hit.handles = H; S.hit.zone = true; }
+}
+
+// is the camera looking down steeply enough for text lying on the grass to be read? (picture depth vs width there)
+function apFlatOK(G, P) { const b = gBounds(P), f = gFrame(G, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2); return !!f && f.py / f.px > 0.55; }
+// big white letters standing on the grass (keyed: players in front), with a dark shadow
+function apStanding(S, x, y, text, k = 1) {
+  const kx = apKeyed(S), num = /^\d+$/.test(text), f = Math.round(S.fs * (num ? 3.2 : 1.9) * (0.6 + 0.4 * k));
+  kx.save(); kx.font = `${num ? 400 : 700} ${f}px ${num ? AR_FONT_NUM : AR_FONT_COND}`; kx.textAlign = 'center'; kx.textBaseline = 'alphabetic';
+  const w = kx.measureText(text).width;
+  kx.shadowColor = 'rgba(0,0,0,0.65)'; kx.shadowBlur = f * 0.1; kx.shadowOffsetX = f * 0.02; kx.shadowOffsetY = f * 0.05;
+  kx.lineWidth = f * (num ? 0.11 : 0.05); kx.strokeStyle = '#ffffff'; kx.lineJoin = 'round'; kx.strokeText(text, x, y); kx.shadowColor = 'transparent'; kx.fillStyle = '#ffffff'; kx.fillText(text, x, y);
+  kx.restore();
+  return { x: x - w / 2, y: y - f, w, h: f * 1.1 };
+}
+
+/* ---------------------------------------------------------------- 📏 offside line: a wall of light and the space behind it */
+function apOffsideP(S) {
+  const { a, t, G, col } = S; if (!G.real) return;
+  const o = annOffside(a, t); if (!o) return;
+  const { L, W: PW } = pitchDims(), k = ease.inOut(annIn(a, t, 0.6));
+  const goal = o.goal, x = o.x, y0 = 0, y1 = PW;
+  // on the grass: the space between the line and the goal line, a light shade fading towards goal; the line itself
+  apGroundLayer(S, [Math.min(x, goal) - 1, -1, Math.max(x, goal) + 1, PW + 1], g => {
+    const lg = g.createLinearGradient(x, 0, goal, 0); lg.addColorStop(0, hexA(col, 0.34 * k)); lg.addColorStop(1, hexA(col, 0.04 * k));
+    g.fillStyle = lg; g.fillRect(Math.min(x, goal), y0, Math.abs(goal - x), (y1 - y0));
+    gRibbon(g, [[x, y0], [x, y0 + (y1 - y0) * k]], 0.22, '#ffffff', { shadow: false, edgeCol: hexA(col, 0.9) });
+  });
+  // the wall standing on the line (keyed)
+  const n = 28, base = [], top = [];
+  for (let i = 0; i <= n; i++) { const Y = y0 + (y1 - y0) * k * i / n, s = g2s(G, x, Y); if (!s) continue; const u = gUpScale(G, x, Y) || S.W / 95; base.push(s); top.push([s[0], s[1] - 2.3 * u]); }
+  if (base.length >= 2) {
+    const kx = apKeyed(S);
+    kx.save(); kx.beginPath(); base.forEach(([px, py], i) => i ? kx.lineTo(px, py) : kx.moveTo(px, py)); for (let i = top.length - 1; i >= 0; i--) kx.lineTo(top[i][0], top[i][1]); kx.closePath();
+    const yA = Math.min(...top.map(q => q[1])), yB = Math.max(...base.map(q => q[1]));
+    const wg = kx.createLinearGradient(0, yA, 0, yB); wg.addColorStop(0, hexA(col, 0.16)); wg.addColorStop(1, hexA(col, 0.36)); kx.fillStyle = wg; kx.fill();
+    kx.lineWidth = Math.max(1.5, S.lw * 0.75); kx.strokeStyle = 'rgba(255,255,255,0.85)';
+    kx.beginPath(); top.forEach(([px, py], i) => i ? kx.lineTo(px, py) : kx.moveTo(px, py)); kx.stroke();
+    kx.beginPath(); kx.moveTo(base[0][0], base[0][1]); kx.lineTo(top[0][0], top[0][1]); kx.moveTo(base[base.length - 1][0], base[base.length - 1][1]); kx.lineTo(top[top.length - 1][0], top[top.length - 1][1]); kx.stroke();
+    kx.restore();
+    if (S.hit) S.hit.shapes.push({ k: 'poly', P: base.concat(top.slice().reverse()) });
+    if (a.text || o.approx) { const e = top[top.length - 1]; apHitRect(S, apPill(S, e[0], e[1] - S.fs, a.text || 'Offside line (no GK)')); }
+  }
+}
+// a small dark label (pixels)
+function apPill(S, x, y, text) {
+  const { ctx, fs, col } = S; ctx.save();
+  ctx.font = `700 ${Math.round(fs * 0.9)}px ${AR_FONT}`; const w = ctx.measureText(text).width + fs * 1.1, h = fs * 1.45;
+  roundRect(ctx, x - w / 2, y - h / 2, w, h, fs * 0.2); ctx.fillStyle = 'rgba(30,34,40,0.92)'; ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = fs * 0.4; ctx.fill();
+  ctx.shadowColor = 'transparent'; ctx.fillStyle = col; ctx.fillRect(x - w / 2, y + h / 2 - fs * 0.16, w, fs * 0.16);
+  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x, y - fs * 0.02);
+  ctx.restore(); return { x: x - w / 2, y: y - h / 2, w, h };
+}
+
+/* ---------------------------------------------------------------- 🛡 back line: bands through the back four and its height */
+function apBackP(S) {
+  const { a, t, G } = S; if (!G.real) return;
+  const b = annBackLine(a, t); if (!b) return;
+  const nodes = b.nodes.map(o => apGround(S, o.tk) || o.p.m).filter(Boolean);
+  apChain(S, nodes, false, 'chain', g => {
+    if (annIn(a, t, 0.9) < 1) return;
+    // the height of the line from its own goal, painted on the grass in front of the line (towards goal)
+    const mid = nodes.reduce((s, q) => [s[0] + q[0] / nodes.length, s[1] + q[1] / nodes.length], [0, 0]);
+    const dir = b.goal === 0 ? -1 : 1;
+    gText(g, G, mid[0] + dir * 3.2, mid[1], `${Math.round(b.height)}m`, 2.2, '#ffffff', {});
+  });
+  if (a.text) { const s = apScreen(S, nodes[0]); if (s) apHitRect(S, apPill(S, s[0], s[1] - S.fs * 3, a.text)); }
+}
+
+/* ---------------------------------------------------------------- 🖍 highlight: his own outline, crisp */
+function apGlowP(S) {
+  const { a, ctx, col, frame, W, H, tk } = S, P = apGround(S, tk); if (!P) return;
+  const k = ease.out(annIn(a, S.t, 0.35));
+  if (annOpt(a, 'ring')) apGroundLayer(S, gBounds([P], 1.6), g => apRing(g, P, 0.95 * apPop(S), 'classic', col, '#ffffff'));
+  const b = apBody(S, P); if (!b) return;
+  const cut = frame ? annCutout(frame, { x: b.x / W, y: b.y / H }, b.body, W, H) : null;
+  if (cut) {
+    const tint = annTinted(cut.c, col), o = Math.max(1.3, b.body * 0.02) * (annOpt(a, 'strength') || 1);
+    ctx.save(); ctx.globalAlpha *= k;
+    // a soft glow round him, a crisp line in the colour, then he himself on top (optionally a touch of colour)
+    ctx.shadowColor = hexA(col, 0.9); ctx.shadowBlur = Math.max(6, b.body * 0.18); ctx.globalAlpha *= 0.75; ctx.drawImage(tint, cut.x, cut.y); ctx.globalAlpha /= 0.75; ctx.shadowColor = 'transparent';
+    for (let i = 0; i < 16; i++) { const an = i / 16 * Math.PI * 2; ctx.drawImage(tint, cut.x + Math.cos(an) * o, cut.y + Math.sin(an) * o); }
+    ctx.drawImage(cut.c, cut.x, cut.y);
+    if (annOpt(a, 'tint')) { ctx.globalAlpha *= 0.18; ctx.globalCompositeOperation = 'source-atop'; ctx.drawImage(tint, cut.x, cut.y); }
+    ctx.restore();
+    apHitRect(S, { x: cut.x, y: cut.y, w: cut.w, h: cut.h });
+  } else {
+    // no picture (3D replay, a still without video): a clean outline where he stands
+    ctx.save(); ctx.globalAlpha *= k; ctx.lineWidth = Math.max(2, S.lw); ctx.strokeStyle = col; ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 4;
+    ctx.beginPath(); ctx.ellipse(b.x, b.y - b.body * 0.5, b.body * 0.26, b.body * 0.56, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    apHitRect(S, { x: b.x - b.body * 0.3, y: b.y - b.body * 1.1, w: b.body * 0.6, h: b.body * 1.1 });
+  }
+  if (a.text) apHitRect(S, apCallout(S, b.x, b.y, b.body, a.text, '', { delay: 0.2 }));
+}
+
+/* ---------------------------------------------------------------- 🔍 magnifier */
+function apLensP(S) {
+  const { a, ctx, col, frame, W, H, fs, tk } = S, P = apGround(S, tk); if (!P) return;
+  const b = apBody(S, P); if (!b) return;
+  const k = ease.back(annIn(a, S.t, 0.45)); if (k <= 0) return;
+  const R = H * 0.115 * (annOpt(a, 'size') || 1), r = R * k;
+  const z = Number(annOpt(a, 'zoom')) || clamp(R * 1.55 / Math.max(8, b.body), 1.6, 7);
+  let side = annOpt(a, 'side'), cx, cy;
+  if (side === 'auto') { const dx = b.x + R * 2.2 > W - 4 ? -1 : 1; cx = b.x + dx * R * 2.05; cy = b.y - b.body * 0.55 - R * 0.45; }
+  else { const dx = side.includes('e') ? 1 : -1, dy = side.includes('s') ? 1 : -1; cx = b.x + dx * (R * 1.45 + b.body * 0.15); cy = b.y - b.body * 0.55 + dy * (b.body * 0.45 + R * 1.15); }
+  cx = clamp(cx, R + 4, W - R - 4); cy = clamp(cy, R + 4, H - R - 4);
+  const fx = b.x, fy = b.y - b.body * 0.55, ang = Math.atan2(fy - cy, fx - cx);
+  ctx.save();
+  // the pointer: a thin white line to a small ring round him
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1.5, fs * 0.1); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = fs * 0.3;
+  ctx.beginPath(); ctx.moveTo(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r); ctx.lineTo(fx - Math.cos(ang) * b.body * 0.6, fy - Math.sin(ang) * b.body * 0.6); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(fx, fy, b.body * 0.4, b.body * 0.6, 0, 0, Math.PI * 2); ctx.stroke();
+  // the glass: a drop shadow, the picture close up, a white rim with a dark edge
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = '#0b0f14'; ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = R * 0.18; ctx.shadowOffsetY = R * 0.04; ctx.fill();
+  ctx.shadowColor = 'transparent'; ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+  if (frameW(frame)) { const sx = frameW(frame) / W, sy = frameH(frame) / H, sr = r / z; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(frame, (fx - sr) * sx, (fy - sr) * sy, 2 * sr * sx, 2 * sr * sy, cx - r, cy - r, 2 * r, 2 * r); }
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.lineWidth = Math.max(3, fs * 0.22); ctx.strokeStyle = '#ffffff'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, r + Math.max(3, fs * 0.22) / 2 + 0.8, 0, Math.PI * 2); ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, r - Math.max(3, fs * 0.22) / 2 - 0.6, 0, Math.PI * 2); ctx.lineWidth = 1; ctx.strokeStyle = hexA(col, 0.9); ctx.stroke();
+  ctx.restore();
+  let box = null;
+  if (annOpt(a, 'label') && k > 0.9) { const [n1] = apNames(tk); box = apPill(S, cx, cy + r + fs * 1.1, a.text || n1); }
+  if (S.hit) { S.hit.shapes.push({ k: 'circle', x: cx, y: cy, r }); if (box) apHitRect(S, box); }
+}
+
+/* ---------------------------------------------------------------- ⚡ speed */
+function apSpeedP(S) {
+  const { a, t, col, G, tk } = S, P = apGround(S, tk); if (!P) return;
+  apGroundLayer(S, gBounds([P], 1.5), g => apRing(g, P, 0.85 * apPop(S), 'classic', col, '#ffffff'));
+  const b = apBody(S, P); if (!b) return;
+  const v = G.real ? annSpeedAt(tk, t) : null, unit = annOpt(a, 'unit');
+  let top = 0;
+  if (annOpt(a, 'max') && G.real) for (let s = a.t0 + 0.5; s <= Math.min(t, a.t1 - 0.5) + 1e-6; s += 0.2) { const u = annSpeedAt(tk, s); if (u != null) top = Math.max(top, u); }
+  const txt = v == null ? (G.real ? '…' : 'needs calibration') : annSpeedTxt(v, unit);
+  apHitRect(S, apCallout(S, b.x, b.y, b.body, txt, top > 0 ? 'top ' + annSpeedTxt(top, unit) : '', { col1: '#ffffff', bar: v != null ? v / 9.7 : 0, big: 1.25 }));
+}
+
+/* ---------------------------------------------------------------- 👻 ghost: where he should be */
+function apGhostP(S) {
+  const { a, t, col, G, ctx, frame, W, H, tk } = S, P = apGround(S, tk); if (!P) return;
+  const q = annPointAt(a.pt, t, annGeo(t)); if (!q) return;
+  const Q = G.real ? q.m : gpt(G, q); if (!Q) return;
+  const k = ease.inOut(annIn(a, t, 0.6));
+  const d = Math.hypot(Q[0] - P[0], Q[1] - P[1]) || 1, ux = (Q[0] - P[0]) / d, uy = (Q[1] - P[1]) / d;
+  apGroundLayer(S, gBounds([P, Q], 2.5), g => {
+    // dashed white bars on the grass from him to the spot, a dashed ring there
+    if (annOpt(a, 'arrow')) {
+      const r0 = 1.0, len = Math.max(0, (d - r0 - 1.3) * k);
+      for (let s = 0; s < len; s += 1.9) { const e = Math.min(len, s + 1.15); gRibbon(g, [[P[0] + ux * (r0 + s), P[1] + uy * (r0 + s)], [P[0] + ux * (r0 + e), P[1] + uy * (r0 + e)]], 0.42, '#ffffff', { edgeCol: 'rgba(0,0,0,0.5)' }); }
+      if (k >= 1) gHead(g, [Q[0] - ux * 1.05, Q[1] - uy * 1.05], [ux, uy], 1.1, 1.15, '#ffffff');
+    }
+    g.save(); g.setLineDash([0.55, 0.38]); g.beginPath(); g.arc(Q[0], Q[1], 1.0 * apPop(S), 0, Math.PI * 2); g.lineWidth = 0.16; g.strokeStyle = col; g.stroke(); g.restore();
+    g.beginPath(); g.arc(Q[0], Q[1], 0.95 * apPop(S), 0, Math.PI * 2); g.fillStyle = hexA(col, 0.18); g.fill();
+  });
+  // the see-through copy of him, as big as a player there would be
+  const bp = apBody(S, P), bq = apBody(S, Q); if (!bp || !bq) return;
+  const cut = frameW(frame) ? annCutout(frame, { x: bp.x / W, y: bp.y / H }, bp.body, W, H, 'ghostsrc') : null;
+  ctx.save(); ctx.globalAlpha *= 0.6 * k;
+  if (cut) {
+    const s = bq.body / Math.max(1, bp.body), w = cut.w * s, h = cut.h * s, gx = bq.x - w / 2, gy = bq.y - (bp.y - cut.y) * s;
+    const src = annOpt(a, 'tint') ? (() => { const c = afxLayer('ghost', cut.w, cut.h), cx = c.getContext('2d'); cx.clearRect(0, 0, c.width, c.height); cx.drawImage(cut.c, 0, 0); cx.globalCompositeOperation = 'source-atop'; cx.fillStyle = hexA(col, 0.4); cx.fillRect(0, 0, c.width, c.height); cx.globalCompositeOperation = 'source-over'; return c; })() : cut.c;
+    ctx.drawImage(src, gx, gy, w, h);
+    apHitRect(S, { x: gx, y: gy, w, h });
+  } else {
+    ctx.fillStyle = hexA(col, 0.6); ctx.beginPath(); ctx.ellipse(bq.x, bq.y - bq.body * 0.5, bq.body * 0.2, bq.body * 0.48, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(bq.x, bq.y - bq.body * 1.04, bq.body * 0.11, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  if (a.text && k >= 1) apHitRect(S, apPill(S, bq.x, bq.y - bq.body - S.fs * 1.4, a.text));
+  apHitGround(S, apShapePts(Q, 1.1, 'circle', 0, 16));
+}
+
+/* ---------------------------------------------------------------- 👁 vision: a wedge on the grass */
+function apVisionP(S) {
+  const { a, t, col, G, tk } = S, P = apGround(S, tk); if (!P) return;
+  const q = annVisionTarget(a, t, annGeo(t)); if (!q) return;
+  const Q = a.tracks[1] ? apGround(S, annTrack(a.tracks[1])) : (G.real ? q.m : gpt(G, q)); if (!Q) return;
+  const k = ease.out(annIn(a, t, 0.5)), half = (annOpt(a, 'angle') || 36) / 2 * Math.PI / 180;
+  const d0 = Math.hypot(Q[0] - P[0], Q[1] - P[1]) || 1, len = (annOpt(a, 'len') || Math.max(6, d0 * 1.04)) * k, an = Math.atan2(Q[1] - P[1], Q[0] - P[0]);
+  const W3 = [P]; for (let i = 0; i <= 24; i++) { const b = an - half + 2 * half * i / 24; W3.push([P[0] + Math.cos(b) * len, P[1] + Math.sin(b) * len]); }
+  apGroundLayer(S, gBounds(W3, 1.5), g => {
+    const rg = g.createRadialGradient(P[0], P[1], 0, P[0], P[1], len);
+    rg.addColorStop(0, hexA(col, 0.62)); rg.addColorStop(0.75, hexA(col, 0.3)); rg.addColorStop(1, hexA(col, 0.12));
+    gPath(g, W3); g.fillStyle = rg; g.fill();
+    g.lineWidth = 0.1; g.strokeStyle = hexA(shade(col, 0.2), 0.95); g.beginPath(); g.moveTo(W3[1][0], W3[1][1]); g.lineTo(P[0], P[1]); g.lineTo(W3[W3.length - 1][0], W3[W3.length - 1][1]); g.stroke();
+    apRing(g, P, 0.85 * apPop(S), 'classic', col, '#ffffff');
+  });
+  apHitGround(S, W3);
+  if (a.text && k >= 1) { const m = apScreen(S, [P[0] + Math.cos(an) * len * 0.55, P[1] + Math.sin(an) * len * 0.55]); if (m) apHitRect(S, apPill(S, m[0], m[1], a.text)); }
+}
+
+/* ---------------------------------------------------------------- ↗ arrow: flat and chunky on the grass, or a pass in the air */
+function apArrowP(S) {
+  const { a, t, col, G } = S;
+  const ar = annArrowPts(a, t, annGeo(t)); if (!ar) return;
+  const pts = ar.pts.map(q => ar.useM ? q.v : gpt(G, { x: q.v[0], y: q.v[1] })).filter(Boolean); if (pts.length < 2) return;
+  const k = ease.inOut(annIn(a, t, 0.6)), n = pts.length, vis = pts.slice(0, Math.max(2, Math.ceil(n * k)));
+  const wid = annOpt(a, 'width') || 1, lift = Number(annOpt(a, 'lift')) || 0, style = annOpt(a, 'style');
+  const w = 0.62 * wid, headL = 2.0 * Math.sqrt(wid), headW = 2.0 * wid;
+  // stop the band where the head begins
+  const trim = (P, cut) => { let L = 0; const out = [P[P.length - 1]]; for (let i = P.length - 1; i > 0; i--) { const s = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (L + s >= cut) { const f = (cut - L) / s; return P.slice(0, i).concat([[P[i][0] + (P[i - 1][0] - P[i][0]) * f, P[i][1] + (P[i - 1][1] - P[i][1]) * f]]); } L += s; } return [P[0], P[0]]; };
+  const e = vis[vis.length - 1], bb = vis[Math.max(0, vis.length - 3)], dir = [e[0] - bb[0], e[1] - bb[1]];
+  if (lift <= 0) {
+    apGroundLayer(S, gBounds(vis, headW + 1), g => {
+      const body = trim(vis, headL * 0.8), tow = apToward(S, e[0], e[1]);
+      if (style === 'dashed') { let acc = 0; for (let i = 1; i < body.length; i++) acc += Math.hypot(body[i][0] - body[i - 1][0], body[i][1] - body[i - 1][1]); apDashes(g, body, w, col, 1.5, 0.95); }
+      else if (style === 'wavy') gRibbon(g, apWave(body, 0.7), w * 0.75, col, {});
+      else if (style === 'double') { const [l1, l2] = apOffset(body, w * 0.62); gRibbon(g, l1, w * 0.42, col, {}); gRibbon(g, l2, w * 0.42, col, {}); }
+      else gRibbon(g, body, w, col, { slab: true, toward: tow });
+      gHead(g, e, dir, headL, headW, col);
+      if (a.text || annOpt(a, 'meters')) { const m = vis[Math.floor(vis.length / 2)], d = ar.len; if (k >= 1 && (a.text || d)) { const tw = apToward(S, m[0], m[1]); gText(g, G, m[0] + tw[0] * 2, m[1] + tw[1] * 2, a.text || fmtMs(d), 1.5, '#ffffff', { dir }); } }
+    });
+    apHitGround(S, vis, true);
+    return;
+  }
+  // in the air: an arc rising off the grass (top layer), its shadow a thin dark line on the grass
+  apGroundLayer(S, gBounds(vis, 1.5), g => { gPath(g, vis, false); g.lineWidth = 0.16; g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineCap = 'round'; g.stroke(); });
+  const air = vis.map((q, i) => { const s = apScreen(S, q), u = gUpScale(G, q[0], q[1]) || S.W / 95, f = i / (n - 1); return s ? [s[0], s[1] - 4 * lift * f * (1 - f) * u, u] : null; }).filter(Boolean);
+  if (air.length < 2) return;
+  const { ctx } = S; ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // a band in the picture as wide as w metres there, dark edge, then the colour
+  const band = (scale) => { const L = [], Rr = []; air.forEach((q, i) => { const p0 = air[Math.max(0, i - 1)], p1 = air[Math.min(air.length - 1, i + 1)], dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1, hw = w * 0.5 * q[2] * scale; L.push([q[0] - dy / l * hw, q[1] + dx / l * hw]); Rr.push([q[0] + dy / l * hw, q[1] - dx / l * hw]); }); return L.concat(Rr.reverse()); };
+  const B0 = band(1.25), B1 = band(0.85);
+  ctx.beginPath(); B0.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = S.fs * 0.4; ctx.fill(); ctx.shadowColor = 'transparent';
+  ctx.beginPath(); B1.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fillStyle = col; ctx.fill();
+  const E = air[air.length - 1], Bq = air[Math.max(0, air.length - 3)], hl = headL * E[2] * 0.75;
+  annArrowHead(ctx, Bq[0], Bq[1], E[0], E[1], hl * 1.15, 'rgba(0,0,0,0.55)'); annArrowHead(ctx, Bq[0], Bq[1], E[0], E[1], hl, col);
+  ctx.restore();
+  if (S.hit) S.hit.shapes.push({ k: 'poly', P: air.map(q => [q[0], q[1]]), open: true, line: true });
+}
+function apDashes(g, P, w, col, dash, gap) {
+  let acc = 0, on = true, cur = [P[0]];
+  for (let i = 1; i < P.length; i++) {
+    let a = P[i - 1]; const b = P[i]; let seg = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    while (seg > 0) {
+      const left = (on ? dash : gap) - acc;
+      if (seg >= left) { const f = left / seg, m = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; if (on) { cur.push(m); gRibbon(g, cur, w, col, {}); } cur = [m]; a = m; seg -= left; acc = 0; on = !on; }
+      else { if (on) cur.push(b); acc += seg; seg = 0; }
+    }
+  }
+  if (on && cur.length > 1) gRibbon(g, cur, w, col, {});
+}
+function apWave(P, amp) {
+  const out = []; let d = 0;
+  for (let k = 0; k < P.length; k++) { if (k) d += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); }
+  const total = d; d = 0;
+  const fine = []; for (let k = 1; k < P.length; k++) for (let j = 0; j < 6; j++) { const s = j / 6; fine.push([P[k - 1][0] + (P[k][0] - P[k - 1][0]) * s, P[k - 1][1] + (P[k][1] - P[k - 1][1]) * s]); } fine.push(P[P.length - 1]);
+  for (let k = 0; k < fine.length; k++) {
+    if (k) d += Math.hypot(fine[k][0] - fine[k - 1][0], fine[k][1] - fine[k - 1][1]);
+    const a = fine[Math.max(0, k - 1)], b = fine[Math.min(fine.length - 1, k + 1)], an = Math.atan2(b[1] - a[1], b[0] - a[0]), fade = clamp(Math.min(d, total - d) / 1.5, 0, 1);
+    const wv = Math.sin(d / 2.4 * Math.PI * 2) * amp * fade;
+    out.push([fine[k][0] - Math.sin(an) * wv, fine[k][1] + Math.cos(an) * wv]);
+  }
+  return out;
+}
+function apOffset(P, d) {
+  const L = [], Rr = [];
+  P.forEach((q, k) => { const a = P[Math.max(0, k - 1)], b = P[Math.min(P.length - 1, k + 1)], an = Math.atan2(b[1] - a[1], b[0] - a[0]); L.push([q[0] - Math.sin(an) * d, q[1] + Math.cos(an) * d]); Rr.push([q[0] + Math.sin(an) * d, q[1] - Math.cos(an) * d]); });
+  return [L, Rr];
+}
+
+/* ---------------------------------------------------------------- ⬚ team shape: the block, its width and length */
+function apShapeP(S) {
+  const { a, t, G, col } = S; if (!G.real) return;
+  const d = annTeamDepth(a.team, t), out = d.list.filter(o => !o.gk);
+  if (out.length < 3) return;
+  const pts = out.map(o => apGround(S, o.tk) || o.p.m).filter(Boolean), hull = apHull(pts);
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const k = ease.inOut(annIn(a, t, 0.7)), pop = apPop(S, 0.1);
+  const frameCol = annOpt(a, 'col2') || '#ffd23b';
+  // the measurements: length along the pitch on the camera's side (the far side when that is out of the picture),
+  // width across it at the end that is in the picture
+  const tw = apToward(S, (x0 + x1) / 2, (y0 + y1) / 2); let side = tw[1] > 0 ? 1 : -1;
+  const inPic = (X, Y) => { const q = g2s(G, X, Y); return q && q[0] > 0 && q[0] < S.W && q[1] > 0 && q[1] < S.H * 0.96; };
+  if (!inPic((x0 + x1) / 2, (side > 0 ? y1 : y0) + side * 6)) side = -side;
+  const nearY = side > 0 ? y1 : y0;
+  const xr = inPic(x1 + 6, (y0 + y1) / 2) || !inPic(x0 - 6, (y0 + y1) / 2) ? 1 : -1;
+  apGroundLayer(S, [x0 - 6, y0 - 6, x1 + 6, y1 + 6], g => {
+    apArea(g, S, hull, annOpt(a, 'area') || 'hatch', k, { edgeW: 0.12, edgeCol: shade(col, -0.2) });
+    if (k >= 1) {
+      g.lineWidth = 0.16; g.strokeStyle = frameCol; g.strokeRect(x0 - 2, y0 - 2, x1 - x0 + 4, y1 - y0 + 4);
+      const ay = nearY + side * 3.6;
+      apDoubleArrow(g, [x0, ay], [x1, ay], frameCol);
+      gText(g, G, (x0 + x1) / 2, ay + side * 3.3, fmtMs(x1 - x0), 2.2, '#ffffff', { dir: [1, 0], bold: 0.06, stand: side < 0 ? 'bottom' : 'top' });
+      const rx = xr > 0 ? x1 + 3.6 : x0 - 3.6;
+      apDoubleArrow(g, [rx, y0], [rx, y1], frameCol);
+      gText(g, G, rx + xr * 3.2, (y0 + y1) / 2, fmtMs(y1 - y0), 1.9, '#ffffff', { dir: [0, 1], bold: 0.06 });
+    }
+    pts.forEach(c => apRing(g, c, 0.85 * pop, annOpt(a, 'rings') || 'duo', col, null, 0));
+  });
+  apHitGround(S, hull);
+}
+function apDoubleArrow(g, A, B, col) {
+  const d = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ux = (B[0] - A[0]) / d, uy = (B[1] - A[1]) / d, h = Math.min(1.8, d * 0.3);
+  gRibbon(g, [[A[0] + ux * h * 0.8, A[1] + uy * h * 0.8], [B[0] - ux * h * 0.8, B[1] - uy * h * 0.8]], 0.45, col, {});
+  gHead(g, B, [ux, uy], h, 1.5, col); gHead(g, A, [-ux, -uy], h, 1.5, col);
+}
+
+/* ---------------------------------------------------------------- 🅃 caption: a lower third */
+function apCaptionP(S) {
+  const { a, ctx, W, H, t, col } = S;
+  const [l1, l2] = String(a.text || 'Caption').split('|').map(s => s.trim());
+  const k = ease.out(annIn(a, t, 0.45)), f1 = Math.round(H * 0.042), f2 = Math.round(H * 0.024), pad = f1 * 0.45;
+  ctx.save();
+  ctx.font = `700 ${f1}px ${AR_FONT_COND}`; const w1 = ctx.measureText(l1.toUpperCase()).width + pad * 2;
+  ctx.font = `600 ${f2}px ${AR_FONT_COND}`; const w2 = l2 ? ctx.measureText(l2.toUpperCase()).width + pad * 1.6 : 0;
+  const x = W * 0.045, y = H * 0.8, h1 = f1 * 1.35, h2 = l2 ? f2 * 1.5 : 0;
+  // the accent bar sits under the end of the title bar (as on TV), moved left when it is the longer one
+  const x2 = x + Math.max(f1 * 0.6, w1 - w2);
+  // it slides open from the left: the title bar first, then the accent bar under it
+  const r1 = w1 * k, r2 = w2 * ease.out(annIn(a, t, 0.4, 0.15));
+  ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = f1 * 0.4; ctx.shadowOffsetY = f1 * 0.08;
+  ctx.fillStyle = 'rgba(38,42,47,0.95)'; ctx.fillRect(x, y, r1, h1);
+  ctx.fillStyle = col; ctx.fillRect(x - f1 * 0.14, y, f1 * 0.14, h1);
+  const accent = luma(col) > 0.85 ? '#d62b2b' : col;
+  if (l2) { ctx.fillStyle = accent; ctx.fillRect(x2, y + h1, r2, h2); }
+  ctx.shadowColor = 'transparent';
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, r1, h1); ctx.clip();
+  ctx.font = `700 ${f1}px ${AR_FONT_COND}`; ctx.fillStyle = '#ffffff'; ctx.textBaseline = 'middle'; ctx.fillText(l1.toUpperCase(), x + pad, y + h1 / 2 + f1 * 0.04); ctx.restore();
+  if (l2 && r2 > 0) { ctx.save(); ctx.beginPath(); ctx.rect(x2, y + h1, r2, h2); ctx.clip(); ctx.font = `600 ${f2}px ${AR_FONT_COND}`; ctx.fillStyle = luma(accent) > 0.7 ? '#111111' : '#ffffff'; ctx.textBaseline = 'middle'; ctx.fillText(l2.toUpperCase(), x2 + pad * 0.8, y + h1 + h2 / 2 + f2 * 0.04); ctx.restore(); }
+  ctx.restore();
+  apHitRect(S, { x, y, w: Math.max(w1, x2 - x + w2), h: h1 + h2 });
+}

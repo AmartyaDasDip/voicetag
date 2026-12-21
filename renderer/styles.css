@@ -1,3 +1,9 @@
+/* 3.6: fonts of the broadcast graphics (SIL Open Font License – fonts/OFL.txt) */
+@font-face{font-family:'TQ Michroma';src:url(fonts/michroma-400.woff2) format('woff2');font-weight:400;font-display:block}
+@font-face{font-family:'TQ Barlow';src:url(fonts/barlow-500.woff2) format('woff2');font-weight:500;font-display:block}
+@font-face{font-family:'TQ Barlow';src:url(fonts/barlow-700.woff2) format('woff2');font-weight:700;font-display:block}
+@font-face{font-family:'TQ Barlow Condensed';src:url(fonts/barlow-condensed-600.woff2) format('woff2');font-weight:600;font-display:block}
+@font-face{font-family:'TQ Barlow Condensed';src:url(fonts/barlow-condensed-700.woff2) format('woff2');font-weight:700;font-display:block}
 :root{
   --bg:#0e1217;--panel:#161b22;--panel2:#1d242d;--line:#2b3440;--text:#e6ebf1;--muted:#8b97a5;
   --accent:#3ea6ff;--ok:#2ecc71;--bad:#ff5a5f;--warn:#f5b041;

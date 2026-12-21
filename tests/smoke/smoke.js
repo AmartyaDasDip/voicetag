@@ -315,7 +315,25 @@ const step = async (name, fn) => { const t = Date.now(); try { await fn(); } cat
         const sum = frame => { const c = document.createElement('canvas'); c.width = W; c.height = H; drawAnnotations(c.getContext('2d'), W, H, t, { frame }); const d = c.getContext('2d').getImageData(Math.round(p.x * W - 6), Math.round(p.y * H - 30), 12, 26).data; let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; return s; };
         const r = { keyed: sum(video), plain: sum(null) }; TR.anns = keep; return r; });
       check('players in front of a zone on the grass (keying)', k.keyed < k.plain * 0.85, JSON.stringify(k));
-      await h.shot('09-ring-picked'); await h.ev(() => annClose());
+      await h.shot('09-ring-picked');
+      // 3.6: the broadcast look on this PC – its fonts, and the time of a 1080p frame with the video under it
+      const lk = await h.ev(async () => {
+        await Promise.all(['400 40px "TQ Michroma"', '700 40px "TQ Barlow"', '500 40px "TQ Barlow"', '700 40px "TQ Barlow Condensed"', '600 40px "TQ Barlow Condensed"'].map(f => document.fonts.load(f)));
+        const fonts = [...document.fonts].filter(f => /^"?TQ /.test(f.family) && f.status === 'loaded').length;
+        const a = TR.anns[0], t = video.currentTime, W = 1920, H = 1080, keep = TR.anns;
+        const near = TR.tracks.filter(x => x.kind === 'player' && annPos(x, t)).slice(0, 3).map(x => x.id);
+        const run = anns => {
+          TR.anns = anns.map((x, i) => Object.assign({ id: 'lk' + i, t0: a.t0, t1: a.t1, color: '#ffd23b', text: '', tracks: [] }, x));
+          const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.drawImage(video, 0, 0, W, H);
+          const t0 = performance.now(); drawAnnotations(g, W, H, t, { frame: video }); return Math.round(performance.now() - t0);
+        };
+        const r = { fonts, real: annGround(t, W, H).real, ring: run([{ type: 'ring', tracks: [a.tracks[0]] }]), line: near.length >= 2 ? run([{ type: 'chain', tracks: near }]) : null,
+          zone: run([{ type: 'zone', img: [0.3, 0.5, 0.6, 0.8], text: '1', opt: { focus: true } }]), caption: run([{ type: 'caption', text: 'Build-up | Through the middle', color: '#d62b2b' }]) };
+        TR.anns = keep; return r;
+      });
+      note('broadcast graphics, ms per 1080p frame', lk);
+      check('📺 broadcast fonts and graphics on this PC', lk.fonts >= 5 && lk.ring < 250 && lk.caption < 250 && lk.zone < 400, JSON.stringify(lk));
+      await h.ev(() => annClose());
     }
   });
   await h.close();

@@ -28,14 +28,17 @@ const ANN_TYPES = {
   ghost: { name: 'Ghost', icon: '👻', picks: 1, where: 'Now click where he should be – a see-through copy of him stands there.', hint: 'Click a player, then where he should be: a see-through copy of him and an arrow show the right position.' },
   vision: { name: 'Vision', icon: '👁', picks: 1, where: 'Now click where he looks – a spot on the pitch or another player.', hint: 'Click a player, then where he looks (a spot or another player): a cone of vision on the grass.' },
   arrow: { name: 'Arrow', icon: '↗', picks: 0, drag: true, hint: 'Drag on the pitch from where to where – a pass, a run, a movement. Then ⚙: curved, dashed, wavy, in the air.' },
-  zoom: { name: 'Zoom', icon: '🎥', picks: 1, hint: 'Click a player – the picture zooms in on him and follows him, then zooms out again (⚙ how close). Shown while you are not drawing.' }
+  zoom: { name: 'Zoom', icon: '🎥', picks: 1, hint: 'Click a player – the picture zooms in on him and follows him, then zooms out again (⚙ how close). Shown while you are not drawing.' },
+  // 3.6
+  shape: { name: 'Team shape', icon: '⬚', picks: 1, hint: 'Click any player of a team – its outfield block is shaded, with its length and width in metres (needs the pitch calibration).' },
+  caption: { name: 'Caption', icon: '🅃', picks: 0, hint: 'Click on the video – a caption bar (lower third) with your text; “Title | smaller line” gives two lines.' }
 };
 const Ann = { on: false, tool: null, color: '#ffd23b', picks: [], drag: null, raf: 0, exporting: null, sel: null, hover: null, hits: [], edit: null, cursor: null, stage: null, fix: null };
 const ANN_SHOW = [];   // run when the palette opens
 const annView = $('#annView');
 const FADE = 0.35;
-const ANN_TEAM_TYPES = new Set(['offside', 'backline']);
-const ANN_FX_TYPES = new Set(['ring', 'glow', 'lens', 'speed', 'ghost', 'vision', 'arrow', 'zoom']);   // 3.5 (annfx.js)
+const ANN_TEAM_TYPES = new Set(['offside', 'backline', 'shape']);
+const ANN_FX_TYPES = new Set(['ring', 'glow', 'lens', 'speed', 'ghost', 'vision', 'arrow', 'zoom', 'shape', 'caption']);   // 3.5 / 3.6 (annfx.js)
 
 /* ---------------------------------------------------------------- timing */
 // While the video stands still (making or checking annotations) they are shown complete; while it plays, in a
@@ -52,7 +55,7 @@ const annActive = t => (TR.anns || []).filter(a => annAlpha(a, t) > 0);
 const annClock = t => Ann.exporting || !hasVideo() || !video.paused ? t : performance.now() / 1000;
 const annTrack = id => TR.tracks.find(x => x.id === id);
 const annTeamName = a => a.team ? teamName(a.team) : '?';
-const annName = a => a.type === 'zone' ? (a.text || 'Zone') : a.type === 'arrow' ? (a.text || 'Arrow') : ANN_TEAM_TYPES.has(a.type) ? `${ANN_TYPES[a.type].name} – ${annTeamName(a)}` : a.tracks.map(id => { const tk = annTrack(id); return tk ? trackLabel(tk) : '?'; }).join(' – ');
+const annName = a => a.type === 'zone' ? (a.text || 'Zone') : a.type === 'arrow' ? (a.text || 'Arrow') : a.type === 'caption' ? String(a.text || 'Caption').split('|')[0].trim() : ANN_TEAM_TYPES.has(a.type) ? `${ANN_TYPES[a.type].name} – ${annTeamName(a)}` : a.tracks.map(id => { const tk = annTrack(id); return tk ? trackLabel(tk) : '?'; }).join(' – ');
 
 /* ---------------------------------------------------------------- geometry: image ↔ pitch */
 // a calibration for time t with its inverse (pitch → image); null without calibration
@@ -79,17 +82,6 @@ function annScale(g, p, W, H) {
   const a = annImg(g, p.m[0], p.m[1]), b = annImg(g, p.m[0] + 1, p.m[1]), c = annImg(g, p.m[0], p.m[1] + 1);
   if (!a || !b || !c) return W / 95;
   return clamp(Math.max(Math.hypot((b[0] - a[0]) * W, (b[1] - a[1]) * H), Math.hypot((c[0] - a[0]) * W, (c[1] - a[1]) * H)), W / 400, W / 25);
-}
-// circle of radius R metres around a pitch point, as a polygon on the picture
-function annRing(g, p, R, W, H, n = 32) {
-  if (g && p.m) {
-    const out = [];
-    for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2, q = annImg(g, p.m[0] + Math.cos(a) * R, p.m[1] + Math.sin(a) * R); if (!q) return null; out.push([q[0] * W, q[1] * H]); }
-    return out;
-  }
-  const rx = R * W / 95, ry = rx * 0.38, out = [];
-  for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; out.push([p.x * W + Math.cos(a) * rx, p.y * H + Math.sin(a) * ry]); }
-  return out;
 }
 const polyPath = (ctx, P, open) => { ctx.beginPath(); P.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); if (!open) ctx.closePath(); };
 const hexA = (hex, a) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); const v = m ? parseInt(m[1], 16) : 0xffd23b; return `rgba(${v >> 16 & 255},${v >> 8 & 255},${v & 255},${a})`; };
@@ -124,17 +116,6 @@ function annRunPath(a) {
   const avg = (k, f) => { let n = 0, v = 0; for (let j = Math.max(0, k - 3); j <= Math.min(pts.length - 1, k + 3); j++) { const x = f(pts[j]); if (x != null) { v += x; n++; } } return n ? v / n : null; };
   return pts.map((q, k) => ({ s: q.s, x: avg(k, o => o.x), y: avg(k, o => o.y), m: q.m ? [avg(k, o => o.m && o.m[0]), avg(k, o => o.m && o.m[1])] : null }));
 }
-// points along a polyline (pixels) every `gap` px, with their direction – for chevrons and dashes
-function annAlong(P, gap, offset) {
-  const out = []; let acc = -((offset % gap) + gap) % gap;
-  for (let k = 1; k < P.length; k++) {
-    const [x0, y0] = P[k - 1], [x1, y1] = P[k], L = Math.hypot(x1 - x0, y1 - y0); if (L < 1e-6) continue;
-    for (let d = gap - acc; d <= L; d += gap) out.push({ x: x0 + (x1 - x0) * d / L, y: y0 + (y1 - y0) * d / L, a: Math.atan2(y1 - y0, x1 - x0) });
-    acc = (acc + L) % gap;
-  }
-  return out;
-}
-
 /* ---------------------------------------------------------------- team lines (offside line, back line) */
 // which goal a team defends at time t: where its goalkeeper is, otherwise from both teams' average positions
 function annOwnGoal(team, t) {
@@ -176,11 +157,13 @@ function annBackLine(a, t) {
 }
 
 /* ---------------------------------------------------------------- drawing on the video */
-// opts.hits (only for the live overlay): clickable areas of each annotation, for selecting and editing
-// opts.frame (3.5): the picture under the annotations (the video, or a frame of it) – players are then cut out of
-// what lies on the grass, and the highlight / magnifier / ghost can show him
-const ANN_PAINT = { zone: 'annZone2d', run: 'annRun2d', link: 'annLinks2d', chain: 'annLinks2d', offside: 'annOffside2d', backline: 'annBack2d',
-  spot: 'annSpot2d', label: 'annTag2d', zoom: 'annZoomNone', ring: 'annRing2d', glow: 'annGlow2d', lens: 'annLens2d', speed: 'annSpeed2d', ghost: 'annGhost2d', vision: 'annVision2d', arrow: 'annArrow2d' };
+// 3.6: the broadcast look (annpaint.js) laid in by the ground renderer (annrender.js). opts.hits (only for the live
+// overlay): clickable areas of each annotation, for selecting and editing. opts.frame: the picture under the
+// annotations (the video, or a frame of it) – players are keyed in front of what lies on the grass with it, and the
+// highlight / magnifier / ghost show him
+const ANN_PAINT = { zone: 'apZoneP', run: 'apRunP', link: 'apLinksP', chain: 'apLinksP', offside: 'apOffsideP', backline: 'apBackP',
+  spot: 'apSpotP', label: 'apTagP', zoom: 'annZoomNone', ring: 'apRingP', glow: 'apGlowP', lens: 'apLensP', speed: 'apSpeedP', ghost: 'apGhostP', vision: 'apVisionP', arrow: 'apArrowP',
+  shape: 'apShapeP', caption: 'apCaptionP' };
 const ANN_NEEDS_PLAYER = new Set(['spot', 'label', 'ring', 'glow', 'lens', 'speed', 'ghost', 'vision']);
 function annZoomNone() { /* the zoom is the whole picture (annDrawZoomed) */ }
 function drawAnnotations(ctx, W, H, t, opts = {}) {
@@ -188,32 +171,24 @@ function drawAnnotations(ctx, W, H, t, opts = {}) {
   // 🎥 zoom (3.5): the picture and everything on it, closer – drawn as a whole on top of the video
   const zoom = !opts.noZoom && opts.frame && frameW(opts.frame) ? annZoomAt(list, t, W, H) : null;
   if (zoom) return annDrawZoomed(ctx, W, H, t, opts, zoom);
-  const g = annGeo(t), clk = annClock(t), fs = Math.max(11, Math.round(H * 0.026)), lw = Math.max(2, W * 0.0028);
-  const order = { zone: 0, offside: 1, vision: 1.5, chain: 2, backline: 2, link: 3, arrow: 3.5, run: 4, ghost: 4.5, ring: 4.8, spot: 5, speed: 5.5, glow: 5.8, label: 6, lens: 7 };
-  const frame = opts.frame && frameW(opts.frame) ? opts.frame : null;
-  // what lies on the grass goes on its own layer, so the players can be cut out of it (keying); the rest on top
-  const keyed = !!(frame && annKeyOn());
-  const G = keyed ? afxLayer('ground', W, H) : null, T = keyed ? afxLayer('top', W, H) : null;
-  const gx = keyed ? G.getContext('2d') : ctx, tx = keyed ? T.getContext('2d') : ctx;
-  if (keyed) { gx.clearRect(0, 0, W, H); tx.clearRect(0, 0, W, H); }
+  const R = arBegin(W, H, t, opts.frame);
+  const clk = annClock(t), fs = Math.max(11, Math.round(H * 0.026)), lw = Math.max(2, W * 0.0028);
+  const order = { zone: 0, shape: 0.5, offside: 1, vision: 1.5, chain: 2, backline: 2, link: 3, arrow: 3.5, run: 4, ghost: 4.5, ring: 4.8, spot: 5, speed: 5.5, glow: 5.8, label: 6, lens: 7, caption: 8 };
   const sel = [];
   list.slice().sort((a, b) => (order[a.type] || 0) - (order[b.type] || 0)).forEach(a => {
     const al = annAlpha(a, t), col = a.color || '#ffd23b', hit = opts.hits ? { id: a.id, shapes: [] } : null;
-    [gx, tx].forEach(c => { c.save(); c.globalAlpha = al; c.lineCap = 'round'; c.lineJoin = 'round'; });
+    [R.tx, R.kx].forEach(c => { c.save(); c.globalAlpha = al; c.lineCap = 'round'; c.lineJoin = 'round'; });
     try {
-      const S = { ctx: tx, gx, a, g, W, H, t, clk, col, fs, lw, hit, frame };
+      const S = { R, G: R.G, ctx: R.tx, a, t, clk, col, fs, lw, hit, frame: R.frame, W, H, al };
       const fn = window[ANN_PAINT[a.type]];
-      if (ANN_NEEDS_PLAYER.has(a.type)) { const tk = annTrack(a.tracks[0]), p = annPos(tk, t); if (p) { S.tk = tk; S.p = p; fn(S); } }
+      if (ANN_NEEDS_PLAYER.has(a.type)) { const tk = annTrack(a.tracks[0]); if (tk && annPos(tk, t)) { S.tk = tk; fn(S); } }
       else if (fn) fn(S);
     } catch (e) { if (!annDrawAnnotationsWarned) { annDrawAnnotationsWarned = true; console.error('annotation', a.type, e); } }
-    [gx, tx].forEach(c => c.restore());
+    [R.tx, R.kx].forEach(c => c.restore());
     if (hit && hit.shapes.length) opts.hits.push(hit);
     if (opts.sel === a.id && hit) sel.push(hit);
   });
-  if (keyed) {
-    try { annKeyCut(gx, W, H, t, frame); } catch (e) { /* without keying */ }
-    ctx.drawImage(G, 0, 0); ctx.drawImage(T, 0, 0);
-  }
+  arFinish(R, ctx);
   sel.forEach(h => annSelOutline(ctx, h, W, lw));
   return list.length;
 }
@@ -230,187 +205,7 @@ function annSelOutline(ctx, hit, W, lw) {
   (hit.handles || []).forEach(([x, y]) => { ctx.fillStyle = '#fff'; ctx.fillRect(x - lw * 2.2, y - lw * 2.2, lw * 4.4, lw * 4.4); ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(x - lw * 2.2, y - lw * 2.2, lw * 4.4, lw * 4.4); });
   ctx.restore();
 }
-// a glowing ground ring in perspective
-function annGroundRing(S, p, R, width, alpha = 1) {
-  const { gx: ctx, g, W, H, col } = S, ring = annRing(g, p, R, W, H); if (!ring) return null;
-  ctx.save(); polyPath(ctx, ring); ctx.globalAlpha *= alpha; ctx.lineWidth = width; ctx.strokeStyle = col; ctx.shadowColor = hexA(col, 0.9); ctx.shadowBlur = width * 2.5; ctx.stroke(); ctx.restore();
-  return ring;
-}
-function annSpot2d(S) {
-  const { ctx, gx, a, g, W, H, t, clk, col, fs, lw, p, hit } = S;
-  const ppm = annScale(g, p, W, H), body = ppm * 1.9, x = p.x * W, y = p.y * H, gr = annGrow(a, t, 0.5);
-  const R = 1.15 * (0.6 + 0.4 * gr), ring = annRing(g, p, R, W, H); if (!ring) return;
-  // light beam from above, with a few brighter streaks
-  const bw = ppm * R * 1.5, top = y - body * 2.8;
-  if (annOpt(a, 'beam')) {
-  const lg = ctx.createLinearGradient(0, top, 0, y);
-  lg.addColorStop(0, hexA(col, 0)); lg.addColorStop(0.55, hexA(col, 0.15)); lg.addColorStop(1, hexA(col, 0.4));
-  ctx.beginPath(); ctx.moveTo(x - bw * 0.5, top); ctx.lineTo(x + bw * 0.5, top); ctx.lineTo(x + bw, y); ctx.lineTo(x - bw, y); ctx.closePath(); ctx.fillStyle = lg; ctx.fill();
-  ctx.save(); ctx.globalCompositeOperation = 'lighter';
-  [-0.55, 0, 0.5].forEach((f, i) => { const s = ctx.createLinearGradient(0, top, 0, y); s.addColorStop(0, hexA(col, 0)); s.addColorStop(1, hexA(col, 0.18 + 0.06 * Math.sin(clk * 2 + i))); ctx.beginPath(); ctx.moveTo(x + f * bw * 0.5, top); ctx.lineTo(x + f * bw, y); ctx.lineWidth = lw * 1.2; ctx.strokeStyle = s; ctx.stroke(); });
-  ctx.restore();
-  }
-  // pool of light on the grass
-  const rg = gx.createRadialGradient(x, y, 0, x, y, bw);
-  rg.addColorStop(0, hexA(col, 0.6)); rg.addColorStop(0.65, hexA(col, 0.25)); rg.addColorStop(1, hexA(col, 0.06));
-  polyPath(gx, ring); gx.fillStyle = rg; gx.fill();
-  annGroundRing(S, p, R, lw * 1.5);
-  // turning dashed outer ring
-  const outer = annRing(g, p, R * 1.45, W, H, 48);
-  if (outer) { gx.save(); polyPath(gx, outer); gx.setLineDash([lw * 3, lw * 2.2]); gx.lineDashOffset = -clk * lw * 14; gx.lineWidth = lw; gx.strokeStyle = hexA(col, 0.85); gx.stroke(); gx.restore(); }
-  for (let k = 0; k < 2; k++) {
-    const ph = ((clk * 0.9) + k * 0.5) % 1, rp = annRing(g, p, R * (1 + ph * 1.2), W, H);
-    if (rp) { polyPath(gx, rp); gx.lineWidth = lw * (1.2 - ph * 0.8); gx.strokeStyle = hexA(col, (1 - ph) * 0.7); gx.stroke(); }
-  }
-  // a little marker bobbing above the head
-  const head = y - body - fs * 0.6 - Math.abs(Math.sin(clk * 3.2)) * fs * 0.45, cs = fs * 0.55;
-  ctx.save(); ctx.beginPath(); ctx.moveTo(x - cs, head - cs * 1.1); ctx.lineTo(x + cs, head - cs * 1.1); ctx.lineTo(x, head); ctx.closePath();
-  ctx.fillStyle = col; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4; ctx.fill(); ctx.restore();
-  let box = null;
-  if (a.text) box = annPill(ctx, x, head - cs * 1.1 - fs * 1.1, a.text, col, fs);
-  if (hit) { hit.shapes.push({ k: 'poly', P: ring }); hit.shapes.push({ k: 'rect', x: x - bw * 0.6, y: annOpt(a, 'beam') ? top + (y - top) * 0.45 : y - body, w: bw * 1.2, h: annOpt(a, 'beam') ? (y - top) * 0.55 : body }); if (box) hit.shapes.push(Object.assign({ k: 'rect' }, box)); }
-}
-function annTag2d(S) {
-  const { ctx, a, g, W, H, t, col, fs, tk, p, hit } = S;
-  const ppm = annScale(g, p, W, H), x = p.x * W, head = p.y * H - ppm * 1.95, gr = annGrow(a, t, 0.4);
-  const text = (a.text || trackLabel(tk)), ty = head - fs * 1.7 - (1 - gr) * fs;
-  ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, fs * 0.09); ctx.beginPath(); ctx.moveTo(x, head - fs * 0.1); ctx.lineTo(x, ty + fs * 0.8); ctx.stroke();
-  ctx.beginPath(); ctx.arc(x, head - fs * 0.1, fs * 0.16, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill(); ctx.restore();
-  const team = tk.kind === 'player' ? teamColor(tk.team) : '#888';
-  ctx.save(); ctx.font = `700 ${fs}px Inter, "Segoe UI", Arial, sans-serif`;
-  const w = ctx.measureText(text).width + fs * 1.5, h = fs * 1.65, bx = x - w / 2, by = ty - h / 2;
-  roundRect(ctx, bx, by, w, h, fs * 0.3); ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = fs * 0.6; ctx.shadowOffsetY = fs * 0.12;
-  ctx.fillStyle = 'rgba(10,14,20,.92)'; ctx.fill(); ctx.shadowColor = 'transparent';
-  ctx.save(); roundRect(ctx, bx, by, w, h, fs * 0.3); ctx.clip(); ctx.fillStyle = team; ctx.fillRect(bx, by, fs * 0.38, h); ctx.restore();
-  roundRect(ctx, bx, by, w, h, fs * 0.3); ctx.lineWidth = Math.max(1.5, fs * 0.09); ctx.strokeStyle = col; ctx.stroke();
-  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + fs * 0.2, ty + fs * 0.05); ctx.restore();
-  if (hit) hit.shapes.push({ k: 'rect', x: bx, y: by, w, h: head - by });
-}
-function annRun2d(S) {
-  const { gx: ctx, a, g, W, H, t, clk, col, lw, hit } = S;
-  const path = annRunPath(a); if (!path) return;
-  // the path is kept on the grass: pitch metres projected with the calibration of THIS frame
-  const P = path.map(q => g && q.m ? annImg(g, q.m[0], q.m[1]) : [q.x, q.y]).filter(Boolean).map(q => [q[0] * W, q[1] * H]);
-  if (P.length < 2) return;
-  const gr = annGrow(a, t, Math.min(1, (a.t1 - a.t0) * 0.35)), n = Math.max(2, Math.ceil(P.length * gr));
-  const done = clamp(Math.round((t - a.t0) / Math.max(0.01, a.t1 - a.t0) * (P.length - 1)), 0, P.length - 1);
-  const draw = (pts, width, style, dash) => { if (pts.length < 2) return; polyPath(ctx, pts, true); ctx.lineWidth = width; ctx.strokeStyle = style; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]); };
-  const vis = P.slice(0, n), rest = vis.slice(done);
-  draw(vis, lw * 3, 'rgba(0,0,0,.35)');
-  draw(vis.slice(0, done + 1), lw * 1.5, hexA(col, 0.45), [lw * 2, lw * 2]);       // already run: dashed
-  ctx.save(); ctx.shadowColor = hexA(col, 0.8); ctx.shadowBlur = lw * 3; draw(rest, lw * 2.2, hexA(col, 0.55)); ctx.restore();
-  // chevrons moving along the run
-  if (rest.length > 1) {
-    ctx.save(); ctx.fillStyle = col;
-    annAlong(rest, lw * 9, clk * lw * 22).forEach(c => { const s = lw * 2.2; ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.a); ctx.beginPath(); ctx.moveTo(s * 0.9, 0); ctx.lineTo(-s * 0.6, -s); ctx.lineTo(-s * 0.1, 0); ctx.lineTo(-s * 0.6, s); ctx.closePath(); ctx.fill(); ctx.restore(); });
-    ctx.restore();
-  }
-  // arrow head in proportion to the run; a target ring where the run ends
-  let len = 0; for (let k = 1; k < vis.length; k++) len += Math.hypot(vis[k][0] - vis[k - 1][0], vis[k][1] - vis[k - 1][1]);
-  const e = vis[vis.length - 1]; let b = vis[vis.length - 1];
-  for (let k = vis.length - 2; k >= 0; k--) { b = vis[k]; if (Math.hypot(e[0] - b[0], e[1] - b[1]) > lw * 3) break; }
-  if (len > lw * 4 && Math.hypot(e[0] - b[0], e[1] - b[1]) > 1) annArrowHead(ctx, b[0], b[1], e[0], e[1], clamp(len * 0.25, lw * 2.5, lw * 5.5), col);
-  else { ctx.beginPath(); ctx.arc(e[0], e[1], lw * 2.2, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill(); }
-  const last = path[n - 1];
-  if (gr >= 1 && last && last.m && g) { const ph = (clk * 0.8) % 1; annGroundRing(S, { m: last.m, x: last.x, y: last.y }, 0.7 + ph * 0.5, lw * 0.9, 1 - ph * 0.7); }
-  if (hit) hit.shapes.push({ k: 'poly', P: vis, open: true, line: true });
-}
-function annLinks2d(S) {
-  const { a, W, H, t } = S;
-  const nodes = a.tracks.map(id => annPos(annTrack(id), t)).filter(Boolean).map(p => ({ p, x: p.x * W, y: p.y * H }));
-  if (nodes.length < 2) return;
-  annLines2d(S, nodes, a.type === 'chain' && a.fill, a.type === 'link' ? 'link' : 'chain');
-}
-// lines between players (distance, line, back line). 3.5: with the calibration a band on the grass (annfx.js);
-// otherwise glow, flowing dashes, ground rings, gaps in metres
-function annLines2d(S, nodes, fill, style) {
-  if (annBand2d(S, nodes, fill, style)) return;
-  const { gx: ctx, a, t, clk, col, fs, lw, hit } = S;
-  const gr = annGrow(a, t, 0.6);
-  if (fill && nodes.length >= 3) { polyPath(ctx, nodes.map(n => [n.x, n.y])); ctx.fillStyle = hexA(col, 0.17 * gr); ctx.fill(); }
-  if (annOpt(a, 'rings')) nodes.forEach(n => { if (n.p.m) annGroundRing(S, n.p, 0.75, lw * 1.1, 0.9); });
-  const pills = [];
-  for (let k = 0; k + 1 < nodes.length; k++) {
-    const A = nodes[k], B = nodes[k + 1], ex = A.x + (B.x - A.x) * gr, ey = A.y + (B.y - A.y) * gr;
-    ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(ex, ey); ctx.lineWidth = lw * 3.4; ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.stroke();
-    ctx.save(); ctx.shadowColor = hexA(col, 0.9); ctx.shadowBlur = lw * 3;
-    ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(ex, ey); ctx.lineWidth = lw * 1.9; ctx.strokeStyle = style === 'link' ? hexA(col, 0.45) : col; ctx.stroke(); ctx.restore();
-    if (style === 'link') { ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(ex, ey); ctx.setLineDash([lw * 4, lw * 3]); ctx.lineDashOffset = -clk * lw * 18; ctx.lineWidth = lw * 1.9; ctx.strokeStyle = col; ctx.stroke(); ctx.setLineDash([]); }
-    const d = A.p.m && B.p.m ? Math.hypot(A.p.m[0] - B.p.m[0], A.p.m[1] - B.p.m[1]) : null;
-    if (d != null && gr > 0.95 && annOpt(a, 'labels') && (style === 'link' || nodes.length <= 6)) pills.push([(A.x + B.x) / 2, (A.y + B.y) / 2, (style === 'link' ? '↔ ' : '') + fmtM(d), style === 'link' ? fs : fs * 0.8]);
-    if (hit) hit.shapes.push({ k: 'poly', P: [[A.x, A.y], [B.x, B.y]], open: true, line: true });
-  }
-  nodes.forEach(n => { ctx.beginPath(); ctx.arc(n.x, n.y, lw * 2.4, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = lw * 0.8; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.stroke(); });
-  pills.forEach(([x, y, s, f]) => { const b = annPill(S.ctx, x, y, s, col, f); if (hit) hit.shapes.push(Object.assign({ k: 'rect' }, b)); });
-  if (hit && fill && nodes.length >= 3) hit.shapes.push({ k: 'poly', P: nodes.map(n => [n.x, n.y]) });
-}
 function annZoneCorners(a) { const [x0, y0, x1, y1] = a.zone; return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; }
-function annZone2d(S) {
-  const { gx: ctx, a, g, W, H, clk, col, fs, lw, hit } = S;
-  let P = null, C = null;
-  if (a.zone && g) {
-    const pts = [], cs = annZoneCorners(a);
-    // edges split into pieces, so the perspective bends them correctly
-    for (let e = 0; e < 4; e++) { const [ax, ay] = cs[e], [bx, by] = cs[(e + 1) % 4]; for (let k = 0; k < 12; k++) pts.push([ax + (bx - ax) * k / 12, ay + (by - ay) * k / 12]); }
-    P = pts.map(([x, y]) => annImg(g, x, y)); if (P.some(q => !q)) return;
-    P = P.map(q => [q[0] * W, q[1] * H]); C = [0, 12, 24, 36].map(i => P[i]);
-  } else if (a.img) { const [x0, y0, x1, y1] = a.img; P = [[x0 * W, y0 * H], [x1 * W, y0 * H], [x1 * W, y1 * H], [x0 * W, y1 * H]]; C = P; }
-  if (!P) return;
-  const xs = P.map(q => q[0]), ys = P.map(q => q[1]), minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
-  const fg = ctx.createLinearGradient(0, minY, 0, maxY); fg.addColorStop(0, hexA(col, 0.12)); fg.addColorStop(1, hexA(col, 0.3));
-  polyPath(ctx, P); ctx.fillStyle = fg; ctx.fill();
-  // moving stripes
-  ctx.save(); polyPath(ctx, P); ctx.clip();
-  const gap = lw * 7, off = (clk * lw * 6) % gap;
-  ctx.strokeStyle = hexA(col, 0.2); ctx.lineWidth = lw * 1.6;
-  for (let x = minX - (maxY - minY) - gap + off; x < maxX; x += gap) { ctx.beginPath(); ctx.moveTo(x, maxY); ctx.lineTo(x + (maxY - minY), minY); ctx.stroke(); }
-  ctx.restore();
-  ctx.save(); ctx.shadowColor = hexA(col, 0.9); ctx.shadowBlur = lw * 3;
-  polyPath(ctx, P); ctx.lineWidth = lw * 1.4; ctx.strokeStyle = col; ctx.setLineDash([lw * 5, lw * 3]); ctx.lineDashOffset = -clk * lw * 12; ctx.stroke(); ctx.setLineDash([]);
-  // bright corner brackets
-  ctx.lineWidth = lw * 2.4; ctx.strokeStyle = col;
-  C.forEach((c, i) => { const prev = C[(i + 3) % 4], next = C[(i + 1) % 4], f = 0.18;
-    ctx.beginPath(); ctx.moveTo(c[0] + (prev[0] - c[0]) * f, c[1] + (prev[1] - c[1]) * f); ctx.lineTo(c[0], c[1]); ctx.lineTo(c[0] + (next[0] - c[0]) * f, c[1] + (next[1] - c[1]) * f); ctx.stroke(); });
-  ctx.restore();
-  let box = null;
-  if (a.text) box = annPill(S.ctx, xs.reduce((s, v) => s + v, 0) / xs.length, ys.reduce((s, v) => s + v, 0) / ys.length, a.text, col, fs, false);
-  if (hit) { hit.shapes.push({ k: 'poly', P }); if (box) hit.shapes.push(Object.assign({ k: 'rect' }, box)); hit.handles = C; hit.zone = true; }
-}
-// a band across the pitch at x (perspective), with a light curtain standing on it
-function annOffside2d(S) {
-  const { gx: ctx, a, g, W, H, t, clk, col, fs, lw, hit } = S;
-  if (!g) return;
-  const o = annOffside(a, t); if (!o) return;
-  const { W: PW } = pitchDims(), gr = annGrow(a, t, 0.6), n = 24, ground = [], band = [[], []];
-  for (let k = 0; k <= n; k++) {
-    const y = PW * k / n * gr, q = annImg(g, o.x, y), q1 = annImg(g, o.x - 0.3, y), q2 = annImg(g, o.x + 0.3, y);
-    if (!q || !q1 || !q2) continue;
-    ground.push([q[0] * W, q[1] * H]); band[0].push([q1[0] * W, q1[1] * H]); band[1].push([q2[0] * W, q2[1] * H]);
-  }
-  if (ground.length < 2) return;
-  // curtain: from the line up to about a player's height
-  const top = ground.map(([x, y], i) => { const ppm = annScale(g, { m: [o.x, PW * i / n] }, W, H); return [x, y - ppm * 2.1]; });
-  const cg = ctx.createLinearGradient(0, Math.min(...top.map(q => q[1])), 0, Math.max(...ground.map(q => q[1])));
-  cg.addColorStop(0, hexA(col, 0)); cg.addColorStop(1, hexA(col, 0.26));
-  ctx.beginPath(); ground.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); for (let i = top.length - 1; i >= 0; i--) ctx.lineTo(top[i][0], top[i][1]); ctx.closePath(); ctx.fillStyle = cg; ctx.fill();
-  polyPath(ctx, band[0].concat(band[1].slice().reverse())); ctx.fillStyle = hexA(col, 0.45); ctx.fill();
-  ctx.save(); ctx.shadowColor = hexA(col, 1); ctx.shadowBlur = lw * 4; polyPath(ctx, ground, true); ctx.lineWidth = lw * 1.3; ctx.strokeStyle = col; ctx.stroke(); ctx.restore();
-  // a light running along the line
-  const ph = (clk * 0.35) % 1, i = Math.floor(ph * (ground.length - 1));
-  ctx.save(); ctx.globalCompositeOperation = 'lighter'; const rg = ctx.createRadialGradient(ground[i][0], ground[i][1], 0, ground[i][0], ground[i][1], lw * 10); rg.addColorStop(0, hexA(col, 0.7)); rg.addColorStop(1, hexA(col, 0)); ctx.fillStyle = rg; ctx.fillRect(ground[i][0] - lw * 10, ground[i][1] - lw * 10, lw * 20, lw * 20); ctx.restore();
-  const end = ground[ground.length - 1];
-  const box = annPill(S.ctx, end[0], end[1] - fs * 1.4, a.text || (o.approx ? 'Offside line (no GK)' : 'Offside line'), col, fs * 0.9);
-  if (hit) { hit.shapes.push({ k: 'poly', P: band[0].concat(band[1].slice().reverse()) }); hit.shapes.push(Object.assign({ k: 'rect' }, box)); }
-}
-function annBack2d(S) {
-  const { ctx, a, t, W, H, col, fs, hit } = S;
-  const b = annBackLine(a, t); if (!b) return;
-  const nodes = b.nodes.map(o => ({ p: o.p, x: o.p.x * W, y: o.p.y * H }));
-  annLines2d(S, nodes, false, 'chain');
-  const top = nodes.reduce((m, n) => n.y < m.y ? n : m, nodes[0]), mid = nodes[Math.floor(nodes.length / 2)];
-  const box = annPill(ctx, (top.x + mid.x) / 2, Math.min(...nodes.map(n => n.y)) - fs * 2.2, `${a.text || 'Back line'} · ${Math.round(b.height)} m from goal`, col, fs * 0.9, false);
-  if (hit) hit.shapes.push(Object.assign({ k: 'rect' }, box));
-}
 
 /* ---------------------------------------------------------------- the 2D pitch (SVG, metres) */
 function annSvg(t) {
@@ -580,7 +375,7 @@ async function annPickTrack(tk) {
   const T = ANN_TYPES[Ann.tool];
   if (ANN_TEAM_TYPES.has(Ann.tool)) {
     if (tk.kind !== 'player' || (tk.team !== 'Home' && tk.team !== 'Away')) { toast('Click a player of one of the two teams', 'bad', 2000); return true; }
-    if (Ann.tool === 'offside' && !TR.cals.some(c => c.type !== 'none')) { toast('The offside line needs the pitch calibration', 'bad', 3000); return true; }
+    if ((Ann.tool === 'offside' || Ann.tool === 'shape') && !TR.cals.some(c => c.type !== 'none')) { toast(`The ${ANN_TYPES[Ann.tool].name.toLowerCase()} needs the pitch calibration`, 'bad', 3000); return true; }
     annAdd({ type: Ann.tool, tracks: [tk.id], team: tk.team, text: '' });
     return true;
   }
@@ -678,6 +473,12 @@ function annFollowShow() {
   el.classList.toggle('hidden', !on);
   if (on) el.innerHTML = r && r.why ? `🎯 tracking <b>${esc(trackLabel(r.tk))}</b> · ${Math.max(0, r.last - r.t0).toFixed(1)} of ${r.maxSec.toFixed(1)} s${wait ? ` · ${wait} more waiting` : ''} <button class="small" id="annFolStop">Stop</button>` : `🎯 ${wait} player${wait > 1 ? 's' : ''} waiting to be tracked…`;
   paintAnnotations();
+}
+// 3.6: a caption bar (lower third): "Title | smaller line"
+async function annAddCaption() {
+  const text = await Dlg.ask('Caption', 'Text of the caption bar – “Title | smaller line” gives two lines:', 'Build-up | Through the middle');
+  if (text == null || !text.trim()) { paintAnnotations(); return null; }
+  return annAdd({ type: 'caption', tracks: [], text: text.trim() });
 }
 // a zone dragged as a box (pitch metres, or picture coordinates without calibration)
 async function annAddZone(box, img) {
@@ -788,6 +589,7 @@ annView.addEventListener('mousedown', async e => {
   if (Ann.fix) { annFixClick(e); return; }
   if (Ann.stage && Ann.stage.where) { annWhereClick(e); return; }
   if (Ann.tool === 'zone' || Ann.tool === 'arrow') { const h = annMouse(e); Ann.drag = { x0: h.x, y0: h.y, x1: h.x, y1: h.y, type: Ann.tool }; return; }
+  if (Ann.tool === 'caption') { annAddCaption(); return; }
   if (Ann.tool) {
     const tk = annPlayerAt(e, !ANN_TEAM_TYPES.has(Ann.tool));
     if (!tk) { toast(typeof pickBoxes === 'function' && pickBoxes().length ? 'Click a player – his box or his marker' : 'Click a tracked player (their marker on the video)', 'bad', 1800); return; }
@@ -808,14 +610,14 @@ annView.addEventListener('mousemove', e => {
   if (!Ann.on || Ann.drag || Ann.edit) return;
   let cur = 'default';
   if (Ann.stage && Ann.stage.where) { const m = annMouse(e); Ann.cursorPt = [m.x, m.y]; if (typeof pickHover === 'function' && Ann.tool === 'vision') pickHover(e, annView); paintAnnotations(); cur = 'crosshair'; }
-  else if (Ann.fix || (Ann.tool && Ann.tool !== 'zone' && Ann.tool !== 'arrow')) {
+  else if (Ann.fix || (Ann.tool && Ann.tool !== 'zone' && Ann.tool !== 'arrow' && Ann.tool !== 'caption')) {
     const boxHov = typeof pickHover === 'function' && pickBoxes().length ? pickHover(e, annView) : false;
     const b = PK.hover >= 0 ? pickBoxes()[PK.hover] : null, btk = b ? pickTrackOf(b) : null;
     const h = btk ? { tk: btk } : annHit(e), id = h.tk ? h.tk.id : null;
     if (id !== Ann.hover || boxHov) { Ann.hover = id; paintAnnotations(); }
     cur = id || b ? 'pointer' : 'crosshair';
   }
-  else if (Ann.tool === 'zone' || Ann.tool === 'arrow') cur = 'crosshair';
+  else if (Ann.tool === 'zone' || Ann.tool === 'arrow' || Ann.tool === 'caption') cur = 'crosshair';
   else if (Ann.sel && (() => { const a = annById(Ann.sel), h = Ann.hits.find(x => x.id === Ann.sel), m = annMouse(e); return a && a.type === 'zone' && h && (h.handles || []).some(([x, y]) => Math.hypot(x - m.px, y - m.py) < Math.max(10, annView.width / 110)); })()) cur = 'nwse-resize';
   else { const hit = annHitAnn(e); if (hit) { const a = annById(hit.h.id), corner = a && a.type === 'zone' && Ann.sel === a.id && (hit.h.handles || []).some(([x, y]) => Math.hypot(x - hit.m.px, y - hit.m.py) < Math.max(10, annView.width / 110)); cur = corner ? 'nwse-resize' : a && a.type === 'zone' && Ann.sel === a.id ? 'move' : 'pointer'; } }
   if (Ann.cursor !== cur) { annView.style.cursor = cur; Ann.cursor = cur; }

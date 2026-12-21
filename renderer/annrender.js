@@ -1,0 +1,428 @@
+/* TACTIQ ANALYST – broadcast renderer of the annotations (3.6, after RT Software's Tactic).
+   Everything that lies on the grass is described in pitch metres and drawn straight into the picture through the
+   pitch calibration (a "ground context" that projects every point): exact perspective, widths in metres, vector-sharp
+   edges at any size, no textures. Text and soft gradients on the grass use the local perspective at their position.
+   Players are keyed in front with a soft edge: where a person stands (tracked players, the AI boxes of the picture)
+   the graphics only show on the grass of the picture. Upright things that stand on the grass (walls, light columns)
+   are keyed the same way; labels and boxes stay on top. A zone can turn the rest of the picture grey.
+   Without the calibration a flat stand-in mapping is used (same look, no real perspective, no metres). */
+'use strict';
+const AR = { prof: null };
+
+/* ---------------------------------------------------------------- easing */
+const ease = {
+  out: k => 1 - Math.pow(1 - clamp(k, 0, 1), 3),
+  inOut: k => { k = clamp(k, 0, 1); return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; },
+  back: k => { k = clamp(k, 0, 1); const c1 = 1.6, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); }
+};
+// how far an annotation has come in (0–1) after `s` seconds; complete when paused
+const annIn = (a, t, s = 0.45, delay = 0) => annStill() ? 1 : clamp((t - a.t0 - delay) / s, 0, 1);
+
+/* ---------------------------------------------------------------- the ground mapping of a moment */
+// G: H (picture 0–1 → ground units), Hi (ground → picture 0–1), real = pitch calibration in metres; without it a
+// flat stand-in: 95 units across the picture, depth squeezed to 0.38 (the look of the earlier versions)
+function annGround(t, W, H) {
+  const g = annGeo(t);
+  if (g) {
+    const m = applyH(g.c.H, 0.5, 0.5), Hi = g.Hi;
+    const w = m ? Hi[6] * m[0] + Hi[7] * m[1] + Hi[8] : 1, sg = w < 0 ? -1 : 1;
+    return { H: g.c.H, Hi, real: true, sg, wmin: Math.max(1e-12, Math.abs(w) * 0.04), W, Hh: H };
+  }
+  const ky = 95 * (H / W) / 0.38;
+  return { H: [95, 0, 0, 0, ky, 0, 0, 0, 1], Hi: [1 / 95, 0, 0, 0, 1 / ky, 0, 0, 0, 1], real: false, sg: 1, wmin: 1e-12, W, Hh: H };
+}
+// a picture point (0–1) on the grass, in ground units (null above the horizon)
+function gPic(G, x, y) { if (x == null || y == null) return null; const r = applyH(G.H, x, y); if (!r) return null; return gW(G, r[0], r[1]) >= G.wmin ? [r[0], r[1]] : null; }
+// ground point of a track position (or of a picture point drawn without a calibration, now under one)
+function gpt(G, p) { if (!p) return null; if (G.real && p.m) return p.m; return gPic(G, p.x, p.y); }
+const gW = (G, X, Y) => G.sg * (G.Hi[6] * X + G.Hi[7] * Y + G.Hi[8]);
+// ground point → picture pixels (null behind the camera / too near the horizon)
+function g2s(G, X, Y) {
+  const w = G.Hi[6] * X + G.Hi[7] * Y + G.Hi[8]; if (G.sg * w < G.wmin) return null;
+  return [(G.Hi[0] * X + G.Hi[1] * Y + G.Hi[2]) / w * G.W, (G.Hi[3] * X + G.Hi[4] * Y + G.Hi[5]) / w * G.Hh];
+}
+// picture pixels → ground point (null above the horizon)
+function s2g(G, x, y) { const r = applyH(G.H, x / G.W, y / G.Hh); if (!r) return null; return gW(G, r[0], r[1]) >= G.wmin ? [r[0], r[1]] : null; }
+// the local picture mapping at a ground point: picture ≈ s + J·(dX, dY) (pixels per ground unit)
+function gJac(G, X, Y) {
+  const Hi = G.Hi, w = Hi[6] * X + Hi[7] * Y + Hi[8]; if (G.sg * w < G.wmin) return null;
+  const u = (Hi[0] * X + Hi[1] * Y + Hi[2]) / w, v = (Hi[3] * X + Hi[4] * Y + Hi[5]) / w;
+  return { s: [u * G.W, v * G.Hh], a: (Hi[0] - u * Hi[6]) / w * G.W, b: (Hi[3] - v * Hi[6]) / w * G.Hh, c: (Hi[1] - u * Hi[7]) / w * G.W, d: (Hi[4] - v * Hi[7]) / w * G.Hh };
+}
+// pixels per ground unit at a point (the larger of the two directions)
+function gScale(G, X, Y) { const j = gJac(G, X, Y); return j ? Math.max(Math.hypot(j.a, j.b), Math.hypot(j.c, j.d)) : 0; }
+// at a ground point: the ground directions of the picture's right and up, and pixels per ground unit along them
+function gFrame(G, X, Y) {
+  const a = g2s(G, X, Y); if (!a) return null;
+  const rr = s2g(G, a[0] + 8, a[1]), uu = s2g(G, a[0], a[1] - 8); if (!rr || !uu) return null;
+  const rx = rr[0] - X, ry = rr[1] - Y, rl = Math.hypot(rx, ry) || 1, ux = uu[0] - X, uy = uu[1] - Y, ul = Math.hypot(ux, uy) || 1;
+  return { s: a, right: [rx / rl, ry / rl], up: [ux / ul, uy / ul], px: 8 / rl, py: 8 / ul };
+}
+// pixels per metre for things standing upright at a ground point (≈ the scale across the picture there)
+function gUpScale(G, X, Y) { const f = gFrame(G, X, Y); return f ? f.px : null; }
+
+/* ---------------------------------------------------------------- colours */
+// any canvas colour → [r, g, b, a] (cached; the canvas does the parsing)
+const AR_COLS = new Map();
+function arRGBA(v) {
+  let r = AR_COLS.get(v); if (r) return r;
+  const c = afxLayer('arColParse', 1, 1).getContext('2d'); c.fillStyle = '#000'; c.fillStyle = v; const s = String(c.fillStyle);
+  let m;
+  if ((m = /^#([0-9a-f]{6})$/i.exec(s))) { const n = parseInt(m[1], 16); r = [n >> 16 & 255, n >> 8 & 255, n & 255, 1]; }
+  else if ((m = /rgba?\(([^)]+)\)/i.exec(s))) { const p = m[1].split(',').map(Number); r = [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; }
+  else r = [0, 0, 0, 1];
+  if (AR_COLS.size > 400) AR_COLS.clear(); AR_COLS.set(v, r); return r;
+}
+// the colour of a gradient (stops [[offset, colour]…]) at k (0–1, padded at both ends)
+function arGradAt(stops, k) {
+  if (!stops.length) return 'rgba(0,0,0,0)';
+  const st = stops.slice().sort((a, b) => a[0] - b[0]); k = clamp(k, 0, 1);
+  let i = 0; while (i < st.length - 1 && st[i + 1][0] < k) i++;
+  const A = arRGBA(st[i][1]), B = arRGBA(st[Math.min(i + 1, st.length - 1)][1]), span = (st[Math.min(i + 1, st.length - 1)][0] - st[i][0]) || 1;
+  const f = clamp((k - st[i][0]) / span, 0, 1), mix = j => A[j] + (B[j] - A[j]) * f;
+  return `rgba(${Math.round(mix(0))},${Math.round(mix(1))},${Math.round(mix(2))},${+mix(3).toFixed(4)})`;
+}
+
+/* ---------------------------------------------------------------- a 2D context that draws on the grass */
+// Painters draw in ground units with the usual canvas calls; every point goes through the calibration into the
+// picture. Straight lines stay straight in a perspective picture, arcs are cut into short pieces, polygons are cut
+// at the horizon. Widths and dashes given in ground units become pixels where they are drawn (shadow blurs are
+// given in pixels); text and radial gradients use the local perspective at their position.
+class GroundCtx {
+  constructor(R, target) { this.R = R; this.G = R.G; this.c = target; this.M = [1, 0, 0, 1, 0, 0]; this.st = []; this.sub = []; this._fill = '#000'; this._stroke = '#000'; this._lw = 1; this._dash = []; this._doff = 0; this.px = 0.05; this.ppm = 20; }
+  // -- state
+  save() { this.st.push([this.M.slice(), this._fill, this._stroke, this._lw, this._dash, this._doff]); this.c.save(); }
+  restore() { const s = this.st.pop(); if (s) [this.M, this._fill, this._stroke, this._lw, this._dash, this._doff] = s; this.c.restore(); }
+  transform(a, b, c, d, e, f) { const M = this.M; this.M = [M[0] * a + M[2] * b, M[1] * a + M[3] * b, M[0] * c + M[2] * d, M[1] * c + M[3] * d, M[0] * e + M[2] * f + M[4], M[1] * e + M[3] * f + M[5]]; }
+  translate(x, y) { this.transform(1, 0, 0, 1, x, y); }
+  setLineDash(d) { this._dash = (d || []).slice(); } getLineDash() { return this._dash.slice(); }
+  set lineDashOffset(v) { this._doff = v; } get lineDashOffset() { return this._doff; }
+  set fillStyle(v) { this._fill = v; } get fillStyle() { return this._fill; }
+  set strokeStyle(v) { this._stroke = v; } get strokeStyle() { return this._stroke; }
+  set lineWidth(v) { this._lw = v; } get lineWidth() { return this._lw; }
+  set globalAlpha(v) { this.c.globalAlpha = v; } get globalAlpha() { return this.c.globalAlpha; }
+  set globalCompositeOperation(v) { this.c.globalCompositeOperation = v; } get globalCompositeOperation() { return this.c.globalCompositeOperation; }
+  set lineCap(v) { this.c.lineCap = v; } get lineCap() { return this.c.lineCap; }
+  set lineJoin(v) { this.c.lineJoin = v; } get lineJoin() { return this.c.lineJoin; }
+  set shadowColor(v) { this.c.shadowColor = v; } get shadowColor() { return this.c.shadowColor; }
+  set shadowBlur(v) { this.c.shadowBlur = v; } get shadowBlur() { return this.c.shadowBlur; }
+  set shadowOffsetX(v) { this.c.shadowOffsetX = v; } set shadowOffsetY(v) { this.c.shadowOffsetY = v; }
+  set font(v) { this.c.font = v; } get font() { return this.c.font; }
+  set textAlign(v) { this.c.textAlign = v; } set textBaseline(v) { this.c.textBaseline = v; }
+  // -- paths (in ground units, through M)
+  _p(x, y) { const M = this.M; return [M[0] * x + M[2] * y + M[4], M[1] * x + M[3] * y + M[5]]; }
+  beginPath() { this.sub = []; }
+  moveTo(x, y) { this.sub.push({ pts: [this._p(x, y)], closed: false }); }
+  lineTo(x, y) { if (!this.sub.length || this.sub[this.sub.length - 1].closed) this.moveTo(x, y); else this.sub[this.sub.length - 1].pts.push(this._p(x, y)); }
+  closePath() { const s = this.sub[this.sub.length - 1]; if (s) s.closed = true; }
+  rect(x, y, w, h) { this.moveTo(x, y); this.lineTo(x + w, y); this.lineTo(x + w, y + h); this.lineTo(x, y + h); this.closePath(); }
+  arc(x, y, r, a0, a1, ccw = false) {
+    let d = a1 - a0;
+    if (ccw) { while (d > 0) d -= Math.PI * 2; if (d < -Math.PI * 2) d = -Math.PI * 2; }
+    else { while (d < 0) d += Math.PI * 2; if (d > Math.PI * 2) d = Math.PI * 2; }
+    const c = this._p(x, y), sc = gScale(this.G, c[0], c[1]) || this.ppm, rr = r * Math.hypot(this.M[0], this.M[1]);
+    const n = clamp(Math.ceil(Math.abs(d) / (Math.PI * 2) * clamp(rr * sc * 0.9, 24, 160)), 3, 200);
+    for (let k = 0; k <= n; k++) { const a = a0 + d * k / n; this.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
+  }
+  // the picture polygons of the current path, cut at the horizon
+  _screen(asFill) {
+    const G = this.G, out = [];
+    for (const s of this.sub) {
+      if (s.pts.length < 2) continue;
+      const closed = asFill || s.closed, behind = s.pts.some(q => gW(G, q[0], q[1]) < G.wmin * 1.05);
+      if (!behind) { out.push({ pts: s.pts.map(p => g2s(G, p[0], p[1])), closed }); continue; }
+      if (closed) { const P = clipPoly(s.pts, G); if (P) out.push({ pts: P.map(p => g2s(G, p[0], p[1])), closed: true }); }
+      else clipLine(s.pts, G).forEach(q => out.push({ pts: q.map(p => g2s(G, p[0], p[1])), closed: false }));
+    }
+    return out.filter(s => s.pts.length > 1 && s.pts.every(Boolean));
+  }
+  _trace(S) { const c = this.c; c.beginPath(); for (const s of S) { s.pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); if (s.closed) c.closePath(); } }
+  _note(S, pad) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const s of S) for (const [x, y] of s.pts) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; } if (x1 >= x0) this.R.drawn.push([x0 - pad, y0 - pad, x1 + pad, y1 + pad]); }
+  _centre() { let x = 0, y = 0, n = 0; for (const s of this.sub) for (const p of s.pts) { x += p[0]; y += p[1]; n++; } return n ? [x / n, y / n] : null; }
+  // a style given in ground units → for the picture
+  _style(v) {
+    if (!v || typeof v === 'string' || !v.__g) return v;
+    if (v.kind === 'lin') {
+      const a = g2s(this.G, v.p[0], v.p[1]), b = g2s(this.G, v.p[2], v.p[3]); if (!a || !b) return v.stops.length ? v.stops[v.stops.length - 1][1] : '#000';
+      const g = this.c.createLinearGradient(a[0], a[1], b[0], b[1]); v.stops.forEach(([o, c]) => g.addColorStop(o, c)); return g;
+    }
+    return v.stops.length ? v.stops[0][1] : '#000';
+  }
+  fill(rule) {
+    const S = this._screen(true); if (!S.length) return;
+    const st = this._fill;
+    if (st && st.__g && st.kind === 'rad') { this._fillRadial(S, st, rule); this._note(S, this.c.shadowBlur || 0); return; }
+    if (st && st.__g && st.kind === 'lin' && this.G.real) { this._fillLinear(S, st, rule); this._note(S, (this.c.shadowBlur || 0) + 2); return; }
+    this._trace(S); this.c.fillStyle = this._style(st); this.c.fill(rule || 'nonzero'); this._note(S, (this.c.shadowBlur || 0) + 2);
+  }
+  _fillLinear(S, st, rule) {
+    // a gradient across the grass in true perspective: the area is cut (inside the path) into strips across the
+    // gradient, each in its own colour, added up in a scratch layer so that neighbouring strips join without a seam
+    const c = this.c, G = this.G;
+    let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+    for (const s of S) for (const [x, y] of s.pts) { if (x < bx0) bx0 = x; if (y < by0) by0 = y; if (x > bx1) bx1 = x; if (y > by1) by1 = y; }
+    bx0 = Math.max(0, Math.floor(bx0) - 2); by0 = Math.max(0, Math.floor(by0) - 2); bx1 = Math.min(this.R.W, Math.ceil(bx1) + 2); by1 = Math.min(this.R.H, Math.ceil(by1) + 2);
+    const w = bx1 - bx0, h = by1 - by0; if (w < 1 || h < 1) return;
+    const Lc = afxLayer('arLin', this.R.W, this.R.H), lx = Lc.getContext('2d');
+    lx.setTransform(1, 0, 0, 1, 0, 0); lx.globalAlpha = 1; lx.globalCompositeOperation = 'source-over'; lx.shadowColor = 'transparent'; lx.clearRect(bx0, by0, w, h);
+    lx.save(); lx.beginPath(); for (const s of S) { s.pts.forEach(([x, y], i) => i ? lx.lineTo(x, y) : lx.moveTo(x, y)); if (s.closed) lx.closePath(); } lx.clip(rule || 'nonzero');
+    lx.globalCompositeOperation = 'lighter';
+    const ox = st.p[0], oy = st.p[1], dx = st.p[2] - ox, dy = st.p[3] - oy, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+    let s0 = Infinity, s1 = -Infinity, n0 = Infinity, n1 = -Infinity;
+    for (const s of this.sub) for (const [X, Y] of s.pts) { const rx = X - ox, ry = Y - oy, a = rx * ux + ry * uy, b = -rx * uy + ry * ux; if (a < s0) s0 = a; if (a > s1) s1 = a; if (b < n0) n0 = b; if (b > n1) n1 = b; }
+    const K = clamp(Math.round((s1 - s0) / len * 32), 6, 96);
+    for (let i = 0; i < K; i++) {
+      const a = s0 + (s1 - s0) * i / K, b = s0 + (s1 - s0) * (i + 1) / K;
+      const q = [[a, n0], [b, n0], [b, n1], [a, n1]].map(([u, v]) => [ox + ux * u - uy * v, oy + uy * u + ux * v]);
+      const P = clipPoly(q, G); if (!P) continue;
+      const sp = P.map(p => g2s(G, p[0], p[1])); if (!sp.every(Boolean)) continue;
+      lx.fillStyle = arGradAt(st.stops, (a + b) / 2 / len);
+      lx.beginPath(); sp.forEach(([x, y], j) => j ? lx.lineTo(x, y) : lx.moveTo(x, y)); lx.closePath(); lx.fill();
+    }
+    lx.restore();
+    c.drawImage(Lc, bx0, by0, w, h, bx0, by0, w, h);
+  }
+  _fillRadial(S, st, rule) {
+    // the path goes through the calibration as usual; the gradient takes the local perspective at its centre
+    const cx = st.p[3], cy = st.p[4], j = gJac(this.G, cx, cy); if (!j) return;
+    const c = this.c; c.save();
+    this._trace(S); c.clip(rule || 'nonzero');
+    c.transform(j.a, j.b, j.c, j.d, j.s[0] - j.a * cx - j.c * cy, j.s[1] - j.b * cx - j.d * cy);
+    const g = c.createRadialGradient(st.p[0], st.p[1], st.p[2], cx, cy, st.p[5]); st.stops.forEach(([o, col]) => g.addColorStop(o, col));
+    c.fillStyle = g; const r = st.p[5] * 1.05; c.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+    c.restore();
+  }
+  stroke() {
+    const S = this._screen(false); if (!S.length) return;
+    const c = this.c, cen = this._centre();
+    c.strokeStyle = this._style(this._stroke);
+    // a long line in perspective: its width taken where each piece is (dashed lines keep one width)
+    const span = (() => { let m = 0; for (const s of this.sub) for (let i = 1; i < s.pts.length; i++) m += Math.hypot(s.pts[i][0] - s.pts[i - 1][0], s.pts[i][1] - s.pts[i - 1][1]); return m; })();
+    if (span < 12 || this._dash.length || !cen) {
+      const sc = cen ? (gScale(this.G, cen[0], cen[1]) || this.ppm) : this.ppm;
+      c.lineWidth = Math.max(0.6, this._lw * sc); c.setLineDash(this._dash.map(v => v * sc)); c.lineDashOffset = this._doff * sc;
+      this._trace(S); c.stroke(); c.setLineDash([]); this._note(S, c.lineWidth + (c.shadowBlur || 0));
+      return;
+    }
+    // a long line is filled as a thin band on the grass: exact width everywhere, one fill (no overlapping pieces)
+    const subs = this.sub.map(s => ({ pts: s.closed ? s.pts.concat([s.pts[0], s.pts[1] || s.pts[0]]) : s.pts }));
+    const fillSt = this._stroke, M = this.M; this.M = [1, 0, 0, 1, 0, 0];
+    this.beginPath();
+    for (const s of subs) {
+      // keep at least one picture pixel of width where the line is far away
+      const P = s.pts; if (P.length < 2) continue;
+      const B = gBand(P, this._lw); if (!B) continue;
+      const mid = P[Math.floor(P.length / 2)], minW = 0.9 / (gScale(this.G, mid[0], mid[1]) || this.ppm);
+      const B2 = this._lw >= minW ? B : gBand(P, minW);
+      B2.forEach(([x, y], i) => i ? this.lineTo(x, y) : this.moveTo(x, y)); this.closePath();
+    }
+    const keepFill = this._fill; this._fill = fillSt; this.fill('nonzero'); this._fill = keepFill; this.M = M;
+  }
+  clip(rule) { this._trace(this._screen(true)); this.c.clip(rule || 'nonzero'); }
+  fillRect(x, y, w, h) { this.beginPath(); this.rect(x, y, w, h); this.fill(); }
+  strokeRect(x, y, w, h) { this.beginPath(); this.rect(x, y, w, h); this.stroke(); }
+  createLinearGradient(x0, y0, x1, y1) { const a = this._p(x0, y0), b = this._p(x1, y1); return { __g: true, kind: 'lin', p: [a[0], a[1], b[0], b[1]], stops: [], addColorStop(o, c) { this.stops.push([o, c]); } }; }
+  createRadialGradient(x0, y0, r0, x1, y1, r1) { const a = this._p(x0, y0), b = this._p(x1, y1), k = Math.hypot(this.M[0], this.M[1]); return { __g: true, kind: 'rad', p: [a[0], a[1], r0 * k, b[0], b[1], r1 * k], stops: [], addColorStop(o, c) { this.stops.push([o, c]); } }; }
+  // text: in the local perspective of its position, in ground units (font sizes in metres)
+  _textAt(x, y, fn) {
+    const p = this._p(x, y), j = gJac(this.G, p[0], p[1]); if (!j) return;
+    const c = this.c, M = this.M; c.save();
+    // picture = s + J · (M · q − p)
+    const a = j.a * M[0] + j.c * M[1], b = j.b * M[0] + j.d * M[1], cc = j.a * M[2] + j.c * M[3], d = j.b * M[2] + j.d * M[3];
+    const e = j.a * (M[4] - p[0]) + j.c * (M[5] - p[1]) + j.s[0], f = j.b * (M[4] - p[0]) + j.d * (M[5] - p[1]) + j.s[1];
+    c.transform(a, b, cc, d, e, f);
+    fn(c); c.restore();
+    const r = Math.max(Math.hypot(a, b), Math.hypot(cc, d)) * 8; this.R.drawn.push([j.s[0] - r, j.s[1] - r, j.s[0] + r, j.s[1] + r]);
+  }
+  fillText(t, x, y) { this._textAt(x, y, c => { c.fillStyle = this._style(this._fill); c.fillText(t, x, y); }); }
+  strokeText(t, x, y) { this._textAt(x, y, c => { c.strokeStyle = this._style(this._stroke); c.lineWidth = this._lw; c.strokeText(t, x, y); }); }
+  measureText(t) { return this.c.measureText(t); }
+}
+// a polygon (ground points) cut to the part in front of the camera (Sutherland–Hodgman on w ≥ wmin)
+function clipPoly(P, G) {
+  const out = [], n = P.length, lim = G.wmin * 1.05, wv = P.map(q => gW(G, q[0], q[1]));
+  for (let i = 0; i < n; i++) {
+    const A = P[i], B = P[(i + 1) % n], wa = wv[i], wb = wv[(i + 1) % n];
+    if (wa >= lim) out.push(A);
+    if ((wa >= lim) !== (wb >= lim)) { const k = (lim - wa) / (wb - wa); out.push([A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k]); }
+  }
+  return out.length >= 3 ? out : null;
+}
+// a line (ground points) cut to the pieces in front of the camera
+function clipLine(P, G) {
+  const lim = G.wmin * 1.05, out = []; let cur = [];
+  for (let i = 0; i < P.length; i++) {
+    const w = gW(G, P[i][0], P[i][1]);
+    if (i) {
+      const A = P[i - 1], wa = gW(G, A[0], A[1]);
+      if ((wa >= lim) !== (w >= lim)) { const k = (lim - wa) / (w - wa), X = [A[0] + (P[i][0] - A[0]) * k, A[1] + (P[i][1] - A[1]) * k]; cur.push(X); if (wa >= lim) { out.push(cur); cur = []; } else cur = [X]; }
+    }
+    if (w >= lim) cur.push(P[i]);
+  }
+  if (cur.length > 1) out.push(cur);
+  return out.filter(s => s.length > 1);
+}
+
+/* ---------------------------------------------------------------- one rendering of the annotations */
+function arBegin(W, H, t, frame) {
+  const G = annGround(t, W, H);
+  const K = afxLayer('arKeyed', W, H), T = afxLayer('arTop', W, H);
+  const kx = K.getContext('2d'), tx = T.getContext('2d');
+  [kx, tx].forEach(c => { c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, W, H); });
+  const R = { W, H, t, G, frame: frame && frameW(frame) ? frame : null, K, T, kx, tx, drawn: [], keyAll: false, focus: null };
+  R.g = new GroundCtx(R, kx);
+  return R;
+}
+// draw(g) paints in ground units onto the keyed layer (or, with opt.focus, the zone that stays in colour);
+// bounds (ground units) set the scale for minimum line widths and blurs (g.px = one picture pixel there)
+function arGround(R, bounds, draw, opt = {}) {
+  const cx = (bounds[0] + bounds[2]) / 2, cy = (bounds[1] + bounds[3]) / 2;
+  let g = R.g;
+  if (opt.focus) {
+    const F = afxLayer('arFocusMask', R.W, R.H), fx = F.getContext('2d');
+    if (!R.focus) { fx.setTransform(1, 0, 0, 1, 0, 0); fx.globalAlpha = 1; fx.clearRect(0, 0, R.W, R.H); }
+    R.focus = { c: F, strength: Math.max(R.focus ? R.focus.strength : 0, opt.focus) };
+    g = new GroundCtx(R, fx);
+  }
+  const sc = gScale(R.G, cx, cy) || gScale(R.G, bounds[0], bounds[3]) || 20;
+  g.ppm = sc; g.px = 1 / sc; g.M = [1, 0, 0, 1, 0, 0]; g.st = []; g.sub = [];
+  const tp = performance.now();
+  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+  try { draw(g); } finally { g.restore(); }
+  if (AR.prof) { AR.prof.paint += performance.now() - tp; AR.prof.n++; }
+  return g;
+}
+
+/* ---------------------------------------------------------------- the people in front */
+// rectangles (picture pixels) around the people, from their feet and height
+function arRects(R) {
+  const asp = R.H / R.W;
+  return (typeof annPeople === 'function' ? annPeople(R.t, R.W, R.H) : []).filter(p => p[2] > 0.004)
+    .map(([x, y, h]) => [(x - h * 0.36 * asp) * R.W, (y - h * 1.1) * R.H, (x + h * 0.36 * asp) * R.W, (y + h * 0.07) * R.H]);
+}
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+// how much a pixel looks like grass (0–1), soft at the border so the cut-out edge is smooth
+function arGrassy(r, g, b) { return smooth(1.02, 1.17, g / Math.max(r, 1)) * smooth(0.98, 1.08, g / Math.max(b, 1)) * smooth(23, 48, g); }
+// cut the people out of the keyed layer, with a soft edge – only where something is drawn under them
+function arKey(R) {
+  if (!R.frame || !annKeyOn() || !R.drawn.length) return 0;
+  const rects = arRects(R).filter(r => R.keyAll || R.drawn.some(d => d[0] < r[2] && d[2] > r[0] && d[1] < r[3] && d[3] > r[1]));
+  if (!rects.length) return 0;
+  const fw = frameW(R.frame), fh = frameH(R.frame), sx = fw / R.W, sy = fh / R.H;
+  let n = 0;
+  for (const r of rects) {
+    const x0 = Math.max(0, Math.floor(r[0])), y0 = Math.max(0, Math.floor(r[1])), x1 = Math.min(R.W, Math.ceil(r[2])), y1 = Math.min(R.H, Math.ceil(r[3]));
+    const w = x1 - x0, h = y1 - y0; if (w < 3 || h < 3) continue;
+    const c = afxLayer('arKeyPiece', w, h, true), cx = c.getContext('2d', { willReadFrequently: true });
+    cx.globalCompositeOperation = 'copy'; cx.drawImage(R.frame, x0 * sx, y0 * sy, w * sx, h * sy, 0, 0, w, h); cx.globalCompositeOperation = 'source-over';
+    const id = cx.getImageData(0, 0, w, h), d = id.data;
+    // the person's area: full in the middle, fading out at the sides and the top (a box is never exact)
+    const fx = (r[2] - r[0]) * 0.18, fy = (r[3] - r[1]) * 0.05, wxs = new Float32Array(w);
+    for (let x = 0; x < w; x++) { const X = x0 + x + 0.5; wxs[x] = smooth(r[0] - fx, r[0] + fx * 0.35, X) * (1 - smooth(r[2] - fx * 0.35, r[2] + fx, X)); }
+    for (let y = 0; y < h; y++) {
+      const Y = y0 + y + 0.5, wy = smooth(r[1] - fy, r[1] + fy, Y) * (1 - smooth(r[3] - fy, r[3] + fy * 0.6, Y));
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4, cut = wxs[x] * wy * (1 - smooth(0.25, 0.75, arGrassy(d[i], d[i + 1], d[i + 2])));
+        d[i] = d[i + 1] = d[i + 2] = 0; d[i + 3] = Math.round(cut * 255);
+      }
+    }
+    cx.putImageData(id, 0, 0);
+    // a touch of softness on the edge of the cut-out (the video's edges are soft too)
+    const m = afxLayer('arKeyMask', w + 2, h + 2), mx = m.getContext('2d'); mx.clearRect(0, 0, w + 2, h + 2);
+    mx.filter = 'blur(0.6px)'; mx.drawImage(c, 1, 1); mx.filter = 'none';
+    R.kx.save(); R.kx.setTransform(1, 0, 0, 1, 0, 0); R.kx.globalAlpha = 1; R.kx.globalCompositeOperation = 'destination-out'; R.kx.drawImage(m, x0 - 1, y0 - 1); R.kx.restore();
+    n++;
+  }
+  return n;
+}
+
+/* ---------------------------------------------------------------- composing it all into the picture */
+function arFinish(R, ctx) {
+  const tc = performance.now();
+  // a zone that stays in colour: the rest of the picture in grey
+  if (R.focus && R.frame) {
+    const F = afxLayer('arFocus', R.W, R.H), fx = F.getContext('2d');
+    fx.setTransform(1, 0, 0, 1, 0, 0); fx.clearRect(0, 0, R.W, R.H); fx.globalCompositeOperation = 'source-over';
+    fx.globalAlpha = R.focus.strength; fx.filter = 'grayscale(1) brightness(0.9) contrast(0.95)'; fx.drawImage(R.frame, 0, 0, R.W, R.H); fx.filter = 'none'; fx.globalAlpha = 1;
+    fx.globalCompositeOperation = 'destination-out'; fx.drawImage(R.focus.c, 0, 0); fx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(F, 0, 0);
+  }
+  try { arKey(R); } catch (e) { /* without keying */ }
+  ctx.drawImage(R.K, 0, 0);
+  ctx.drawImage(R.T, 0, 0);
+  if (AR.prof) AR.prof.compose += performance.now() - tc;
+}
+
+/* ---------------------------------------------------------------- drawing helpers in ground units */
+const AR_FONT_NUM = '"TQ Michroma", "Segoe UI", Arial, sans-serif';
+const AR_FONT = '"TQ Barlow", "Segoe UI", Arial, sans-serif';
+const AR_FONT_COND = '"TQ Barlow Condensed", "Arial Narrow", "Segoe UI", sans-serif';
+const shade = (hex, k) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); const v = m ? parseInt(m[1], 16) : 0xffd23b; const f = c => clamp(Math.round(k < 0 ? c * (1 + k) : c + (255 - c) * k), 0, 255); return '#' + [v >> 16 & 255, v >> 8 & 255, v & 255].map(f).map(x => x.toString(16).padStart(2, '0')).join(''); };
+const luma = hex => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); const v = m ? parseInt(m[1], 16) : 0; return ((v >> 16 & 255) * 0.299 + (v >> 8 & 255) * 0.587 + (v & 255) * 0.114) / 255; };
+// a band along a polyline (ground points), width w, as a closed outline; taper = length over which the start narrows
+function gBand(pts, w, taper = 0) {
+  const n = pts.length; if (n < 2) return null;
+  const L = [0]; for (let i = 1; i < n; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const left = [], right = [];
+  for (let i = 0; i < n; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+    let dx = b[0] - a[0], dy = b[1] - a[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    const hw = w / 2 * (taper > 0 ? clamp(L[i] / taper, 0.12, 1) : 1);
+    left.push([pts[i][0] - dy * hw, pts[i][1] + dx * hw]); right.push([pts[i][0] + dy * hw, pts[i][1] - dx * hw]);
+  }
+  return left.concat(right.reverse());
+}
+const gPath = (g, P, close = true) => { g.beginPath(); P.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (close) g.closePath(); };
+// a solid band with a thin dark edge and a soft shadow on the grass (the RT "Line 3D" look); slab = a darker side
+function gRibbon(g, pts, w, col, o = {}) {
+  const P = gBand(pts, w, o.taper || 0); if (!P) return;
+  if (o.shadow !== false) { g.save(); g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = clamp(w * 0.6 / g.px, 1, 24); gPath(g, P); g.fillStyle = 'rgba(0,0,0,0.28)'; g.fill(); g.restore(); }
+  if (o.slab && o.toward) { const [tx, ty] = o.toward, d = w * 0.2; gPath(g, P.map(([x, y]) => [x + tx * d, y + ty * d])); g.fillStyle = shade(col, -0.45); g.fill(); }
+  gPath(g, P); g.fillStyle = col; g.fill();
+  if (o.edge !== false) { g.lineWidth = Math.max(g.px * 1.1, w * 0.06); g.strokeStyle = o.edgeCol || 'rgba(0,0,0,0.5)'; g.stroke(); }
+}
+// text painted on the grass, upright for the camera (or along `dir`), centred at X, Y; size = letter height (ground units)
+function gText(g, G, X, Y, text, size, col, o = {}) {
+  const f = gFrame(G, X, Y); if (!f) return null;
+  // far away from a low camera, letters lying on the grass would be squashed flat: they stand up there instead
+  if (!o.flat && G.real && f.py / f.px < 0.2) {
+    const c = g.c, px = clamp(size * f.px * 0.8, 10, 120);
+    c.save(); c.globalAlpha = g.globalAlpha;
+    c.font = `${o.weight || 400} ${px}px ${o.font || AR_FONT_NUM}`; c.textAlign = 'center';
+    c.textBaseline = o.stand === 'bottom' ? 'alphabetic' : o.stand === 'top' ? 'top' : 'middle';
+    c.shadowColor = 'rgba(0,0,0,0.6)'; c.shadowBlur = px * 0.12; c.shadowOffsetX = px * 0.03; c.shadowOffsetY = px * 0.06;
+    if (o.bold) { c.lineWidth = px * o.bold; c.strokeStyle = col; c.lineJoin = 'round'; c.strokeText(text, f.s[0], f.s[1]); c.shadowColor = 'transparent'; }
+    c.fillStyle = col; c.fillText(text, f.s[0], f.s[1]);
+    const tw = c.measureText(text).width; c.restore();
+    g.R.drawn.push([f.s[0] - tw / 2 - 4, f.s[1] - px * 1.2, f.s[0] + tw / 2 + 4, f.s[1] + px * 1.2]);
+    return { h: size, standing: true };
+  }
+  let rx, ry;
+  if (o.dir) { [rx, ry] = o.dir; const l = Math.hypot(rx, ry) || 1; rx /= l; ry /= l; if (rx * f.right[0] + ry * f.right[1] < 0) { rx = -rx; ry = -ry; } }
+  else [rx, ry] = f.right;
+  // "up" on the grass: away from the camera, at a right angle to the writing
+  let ux = -ry, uy = rx; if (ux * f.up[0] + uy * f.up[1] < 0) { ux = -ux; uy = -uy; }
+  // fonts are set 100× larger in a space scaled down 100× (a 1.7 px font would be drawn poorly)
+  const k = 0.01, fsz = size / k;
+  g.save();
+  g.transform(rx * k, ry * k, -ux * k, -uy * k, X, Y);
+  g.font = `${o.weight || 400} ${fsz}px ${o.font || AR_FONT_NUM}`;
+  g.textAlign = o.align || 'center'; g.textBaseline = 'middle';
+  if (o.shadow !== false) { g.save(); g.fillStyle = o.shadowCol || 'rgba(0,0,0,0.5)'; g.translate(fsz * 0.06, fsz * 0.07); g.fillText(text, 0, 0); g.restore(); }
+  if (o.outline) { g.lineWidth = fsz * 0.09; g.strokeStyle = o.outline; g.strokeText(text, 0, 0); }
+  if (o.bold) { g.lineWidth = fsz * o.bold; g.strokeStyle = col; g.lineJoin = 'round'; g.strokeText(text, 0, 0); }
+  g.fillStyle = col; g.fillText(text, 0, 0);
+  g.restore();
+  return { h: size, rx, ry, ux, uy };
+}
+// a flat arrow head (triangle) at the end of a path direction, on the grass
+function gHead(g, tip, dir, len, width, col, o = {}) {
+  const [dx, dy] = dir, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, nx = -uy, ny = ux;
+  const P = [[tip[0], tip[1]], [tip[0] - ux * len + nx * width / 2, tip[1] - uy * len + ny * width / 2], [tip[0] - ux * len * 0.84, tip[1] - uy * len * 0.84], [tip[0] - ux * len - nx * width / 2, tip[1] - uy * len - ny * width / 2]];
+  if (o.shadow !== false) { g.save(); g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = clamp(width * 0.3 / g.px, 1, 24); gPath(g, P); g.fillStyle = 'rgba(0,0,0,0.28)'; g.fill(); g.restore(); }
+  gPath(g, P); g.fillStyle = col; g.fill(); g.lineWidth = Math.max(g.px * 1.1, width * 0.035); g.strokeStyle = o.edgeCol || 'rgba(0,0,0,0.5)'; g.stroke();
+}
+// picture-space polygon of ground points (for clicking)
+const gHit = (G, pts) => { const P = pts.map(q => g2s(G, q[0], q[1])); return P.every(Boolean) ? P : null; };
+// bounds of ground points, grown by r
+const gBounds = (pts, r = 0) => [Math.min(...pts.map(p => p[0])) - r, Math.min(...pts.map(p => p[1])) - r, Math.max(...pts.map(p => p[0])) + r, Math.max(...pts.map(p => p[1])) + r];

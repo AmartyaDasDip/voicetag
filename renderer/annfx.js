@@ -1,29 +1,30 @@
-/* TACTIQ ANALYST – annotation effects of 3.5 (after LiveTag.Pro, in our own style).
-   · Players in front (video keying): what lies on the grass – rings, lines, zones, arrows – is cut away where a
-     player stands, so he is in front of it, as on TV.
-   · ◎ Ring (shape, two colours, glow, a marker over the head) · 🖍 Highlight (his outline glows) · 🔍 Magnifier
-     · ⚡ Speed (km/h, live) · 👻 Ghost (where he should be) · 👁 Vision cone · ↗ Arrow (pass / run: curved,
-     dashed, wavy, in the air)
-   · lines between players as a band on the grass, with a light wall, rings and the gaps in metres
-   · ⚙ style of the selected annotation
-   The picture itself is needed for some of it (keying, highlight, magnifier, ghost): live it is the video on the
-   screen, in a saved video a hidden copy of the video is moved to each frame. */
+/* TACTIQ ANALYST – annotation helpers (3.5, styles reworked in 3.6).
+   · the ⚙ style options of each kind and the style panel of the selected annotation
+   · the picture under the annotations: live the video, in a saved video its frames read in order by ffmpeg (players
+     are keyed in front with it; the highlight, magnifier, ghost and zoom show him)
+   · players in front without the graphics card (processor key), cut-outs of a player, the 🎥 zoom, speed, the points
+     of arrows and vision cones, the 2D pitch versions.
+   How each kind looks: annpaint.js; how it is laid into the picture: annrender.js. */
 'use strict';
 const AFX = { layers: {}, vid: null, vidSrc: '' };
 
 /* ---------------------------------------------------------------- style options of each kind */
+const AP_RING_STYLES = [['holo', '◌ holo – segments turning'], ['duo', '◎ two colours'], ['classic', '○ thin'], ['target', '◉ target'], ['disc', '● disc']];
 const ANN_OPTS = {
   ring: [
-    { k: 'shape', label: 'Shape', type: 'sel', def: 'circle', choices: [['circle', '◯ circle'], ['square', '□ square'], ['diamond', '◇ diamond'], ['triangle', '△ triangle'], ['hex', '⬡ hexagon']] },
-    { k: 'size', label: 'Size', type: 'sel', def: 1, choices: [[0.7, 'small'], [1, 'normal'], [1.4, 'big']] },
-    { k: 'pointer', label: 'Over the head', type: 'sel', def: 'arrow', choices: [['arrow', '▼ marker'], ['name', 'name'], ['number', 'number'], ['none', 'nothing']] },
+    { k: 'style', label: 'Ring', type: 'sel', def: 'holo', choices: AP_RING_STYLES },
     { k: 'col2', label: 'Second colour', type: 'col', def: '#ffffff' },
-    { k: 'pulse', label: 'Pulse', type: 'bool', def: true }
+    { k: 'size', label: 'Size', type: 'sel', def: 1, choices: [[0.75, 'small'], [1, 'normal'], [1.3, 'big']] },
+    { k: 'shape', label: 'Shape', type: 'sel', def: 'circle', choices: [['circle', '◯ circle'], ['square', '□ square'], ['diamond', '◇ diamond'], ['triangle', '△ triangle'], ['hex', '⬡ hexagon']] },
+    { k: 'spin', label: 'Turning', type: 'bool', def: true },
+    { k: 'pointer', label: 'Over the head', type: 'sel', def: 'none', choices: [['none', 'nothing'], ['name', 'name box'], ['number', 'number'], ['arrow', '▼ marker']] }
   ],
+  label: [{ k: 'callout', label: 'Box', type: 'sel', def: 'dark', choices: [['dark', 'dark (orange name)'], ['light', 'light (red name)']] }],
   glow: [
-    { k: 'strength', label: 'Glow', type: 'sel', def: 1, choices: [[0.6, 'soft'], [1, 'normal'], [1.6, 'strong']] },
-    { k: 'tint', label: 'Colour him in', type: 'bool', def: true },
-    { k: 'ring', label: 'Ring at the feet', type: 'bool', def: true }
+    { k: 'strength', label: 'Outline', type: 'sel', def: 1, choices: [[0.6, 'thin'], [1, 'normal'], [1.6, 'thick']] },
+    { k: 'tint', label: 'Colour him in', type: 'bool', def: false },
+    { k: 'ring', label: 'Ring at the feet', type: 'bool', def: true },
+    { k: 'callout', label: 'Text box', type: 'sel', def: 'dark', choices: [['dark', 'dark'], ['light', 'light']] }
   ],
   lens: [
     { k: 'size', label: 'Size', type: 'sel', def: 1, choices: [[0.75, 'small'], [1, 'normal'], [1.35, 'big']] },
@@ -33,7 +34,8 @@ const ANN_OPTS = {
   ],
   speed: [
     { k: 'unit', label: 'Unit', type: 'sel', def: 'kmh', choices: [['kmh', 'km/h'], ['ms', 'm/s'], ['mph', 'mph']] },
-    { k: 'max', label: 'Show the top speed', type: 'bool', def: true }
+    { k: 'max', label: 'Show the top speed', type: 'bool', def: true },
+    { k: 'callout', label: 'Box', type: 'sel', def: 'dark', choices: [['dark', 'dark'], ['light', 'light']] }
   ],
   ghost: [
     { k: 'arrow', label: 'Arrow to him', type: 'bool', def: true },
@@ -44,30 +46,43 @@ const ANN_OPTS = {
     { k: 'len', label: 'Length', type: 'sel', def: 0, choices: [[0, 'to the target'], [15, '15 m'], [30, '30 m']] }
   ],
   arrow: [
-    { k: 'style', label: 'Line', type: 'sel', def: 'solid', choices: [['solid', '━ solid'], ['dashed', '┅ dashed'], ['wavy', '〰 wavy (dribble)'], ['double', '═ double']] },
+    { k: 'style', label: 'Line', type: 'sel', def: 'solid', choices: [['solid', '━ solid'], ['dashed', '┅ bars'], ['wavy', '〰 wavy (dribble)'], ['double', '═ double']] },
     { k: 'curve', label: 'Curve', type: 'sel', def: 0, choices: [[-0.6, '↶ strong left'], [-0.3, '↶ left'], [0, 'straight'], [0.3, 'right ↷'], [0.6, 'strong right ↷']] },
     { k: 'lift', label: 'Height', type: 'sel', def: 0, choices: [[0, 'on the grass'], [3, 'in the air (pass)'], [8, 'high (long ball)']] },
     { k: 'width', label: 'Width', type: 'sel', def: 1, choices: [[0.7, 'thin'], [1, 'normal'], [1.5, 'thick']] },
     { k: 'meters', label: 'Length in metres', type: 'bool', def: false }
   ],
+  run: [{ k: 'width', label: 'Width', type: 'sel', def: 1, choices: [[0.7, 'thin'], [1, 'normal'], [1.5, 'wide']] }],
   chain: [
     { k: 'band', label: 'Band on the grass', type: 'bool', def: true },
-    { k: 'wall', label: 'Light wall', type: 'bool', def: false },
-    { k: 'rings', label: 'Rings at the players', type: 'bool', def: true },
+    { k: 'slab', label: 'Raised band (3D edge)', type: 'bool', def: true },
+    { k: 'rings', label: 'Rings at the players', type: 'sel', def: 'duo', choices: AP_RING_STYLES.concat([['none', 'no rings']]) },
     { k: 'labels', label: 'Gaps in metres', type: 'bool', def: true },
-    { k: 'width', label: 'Width', type: 'sel', def: 1, choices: [[0.6, 'thin'], [1, 'normal'], [1.6, 'wide']] }
+    { k: 'width', label: 'Width', type: 'sel', def: 1, choices: [[0.6, 'thin'], [1, 'normal'], [1.6, 'wide']] },
+    { k: 'area', label: 'Area (with the shaded area)', type: 'sel', def: 'hatch', choices: [['hatch', '▨ stripes'], ['grid', '▦ grid'], ['flat', '■ flat']] }
   ],
-  spot: [{ k: 'beam', label: 'Beam of light', type: 'bool', def: true }],
+  zone: [
+    { k: 'area', label: 'Area', type: 'sel', def: 'hatch', choices: [['hatch', '▨ stripes'], ['grid', '▦ grid'], ['flat', '■ flat']] },
+    { k: 'focus', label: 'Rest of the picture grey', type: 'bool', def: false }
+  ],
+  shape: [
+    { k: 'area', label: 'Area', type: 'sel', def: 'hatch', choices: [['hatch', '▨ stripes'], ['grid', '▦ grid'], ['flat', '■ flat']] },
+    { k: 'rings', label: 'Rings', type: 'sel', def: 'duo', choices: AP_RING_STYLES },
+    { k: 'col2', label: 'Frame and arrows', type: 'col', def: '#ffd23b' }
+  ],
+  spot: [{ k: 'beam', label: 'Column of light', type: 'bool', def: true }],
   zoom: [
     { k: 'zoom', label: 'How close', type: 'sel', def: 2, choices: [[1.5, '1.5×'], [2, '2×'], [2.5, '2.5×'], [3, '3×']] },
     { k: 'ease', label: 'Zoom in / out over', type: 'sel', def: 0.8, choices: [[0.4, '0.4 s'], [0.8, '0.8 s'], [1.5, '1.5 s']] }
   ]
 };
-ANN_OPTS.link = ANN_OPTS.chain.map(o => o.k === 'band' ? Object.assign({}, o, { def: false }) : o);
-ANN_OPTS.backline = ANN_OPTS.chain;
-// an option of an annotation (its own value or the default)
+ANN_OPTS.link = ANN_OPTS.chain.filter(o => o.k !== 'area').map(o => o.k === 'rings' ? Object.assign({}, o, { def: 'classic' }) : o);
+ANN_OPTS.backline = ANN_OPTS.link.map(o => o.k === 'rings' ? Object.assign({}, o, { def: 'duo' }) : o);
+// an option of an annotation (its own value or the default); 3.5 projects: rings on/off → a style or none
 function annOpt(a, k) {
-  if (a.opt && a.opt[k] !== undefined) return a.opt[k];
+  let v = a.opt && a.opt[k] !== undefined ? a.opt[k] : undefined;
+  if (k === 'rings' && typeof v === 'boolean') v = v ? undefined : 'none';
+  if (v !== undefined) return v;
   const o = (ANN_OPTS[a.type] || []).find(x => x.k === k);
   return o ? o.def : undefined;
 }
@@ -103,7 +118,7 @@ async function annFrameAt(t) {
 // fallback). frame(k) gives the picture of frame k – call it for k = 0, 1, 2 … in order.
 async function annFrameSource(t0, t1, fps, w, h) {
   const any = (TR.anns || []).some(a => a.t1 > t0 && a.t0 < t1);
-  if (!any || !((TR.anns || []).some(a => ['glow', 'lens', 'ghost', 'zoom'].includes(a.type)) || annKeyOn())) return { frame: async () => null, close: async () => {} };
+  if (!any || !((TR.anns || []).some(annWantsFrame) || annKeyOn())) return { frame: async () => null, close: async () => {} };
   const src = videoInfo && (videoInfo.playPath || videoInfo.path);
   let job = null;
   if (api.framesOpen && src) { try { job = await api.framesOpen({ video: src, t0, dur: t1 - t0 + 2 / fps, fps, w, h }); } catch (e) { job = null; } }
@@ -124,10 +139,11 @@ async function annFrameSource(t0, t1, fps, w, h) {
     close: async () => { try { await api.framesClose(job.id); } catch (e) { /* gone */ } }
   };
 }
-// does drawing the annotations at t need the picture? (players in front, highlight, magnifier, ghost)
+const annWantsFrame = a => ['glow', 'lens', 'ghost', 'zoom'].includes(a.type) || (a.type === 'zone' && annOpt(a, 'focus'));
+// does drawing the annotations at t need the picture? (players in front, highlight, magnifier, ghost, grey surroundings)
 function annNeedsFrame(t) {
   const list = annActive(t); if (!list.length) return false;
-  return list.some(a => ['glow', 'lens', 'ghost', 'zoom'].includes(a.type)) || annKeyOn();
+  return list.some(annWantsFrame) || annKeyOn();
 }
 // a point stored with an annotation: pitch metres { m }, or a picture point { i, t } that moves with the camera
 function annStorePoint(x, y, t) {
@@ -144,30 +160,12 @@ function annPointAt(P, t, g) {
   }
   return null;
 }
-// a polygon on the grass (pitch metres) as picture pixels, edges bent by the perspective; null if not visible
-function annGroundPoly(g, pts, W, H, closed = true, steps = 6) {
-  const out = [], n = pts.length;
-  for (let e = 0; e < (closed ? n : n - 1); e++) {
-    const [ax, ay] = pts[e], [bx, by] = pts[(e + 1) % n];
-    for (let k = 0; k < steps; k++) { const q = annImg(g, ax + (bx - ax) * k / steps, ay + (by - ay) * k / steps); if (!q) return null; out.push([q[0] * W, q[1] * H]); }
-  }
-  if (!closed) { const q = annImg(g, pts[n - 1][0], pts[n - 1][1]); if (!q) return null; out.push([q[0] * W, q[1] * H]); }
-  return out;
-}
 // the corners of a ring shape around a pitch point (metres)
 function annShapePts(m, R, shape, rot = 0) {
   const n = shape === 'square' || shape === 'diamond' ? 4 : shape === 'triangle' ? 3 : shape === 'hex' ? 6 : 40;
   const a0 = (shape === 'square' ? Math.PI / 4 : shape === 'triangle' ? -Math.PI / 2 : 0) + rot;
   const r = shape === 'square' ? R * 1.15 : shape === 'triangle' ? R * 1.3 : R;
   return Array.from({ length: n }, (_, k) => [m[0] + Math.cos(a0 + k / n * Math.PI * 2) * r, m[1] + Math.sin(a0 + k / n * Math.PI * 2) * r]);
-}
-// the same shape in the picture: on the grass (calibration) or flattened under the feet
-function annShape(S, p, R, shape, rot = 0) {
-  const { g, W, H } = S;
-  if (g && p.m) { const pts = annShapePts(p.m, R, shape, rot); return annGroundPoly(g, pts, W, H, true, shape === 'circle' ? 1 : 8); }
-  const rx = R * W / 95, ry = rx * 0.38, n = shape === 'circle' ? 40 : shape === 'triangle' ? 3 : shape === 'hex' ? 6 : 4;
-  const a0 = (shape === 'square' ? Math.PI / 4 : shape === 'triangle' ? -Math.PI / 2 : 0) + rot;
-  return Array.from({ length: n }, (_, k) => [p.x * W + Math.cos(a0 + k / n * Math.PI * 2) * rx * (shape === 'square' ? 1.15 : shape === 'triangle' ? 1.3 : 1), p.y * H + Math.sin(a0 + k / n * Math.PI * 2) * ry * (shape === 'square' ? 1.15 : shape === 'triangle' ? 1.3 : 1)]);
 }
 // running speed in m/s at t (displacement over one second, pitch metres); null without calibration
 function annSpeedAt(tk, t) {
@@ -184,8 +182,6 @@ function annSpeedAt(tk, t) {
 }
 const ANN_VMAX = 10.3;
 const annSpeedTxt = (v, unit) => unit === 'ms' ? v.toFixed(1) + ' m/s' : unit === 'mph' ? (v * 2.23694).toFixed(1) + ' mph' : (v * 3.6).toFixed(1) + ' km/h';
-// pixels of the body height of a player standing at p
-const annBody = (S, p) => annScale(S.g, p, S.W, S.H) * 1.9;
 
 /* ---------------------------------------------------------------- players in front (keying) */
 // where people stand at t: feet (0-1) and body height (share of the picture height) – the tracks, and the AI
@@ -225,12 +221,23 @@ function annKeyCut(gctx, W, H, t, frame) {
 // a player cut out of the picture: his pixels (grass made transparent) in a box around his feet
 function annCutout(frame, p, bh, W, H, key = 'sil') {
   const fwid = frameW(frame), fhei = frameH(frame); if (!fwid || bh < 6) return null;
-  const sx = fwid / W, sy = fhei / H, w = Math.max(4, Math.ceil(bh * 0.84)), h = Math.max(4, Math.ceil(bh * 1.18));
-  const x = Math.round(p.x * W - w / 2), y = Math.round(p.y * H - bh * 1.1);
+  const sx = fwid / W, sy = fhei / H;
+  // the AI box of the picture round his feet, when there is one, is the best frame for him
+  let bx = null;
+  if (typeof pickBoxes === 'function' && !Ann.exporting) { let best = 1e9; pickBoxes().forEach(b => { const d = Math.hypot((b.x + b.w / 2) * W - p.x * W, (b.y + b.h) * H - p.y * H); if (d < bh * 0.35 && d < best) { best = d; bx = b; } }); }
+  const w = Math.max(4, Math.ceil(bx ? bx.w * W * 1.25 : bh * 0.84)), h = Math.max(4, Math.ceil(bx ? bx.h * H * 1.12 : bh * 1.22));
+  const x = Math.round((bx ? (bx.x + bx.w / 2) * W : p.x * W) - w / 2), y = Math.round(bx ? bx.y * H - bx.h * H * 0.06 : p.y * H - bh * 1.12);
   const c = afxLayer(key, w, h, true), cx = c.getContext('2d', { willReadFrequently: true });
   cx.clearRect(0, 0, w, h); cx.drawImage(frame, x * sx, y * sy, w * sx, h * sy, 0, 0, w, h);
   const id = cx.getImageData(0, 0, w, h), d = id.data;
-  for (let i = 0; i < d.length; i += 4) if (afxGrass(d[i], d[i + 1], d[i + 2])) d[i + 3] = 0;
+  // soft: not-grass pixels kept, grass gone, fading out at the sides and the top of the frame
+  for (let yy = 0; yy < h; yy++) {
+    const fy = smooth(0, h * 0.06, yy) * (1 - smooth(h * 0.96, h, yy));
+    for (let xx = 0; xx < w; xx++) {
+      const i = (yy * w + xx) * 4, fx = smooth(0, w * 0.12, xx) * (1 - smooth(w * 0.88, w, xx));
+      d[i + 3] = Math.round(255 * fx * fy * (1 - smooth(0.25, 0.75, arGrassy(d[i], d[i + 1], d[i + 2]))));
+    }
+  }
   cx.putImageData(id, 0, 0);
   return { c, x, y, w, h };
 }
@@ -282,204 +289,10 @@ function annDrawZoomed(ctx, W, H, t, opts, z) {
   return n;
 }
 
-/* ---------------------------------------------------------------- ◎ ring */
-function annRing2d(S) {
-  const { ctx, gx, a, t, clk, col, fs, lw, p, tk, hit } = S;
-  const R = 0.95 * annOpt(a, 'size'), shape = annOpt(a, 'shape'), col2 = annOpt(a, 'col2') || '#ffffff', gr = annGrow(a, t, 0.45);
-  const P = annShape(S, p, R * (0.55 + 0.45 * gr), shape); if (!P) return;
-  // inner glow, a thick ring in the colour and a thin one in the second colour inside it
-  const xs = P.map(q => q[0]), ys = P.map(q => q[1]), cx = xs.reduce((s, v) => s + v, 0) / P.length, cy = ys.reduce((s, v) => s + v, 0) / P.length;
-  const rr = Math.max(...xs) - cx;
-  const rg = gx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(4, rr));
-  rg.addColorStop(0, hexA(col, 0.05)); rg.addColorStop(0.7, hexA(col, 0.32)); rg.addColorStop(1, hexA(col, 0.6));
-  polyPath(gx, P); gx.fillStyle = rg; gx.fill();
-  gx.save(); gx.shadowColor = hexA(col, 0.95); gx.shadowBlur = lw * 4; polyPath(gx, P); gx.lineWidth = lw * 2.6; gx.strokeStyle = col; gx.stroke(); gx.restore();
-  const Pi = annShape(S, p, R * (0.55 + 0.45 * gr) * 0.72, shape);
-  if (Pi) { polyPath(gx, Pi); gx.lineWidth = lw * 1.1; gx.strokeStyle = hexA(col2, 0.9); gx.stroke(); }
-  if (annOpt(a, 'pulse')) for (let k = 0; k < 2; k++) {
-    const ph = ((clk * 0.8) + k * 0.5) % 1, Q = annShape(S, p, R * (1 + ph * 0.9), shape);
-    if (Q) { polyPath(gx, Q); gx.lineWidth = lw * (1.3 - ph); gx.strokeStyle = hexA(col, (1 - ph) * 0.6); gx.stroke(); }
-  }
-  // over the head
-  const body = annBody(S, p), x = p.x * S.W, head = p.y * S.H - body - fs * 0.35, ptr = annOpt(a, 'pointer');
-  let box = null;
-  if (ptr === 'arrow') {
-    const bob = Math.abs(Math.sin(clk * 3)) * fs * 0.35, s = fs * 0.62, y = head - bob;
-    ctx.save(); ctx.beginPath(); ctx.moveTo(x - s, y - s * 1.15); ctx.lineTo(x + s, y - s * 1.15); ctx.lineTo(x, y); ctx.closePath();
-    ctx.fillStyle = col; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4; ctx.fill(); ctx.lineWidth = Math.max(1, lw * 0.6); ctx.strokeStyle = col2; ctx.stroke(); ctx.restore();
-    if (a.text) box = annPill(ctx, x, y - s * 1.15 - fs * 1.05, a.text, col, fs);
-  } else if (ptr === 'name') box = annPill(ctx, x, head - fs * 0.6, a.text || trackLabel(tk), col, fs);
-  else if (ptr === 'number') {
-    const s = trackShort(tk), r = fs * 0.95;
-    ctx.save(); ctx.beginPath(); ctx.arc(x, head - r, r, 0, Math.PI * 2); ctx.fillStyle = col; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 5; ctx.fill();
-    ctx.shadowColor = 'transparent'; ctx.lineWidth = Math.max(1.5, lw); ctx.strokeStyle = col2; ctx.stroke();
-    ctx.fillStyle = '#111'; ctx.font = `800 ${Math.round(fs * 1.05)}px Inter, "Segoe UI", Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, x, head - r + fs * 0.05); ctx.restore();
-    box = { x: x - r, y: head - 2 * r, w: 2 * r, h: 2 * r };
-  }
-  if (hit) { hit.shapes.push({ k: 'poly', P }); if (box) hit.shapes.push(Object.assign({ k: 'rect' }, box)); }
-}
-
-/* ---------------------------------------------------------------- 🖍 highlight (his outline glows) */
-function annGlow2d(S) {
-  const { ctx, gx, a, t, clk, col, lw, p, hit, frame } = S;
-  const body = annBody(S, p), k = annOpt(a, 'strength'), gr = annGrow(a, t, 0.4);
-  if (annOpt(a, 'ring')) { const R = annShape(S, p, 0.85, 'circle'); if (R) { gx.save(); gx.shadowColor = col; gx.shadowBlur = lw * 5; polyPath(gx, R); gx.lineWidth = lw * 1.6; gx.strokeStyle = hexA(col, 0.85); gx.stroke(); gx.restore(); } }
-  const cut = frame ? annCutout(frame, p, body, S.W, S.H) : null;
-  if (cut) {
-    const tint = annTinted(cut.c, col);
-    const pulse = 0.85 + 0.15 * Math.sin(clk * 3);
-    ctx.save(); ctx.globalAlpha *= gr;
-    // the glow around him, an outline in the colour, then he himself again on top (sharp, a little coloured in)
-    ctx.shadowColor = col; ctx.shadowBlur = Math.max(10, body * 0.2) * k * pulse;
-    for (let i = 0; i < 3; i++) ctx.drawImage(tint, cut.x, cut.y);
-    ctx.shadowColor = 'transparent';
-    const o = Math.max(2, body * 0.035) * Math.sqrt(k);
-    for (let i = 0; i < 8; i++) { const an = i / 8 * Math.PI * 2; ctx.drawImage(tint, cut.x + Math.cos(an) * o, cut.y + Math.sin(an) * o); }
-    ctx.drawImage(cut.c, cut.x, cut.y);
-    if (annOpt(a, 'tint')) { ctx.globalAlpha *= 0.35; ctx.drawImage(tint, cut.x, cut.y); }
-    ctx.restore();
-    if (hit) hit.shapes.push({ k: 'rect', x: cut.x, y: cut.y, w: cut.w, h: cut.h });
-  } else {
-    // no picture (3D replay, a still): a glowing outline around where he stands
-    const x = p.x * S.W, y = p.y * S.H;
-    ctx.save(); ctx.globalAlpha *= gr; ctx.shadowColor = col; ctx.shadowBlur = lw * 8 * k;
-    ctx.beginPath(); ctx.ellipse(x, y - body * 0.5, body * 0.28, body * 0.58, 0, 0, Math.PI * 2); ctx.lineWidth = lw * 2; ctx.strokeStyle = col; ctx.stroke(); ctx.restore();
-    if (hit) hit.shapes.push({ k: 'rect', x: x - body * 0.3, y: y - body * 1.1, w: body * 0.6, h: body * 1.1 });
-  }
-}
-
-/* ---------------------------------------------------------------- 🔍 magnifier */
-function annLens2d(S) {
-  const { ctx, a, t, col, fs, lw, p, tk, hit, frame, W, H } = S;
-  const body = annBody(S, p), R = H * 0.115 * annOpt(a, 'size'), gr = annGrow(a, t, 0.5), x = p.x * W, y = p.y * H;
-  if (gr <= 0.01) return;
-  const z = Number(annOpt(a, 'zoom')) || clamp(R * 1.55 / Math.max(8, body), 1.6, 7);
-  let side = annOpt(a, 'side'), cx, cy;
-  if (side === 'auto') {
-    // beside him, a little higher – the space right above his head stays free for a name, a marker or his speed
-    const dx = x + R * 2.2 > W - 4 ? -1 : 1;
-    cx = x + dx * R * 2.05; cy = y - body * 0.55 - R * 0.45;
-  } else {
-    const dx = side.includes('e') ? 1 : -1, dy = side.includes('s') ? 1 : -1;
-    cx = x + dx * (R * 1.45 + body * 0.15); cy = y - body * 0.55 + dy * (body * 0.45 + R * 1.15);
-  }
-  cx = clamp(cx, R + 4, W - R - 4); cy = clamp(cy, R + 4, H - R - 4);
-  const r = R * (0.3 + 0.7 * gr);
-  // the line from the lens to a small circle around him
-  const fx = x, fy = y - body * 0.55, ang = Math.atan2(fy - cy, fx - cx);
-  ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = lw * 1.3; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4;
-  ctx.beginPath(); ctx.moveTo(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r); ctx.lineTo(fx - Math.cos(ang) * body * 0.62, fy - Math.sin(ang) * body * 0.62); ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(fx, fy, body * 0.42, body * 0.62, 0, 0, Math.PI * 2); ctx.lineWidth = lw; ctx.stroke(); ctx.restore();
-  // the glass
-  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.closePath();
-  ctx.shadowColor = 'rgba(0,0,0,.65)'; ctx.shadowBlur = R * 0.25; ctx.fillStyle = '#0b0f14'; ctx.fill(); ctx.shadowColor = 'transparent';
-  ctx.clip();
-  if (frameW(frame)) {
-    const sx = frameW(frame) / W, sy = frameH(frame) / H, sr = r / z;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(frame, (fx - sr) * sx, (fy - sr) * sy, 2 * sr * sx, 2 * sr * sy, cx - r, cy - r, 2 * r, 2 * r);
-  } else { ctx.fillStyle = hexA(col, 0.15); ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r); }
-  // a little shine on the glass
-  const sh = ctx.createLinearGradient(cx - r, cy - r, cx + r * 0.2, cy + r * 0.2); sh.addColorStop(0, 'rgba(255,255,255,.18)'); sh.addColorStop(0.5, 'rgba(255,255,255,0)');
-  ctx.fillStyle = sh; ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r);
-  ctx.restore();
-  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.lineWidth = Math.max(2, lw * 2.2); ctx.strokeStyle = col; ctx.shadowColor = hexA(col, 0.8); ctx.shadowBlur = lw * 4; ctx.stroke();
-  ctx.shadowColor = 'transparent'; ctx.beginPath(); ctx.arc(cx, cy, r + lw * 1.6, 0, Math.PI * 2); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.stroke(); ctx.restore();
-  let box = null;
-  if (annOpt(a, 'label') && gr > 0.9) box = annPill(ctx, cx, cy + r + fs * 0.95, a.text || trackLabel(tk), col, fs * 0.9);
-  if (hit) { hit.shapes.push({ k: 'circle', x: cx, y: cy, r }); if (box) hit.shapes.push(Object.assign({ k: 'rect' }, box)); }
-}
-
-/* ---------------------------------------------------------------- ⚡ speed */
-function annSpeed2d(S) {
-  const { ctx, gx, a, t, col, fs, lw, p, tk, hit } = S;
-  const v = annSpeedAt(tk, t), body = annBody(S, p), x = p.x * S.W, head = p.y * S.H - body;
-  const unit = annOpt(a, 'unit');
-  const R = annShape(S, p, 0.7, 'circle'); if (R) { polyPath(gx, R); gx.lineWidth = lw * 1.2; gx.strokeStyle = hexA(col, 0.9); gx.stroke(); }
-  const txt = v == null ? (S.g ? '…' : 'no calibration') : annSpeedTxt(v, unit);
-  ctx.save();
-  const f = Math.round(fs * 1.3); ctx.font = `800 ${f}px Inter, "Segoe UI", Arial, sans-serif`;
-  const tw = ctx.measureText(txt).width, by = head - fs * 1.0, ty = by - f * 0.75;
-  // the reading, a bar under it (0 – 35 km/h) and a pointer down to him
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = Math.max(2, f * 0.16); ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(txt, x, ty); ctx.fillStyle = '#fff'; ctx.fillText(txt, x, ty);
-  const bw = Math.max(tw * 1.15, fs * 5), bh = Math.max(3, fs * 0.22);
-  ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(x - bw / 2, by - bh / 2, bw, bh);
-  if (v != null) { const k = clamp(v / 9.7, 0, 1); const lg = ctx.createLinearGradient(x - bw / 2, 0, x + bw / 2, 0); lg.addColorStop(0, '#2ecc71'); lg.addColorStop(0.6, col); lg.addColorStop(1, '#ff4757'); ctx.fillStyle = lg; ctx.fillRect(x - bw / 2, by - bh / 2, bw * k, bh); }
-  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x - fs * 0.35, by + bh / 2); ctx.lineTo(x + fs * 0.35, by + bh / 2); ctx.lineTo(x, by + bh / 2 + fs * 0.45); ctx.closePath(); ctx.fill();
-  let mtxt = null;
-  if (annOpt(a, 'max') && S.g) {
-    let top = 0; for (let s = a.t0 + 0.5; s <= Math.min(t, a.t1 - 0.5) + 1e-6; s += 0.2) { const u = annSpeedAt(tk, s); if (u != null) top = Math.max(top, u); }
-    if (top > 0) { mtxt = 'top ' + annSpeedTxt(top, unit); ctx.font = `700 ${Math.round(fs * 0.75)}px Inter, "Segoe UI", Arial, sans-serif`; ctx.lineWidth = 3; ctx.strokeText(mtxt, x, ty - f * 0.95); ctx.fillStyle = hexA(col, 1); ctx.fillText(mtxt, x, ty - f * 0.95); }
-  }
-  ctx.restore();
-  if (hit) hit.shapes.push({ k: 'rect', x: x - bw / 2, y: ty - f * (mtxt ? 1.5 : 0.7), w: bw, h: by - ty + f * (mtxt ? 1.5 : 0.7) + bh });
-}
-
-/* ---------------------------------------------------------------- 👻 ghost */
-function annGhost2d(S) {
-  const { ctx, gx, a, t, clk, col, fs, lw, p, hit, frame, W, H, g } = S;
-  const q = annPointAt(a.pt, t, g); if (!q) return;
-  const gr = annGrow(a, t, 0.6), body = annBody(S, p), qb = annBody(S, q), x0 = p.x * W, y0 = p.y * H, x1 = q.x * W, y1 = q.y * H;
-  // the arrow from him to where he should be, on the grass
-  if (annOpt(a, 'arrow')) {
-    const ex = x0 + (x1 - x0) * gr, ey = y0 + (y1 - y0) * gr, L = Math.hypot(ex - x0, ey - y0);
-    if (L > lw * 3) {
-      gx.save(); gx.setLineDash([lw * 3, lw * 2.2]); gx.lineDashOffset = -clk * lw * 12; gx.lineWidth = lw * 2.2; gx.strokeStyle = col; gx.shadowColor = hexA(col, 0.8); gx.shadowBlur = lw * 3;
-      gx.beginPath(); gx.moveTo(x0, y0); gx.lineTo(ex, ey); gx.stroke(); gx.restore();
-      annArrowHead(gx, x0, y0, ex, ey, clamp(L * 0.2, lw * 3, lw * 6), col);
-    }
-  }
-  const ring = annShape(S, q, 0.8, 'circle');
-  if (ring) { polyPath(gx, ring); gx.fillStyle = hexA(col, 0.22 * gr); gx.fill(); gx.setLineDash([lw * 2, lw * 1.5]); gx.lineWidth = lw * 1.4; gx.strokeStyle = col; gx.stroke(); gx.setLineDash([]); }
-  // the see-through copy of him, as big as a player there would be
-  const cut = frameW(frame) ? annCutout(frame, p, body, W, H, 'ghostsrc') : null;
-  ctx.save(); ctx.globalAlpha *= 0.62 * gr;
-  if (cut) {
-    const k = qb / Math.max(1, body), w = cut.w * k, h = cut.h * k, gxp = x1 - w / 2, gyp = y1 - (y0 - cut.y) * k;
-    const src = annOpt(a, 'tint') ? (() => { const c = afxLayer('ghost', cut.w, cut.h), cx = c.getContext('2d'); cx.clearRect(0, 0, c.width, c.height); cx.drawImage(cut.c, 0, 0); cx.globalCompositeOperation = 'source-atop'; cx.fillStyle = hexA(col, 0.45); cx.fillRect(0, 0, c.width, c.height); cx.globalCompositeOperation = 'source-over'; return c; })() : cut.c;
-    ctx.shadowColor = col; ctx.shadowBlur = lw * 5; ctx.drawImage(src, gxp, gyp, w, h);
-    if (hit) hit.shapes.push({ k: 'rect', x: gxp, y: gyp, w, h });
-  } else {
-    ctx.fillStyle = hexA(col, 0.55); ctx.beginPath(); ctx.ellipse(x1, y1 - qb * 0.5, qb * 0.22, qb * 0.5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(x1, y1 - qb * 1.05, qb * 0.12, 0, Math.PI * 2); ctx.fill();
-    if (hit) hit.shapes.push({ k: 'rect', x: x1 - qb * 0.3, y: y1 - qb * 1.2, w: qb * 0.6, h: qb * 1.2 });
-  }
-  ctx.restore();
-  if (a.text && gr > 0.9) { const b = annPill(ctx, x1, y1 - qb - fs * 1.2, a.text, col, fs * 0.9); if (hit) hit.shapes.push(Object.assign({ k: 'rect' }, b)); }
-  if (hit && ring) hit.shapes.push({ k: 'poly', P: ring });
-}
-
 /* ---------------------------------------------------------------- 👁 vision cone */
 function annVisionTarget(a, t, g) {
   if (a.tracks[1]) { const q = annPos(annTrack(a.tracks[1]), t); return q ? { x: q.x, y: q.y, m: q.m } : null; }
   return annPointAt(a.pt, t, g);
-}
-function annVision2d(S) {
-  const { gx, ctx, a, t, clk, col, fs, lw, p, hit, W, H, g } = S;
-  const q = annVisionTarget(a, t, g); if (!q) return;
-  const gr = annGrow(a, t, 0.6), half = (annOpt(a, 'angle') || 36) / 2 * Math.PI / 180;
-  let P;
-  if (g && p.m && q.m) {
-    const dx = q.m[0] - p.m[0], dy = q.m[1] - p.m[1], d0 = Math.hypot(dx, dy) || 1, len = (annOpt(a, 'len') || Math.max(8, d0 * 1.05)) * gr, an = Math.atan2(dy, dx);
-    const pts = [p.m]; for (let k = 0; k <= 16; k++) { const b = an - half + 2 * half * k / 16; pts.push([p.m[0] + Math.cos(b) * len, p.m[1] + Math.sin(b) * len]); }
-    P = annGroundPoly(g, pts, W, H, true, 3);
-  } else {
-    const x0 = p.x * W, y0 = p.y * H, an = Math.atan2(q.y * H - y0, q.x * W - x0), len = (Math.hypot(q.x * W - x0, q.y * H - y0) || W * 0.1) * 1.05 * gr;
-    P = [[x0, y0]]; for (let k = 0; k <= 16; k++) { const b = an - half + 2 * half * k / 16; P.push([x0 + Math.cos(b) * len, y0 + Math.sin(b) * len * 0.55]); }
-  }
-  if (!P) return;
-  const x0 = p.x * W, y0 = p.y * H, far = P.reduce((m, v) => Math.max(m, Math.hypot(v[0] - x0, v[1] - y0)), 1);
-  const rg = gx.createRadialGradient(x0, y0, 0, x0, y0, far);
-  rg.addColorStop(0, hexA(col, 0.55)); rg.addColorStop(0.75, hexA(col, 0.18)); rg.addColorStop(1, hexA(col, 0.02));
-  polyPath(gx, P); gx.fillStyle = rg; gx.fill();
-  // the two edges and a light sweeping out along the cone
-  gx.save(); gx.lineWidth = lw * 1.3; gx.strokeStyle = hexA(col, 0.9);
-  gx.beginPath(); gx.moveTo(P[0][0], P[0][1]); gx.lineTo(P[1][0], P[1][1]); gx.moveTo(P[0][0], P[0][1]); gx.lineTo(P[P.length - 1][0], P[P.length - 1][1]); gx.stroke();
-  const ph = (clk * 0.6) % 1; gx.beginPath(); P.slice(1).forEach(([x, y], i) => { const X = x0 + (x - x0) * ph, Y = y0 + (y - y0) * ph; i ? gx.lineTo(X, Y) : gx.moveTo(X, Y); }); gx.lineWidth = lw * 1.4; gx.strokeStyle = hexA(col, 0.7 * (1 - ph)); gx.stroke();
-  gx.restore();
-  const ring = annShape(S, p, 0.6, 'circle'); if (ring) { polyPath(gx, ring); gx.lineWidth = lw * 1.4; gx.strokeStyle = col; gx.stroke(); }
-  if (a.text && gr > 0.9) { const mid = P[Math.floor(P.length / 2)]; const b = annPill(ctx, (x0 + mid[0]) / 2, (y0 + mid[1]) / 2, a.text, col, fs * 0.9); if (hit) hit.shapes.push(Object.assign({ k: 'rect' }, b)); }
-  if (hit) hit.shapes.push({ k: 'poly', P });
 }
 
 /* ---------------------------------------------------------------- ↗ arrow (pass, run) */
@@ -493,109 +306,6 @@ function annArrowPts(a, t, g) {
   const ctl = [(a0[0] + b0[0]) / 2 - dy * c * 0.5 / asp, (a0[1] + b0[1]) / 2 + dx * c * 0.5 * asp];
   for (let k = 0; k <= n; k++) { const s = k / n, u = 1 - s; out.push({ s, v: [u * u * a0[0] + 2 * u * s * ctl[0] + s * s * b0[0], u * u * a0[1] + 2 * u * s * ctl[1] + s * s * b0[1]] }); }
   return { useM, pts: out, len: useM ? Math.hypot(dx, dy) : null };
-}
-function annArrow2d(S) {
-  const { ctx, gx, a, t, clk, col, fs, lw, hit, W, H, g } = S;
-  const ar = annArrowPts(a, t, g); if (!ar) return;
-  const gr = annGrow(a, t, 0.7), lift = Number(annOpt(a, 'lift')) || 0, wid = annOpt(a, 'width') || 1, style = annOpt(a, 'style');
-  const vis = ar.pts.filter(q => q.s <= gr + 1e-6); if (vis.length < 2) return;
-  // ground points in pixels, and the arc above them when the ball is in the air
-  const ground = [], air = [];
-  for (const q of vis) {
-    let x, y, ppm = W / 95;
-    if (ar.useM) { const r = annImg(g, q.v[0], q.v[1]); if (!r) return; x = r[0] * W; y = r[1] * H; ppm = annScale(g, { m: q.v }, W, H); } else { x = q.v[0] * W; y = q.v[1] * H; }
-    ground.push([x, y]); if (lift > 0) air.push([x, y - 4 * lift * q.s * (1 - q.s) * ppm]);
-  }
-  const line = lift > 0 ? air : ground, L = (lw * 2.6) * wid, onG = lift > 0 ? ctx : gx;
-  if (lift > 0) { polyPath(gx, ground, true); gx.setLineDash([lw * 1.5, lw * 2.5]); gx.lineWidth = lw * 1.1; gx.strokeStyle = 'rgba(0,0,0,.45)'; gx.stroke(); gx.setLineDash([]); }
-  const path = style === 'wavy' ? annWavy(line, L * 2.2) : line;
-  const stroke = (P, w, s, dash) => { polyPath(onG, P, true); onG.lineWidth = w; onG.strokeStyle = s; onG.setLineDash(dash || []); onG.stroke(); onG.setLineDash([]); };
-  onG.save(); onG.lineCap = 'round'; onG.lineJoin = 'round';
-  // outlined like a TV graphic: dark edge, light rim, colour inside
-  const dash = style === 'dashed' ? [L * 2.4, L * 1.6] : null;
-  if (style === 'double') { const [l1, l2] = annOffsetLines(path, L * 0.9); [l1, l2].forEach(P => { stroke(P, L * 0.9, 'rgba(0,0,0,.55)'); stroke(P, L * 0.55, col); }); }
-  else {
-    stroke(path, L * 1.9, 'rgba(0,0,0,.45)', dash); stroke(path, L * 1.45, 'rgba(255,255,255,.95)', dash);
-    onG.shadowColor = hexA(col, 0.8); onG.shadowBlur = lw * 3; stroke(path, L, col, dash); onG.shadowColor = 'transparent';
-    if (style === 'dashed') { polyPath(onG, path, true); onG.setLineDash([L * 2.4, L * 1.6]); onG.lineDashOffset = -clk * L * 6; onG.lineWidth = L * 0.45; onG.strokeStyle = 'rgba(255,255,255,.5)'; onG.stroke(); onG.setLineDash([]); }
-  }
-  // the arrow head (also outlined) and a ring where it starts
-  const e = line[line.length - 1]; let b = line[Math.max(0, line.length - 2)];
-  for (let k = line.length - 2; k >= 0; k--) { b = line[k]; if (Math.hypot(e[0] - b[0], e[1] - b[1]) > L * 2) break; }
-  if (Math.hypot(e[0] - b[0], e[1] - b[1]) > 1) { annArrowHead(onG, b[0], b[1], e[0], e[1], L * 4.2, 'rgba(255,255,255,.95)'); annArrowHead(onG, b[0], b[1], e[0], e[1], L * 3.3, col); }
-  onG.restore();
-  const s0 = ground[0]; gx.beginPath(); gx.ellipse(s0[0], s0[1], L * 2.2, L * 0.95, 0, 0, Math.PI * 2); gx.lineWidth = lw; gx.strokeStyle = col; gx.stroke();
-  let box = null;
-  if (gr > 0.95 && (a.text || (ar.len && annOpt(a, 'meters')))) { const m = line[Math.floor(line.length / 2)]; box = annPill(ctx, m[0], m[1] - fs * 1.3, a.text || fmtM(ar.len), col, fs * 0.9); }
-  if (hit) { hit.shapes.push({ k: 'poly', P: line, open: true, line: true }); if (box) hit.shapes.push(Object.assign({ k: 'rect' }, box)); }
-}
-// a wavy (dribble) version of a line, waves of `amp` pixels
-function annWavy(P, amp) {
-  const out = []; let d = 0;
-  for (let k = 0; k < P.length; k++) {
-    if (k) d += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]);
-    const a = P[Math.max(0, k - 1)], b = P[Math.min(P.length - 1, k + 1)], an = Math.atan2(b[1] - a[1], b[0] - a[0]), w = Math.sin(d / (amp * 2.2) * Math.PI) * amp * (k && k < P.length - 1 ? 1 : 0);
-    out.push([P[k][0] - Math.sin(an) * w, P[k][1] + Math.cos(an) * w]);
-  }
-  // smoother: put points in between
-  const fine = []; for (let k = 1; k < out.length; k++) for (let j = 0; j < 4; j++) { const s = j / 4; fine.push([out[k - 1][0] + (out[k][0] - out[k - 1][0]) * s, out[k - 1][1] + (out[k][1] - out[k - 1][1]) * s]); }
-  fine.push(out[out.length - 1]); return fine;
-}
-function annOffsetLines(P, d) {
-  const L = [], R = [];
-  P.forEach((q, k) => { const a = P[Math.max(0, k - 1)], b = P[Math.min(P.length - 1, k + 1)], an = Math.atan2(b[1] - a[1], b[0] - a[0]); L.push([q[0] - Math.sin(an) * d, q[1] + Math.cos(an) * d]); R.push([q[0] + Math.sin(an) * d, q[1] - Math.cos(an) * d]); });
-  return [L, R];
-}
-
-/* ---------------------------------------------------------------- lines between players: a band on the grass */
-// nodes: [{ p, x, y }] (pixels). Returns false when it cannot draw the band (no calibration) – then the screen lines are used
-function annBand2d(S, nodes, fill, style) {
-  const { ctx, gx, a, g, t, clk, col, fs, lw, hit, W, H } = S;
-  if (!g || nodes.some(n => !n.p.m) || !annOpt(a, 'band')) return false;
-  const gr = annGrow(a, t, 0.6), half = 0.32 * (annOpt(a, 'width') || 1);
-  const M = nodes.map(n => n.p.m);
-  // grow along the line
-  const total = M.reduce((s, q, i) => i ? s + Math.hypot(q[0] - M[i - 1][0], q[1] - M[i - 1][1]) : 0, 0); let left = total * gr; const vis = [M[0]];
-  for (let i = 1; i < M.length && left > 0; i++) { const s = Math.hypot(M[i][0] - M[i - 1][0], M[i][1] - M[i - 1][1]), f = Math.min(1, left / (s || 1)); vis.push([M[i - 1][0] + (M[i][0] - M[i - 1][0]) * f, M[i - 1][1] + (M[i][1] - M[i - 1][1]) * f]); left -= s; }
-  if (fill && M.length >= 3) { const F = annGroundPoly(g, M, W, H, true, 6); if (F) { polyPath(gx, F); gx.fillStyle = hexA(col, 0.17 * gr); gx.fill(); if (hit) hit.shapes.push({ k: 'poly', P: F }); } }
-  // the light wall standing on the line (players in front of it)
-  if (annOpt(a, 'wall') && vis.length > 1) {
-    for (let i = 1; i < vis.length; i++) {
-      const A = vis[i - 1], B = vis[i], base = [], top = [];
-      for (let k = 0; k <= 8; k++) { const X = A[0] + (B[0] - A[0]) * k / 8, Y = A[1] + (B[1] - A[1]) * k / 8, q = annImg(g, X, Y); if (!q) continue; const ppm = annScale(g, { m: [X, Y] }, W, H); base.push([q[0] * W, q[1] * H]); top.push([q[0] * W, q[1] * H - ppm * 1.6]); }
-      if (base.length < 2) continue;
-      const lg = gx.createLinearGradient(0, Math.min(...top.map(v => v[1])), 0, Math.max(...base.map(v => v[1])));
-      lg.addColorStop(0, hexA(col, 0)); lg.addColorStop(1, hexA(col, 0.42));
-      gx.beginPath(); base.forEach(([x, y], k) => k ? gx.lineTo(x, y) : gx.moveTo(x, y)); for (let k = top.length - 1; k >= 0; k--) gx.lineTo(top[k][0], top[k][1]); gx.closePath(); gx.fillStyle = lg; gx.fill();
-      gx.beginPath(); top.forEach(([x, y], k) => k ? gx.lineTo(x, y) : gx.moveTo(x, y)); gx.lineWidth = lw * 0.8; gx.strokeStyle = hexA(col, 0.35); gx.stroke();
-    }
-  }
-  // the band: a dark border, the colour, flowing light for a distance line
-  for (let i = 1; i < vis.length; i++) {
-    const A = vis[i - 1], B = vis[i], d = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, nx = -(B[1] - A[1]) / d * half, ny = (B[0] - A[0]) / d * half;
-    const P = annGroundPoly(g, [[A[0] + nx, A[1] + ny], [B[0] + nx, B[1] + ny], [B[0] - nx, B[1] - ny], [A[0] - nx, A[1] - ny]], W, H, true, 6); if (!P) continue;
-    polyPath(gx, P); gx.fillStyle = col; gx.globalAlpha *= 0.92; gx.fill(); gx.globalAlpha /= 0.92;
-    gx.lineWidth = Math.max(0.8, lw * 0.35); gx.strokeStyle = 'rgba(0,0,0,.8)'; gx.stroke();
-    if (style === 'link') {
-      const C = annGroundPoly(g, [A, B], W, H, false, 16);
-      if (C) { gx.save(); polyPath(gx, C, true); gx.setLineDash([lw * 3, lw * 3]); gx.lineDashOffset = -clk * lw * 14; gx.lineWidth = lw * 1.2; gx.strokeStyle = 'rgba(255,255,255,.8)'; gx.stroke(); gx.restore(); }
-    }
-    if (hit) hit.shapes.push({ k: 'poly', P });
-  }
-  // rings at the players: dark inside, the colour round it (as on TV)
-  if (annOpt(a, 'rings')) nodes.forEach(n => {
-    const o = annShape(S, n.p, 0.78, 'circle'), i2 = annShape(S, n.p, 0.52, 'circle'); if (!o) return;
-    gx.save(); gx.shadowColor = hexA(col, 0.9); gx.shadowBlur = lw * 4; polyPath(gx, o); gx.fillStyle = col; gx.fill(); gx.restore();
-    if (i2) { polyPath(gx, i2); gx.fillStyle = 'rgba(12,14,18,.92)'; gx.fill(); }
-  });
-  // the gaps in metres
-  if (annOpt(a, 'labels') && gr > 0.95 && (style === 'link' || nodes.length <= 7)) for (let k = 0; k + 1 < nodes.length; k++) {
-    const A = nodes[k], B = nodes[k + 1], d = Math.hypot(A.p.m[0] - B.p.m[0], A.p.m[1] - B.p.m[1]);
-    const mid = annImg(g, (A.p.m[0] + B.p.m[0]) / 2, (A.p.m[1] + B.p.m[1]) / 2); if (!mid) continue;
-    const b = annPill(ctx, mid[0] * W, mid[1] * H - fs * 1.1, (style === 'link' ? '↔ ' : '') + fmtM(d), col, style === 'link' ? fs : fs * 0.82);
-    if (hit) hit.shapes.push(Object.assign({ k: 'rect' }, b));
-  }
-  return true;
 }
 
 /* ---------------------------------------------------------------- the 2D pitch */
@@ -625,6 +335,11 @@ function annSvgFx(a, t, al, col) {
     const P = ar.pts.map(q => q.v), e = P[P.length - 1], b = P[P.length - 3], an = Math.atan2(e[1] - b[1], e[0] - b[0]);
     const hd = [[e[0] + Math.cos(an) * 1.2, e[1] + Math.sin(an) * 1.2], [e[0] + Math.cos(an + 2.5) * 1.6, e[1] + Math.sin(an + 2.5) * 1.6], [e[0] + Math.cos(an - 2.5) * 1.6, e[1] + Math.sin(an - 2.5) * 1.6]];
     return `<g opacity="${al}"><path d="M${P.map(q => f2(q[0]) + ',' + f2(q[1])).join('L')}" fill="none" stroke="${col}" stroke-width=".55" stroke-linecap="round" ${annOpt(a, 'style') === 'dashed' ? 'stroke-dasharray="1.4 .9"' : ''}/><path d="M${hd.map(q => f2(q[0]) + ',' + f2(q[1])).join('L')}Z" fill="${col}"/></g>`;
+  }
+  if (a.type === 'shape') {
+    const d = annTeamDepth(a.team, t), pts = d.list.filter(o => !o.gk).map(o => o.p.m).filter(Boolean); if (pts.length < 3) return '';
+    const hull = apHull(pts), xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    return `<g opacity="${al}"><polygon points="${hull.map(q => f2(q[0]) + ',' + f2(q[1])).join(' ')}" fill="${col}" fill-opacity=".25" stroke="${col}" stroke-width=".35"/><rect x="${f2(x0 - 1)}" y="${f2(y0 - 1)}" width="${f2(x1 - x0 + 2)}" height="${f2(y1 - y0 + 2)}" fill="none" stroke="${esc(annOpt(a, 'col2') || '#ffd23b')}" stroke-width=".3"/><text x="${f2((x0 + x1) / 2)}" y="${f2(y1 + 3)}" font-size="2" text-anchor="middle" fill="#fff" font-weight="700" stroke="#000" stroke-width=".3" paint-order="stroke">${fmtMs(x1 - x0)} × ${fmtMs(y1 - y0)}</text></g>`;
   }
   return '';
 }

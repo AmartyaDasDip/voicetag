@@ -1,5 +1,56 @@
 # TACTIQ ANALYST – changelog
 
+## 3.6.0 – the broadcast look: every annotation redrawn after RT Software's Tactic
+
+Asked for: the graphics looked poor – make them like Tactic (RT Software's YouTube channel: their showreels and
+analysis videos, watched frame by frame in Chrome; notes on what their graphics look like:
+tools/rt-tactic-look-notes.md).
+
+### 📺 A new renderer for what lies on the grass (renderer/annrender.js)
+- Everything on the grass is described in pitch metres and drawn straight into the picture through the calibration:
+  every point is projected, so lines, rings, bands, areas and arrows are in exact perspective, sharp at any size, with
+  widths in metres (a band 0.75 m wide is 0.75 m wide near and far). Long lines are filled as one band (no pieces).
+  Gradients on the grass are in perspective too (the offside shade fades over the metres, not over the screen).
+  Text on the grass uses the local perspective where it lies; where the camera looks so flatly across the grass that
+  painted letters would be squashed, they stand up instead.
+- No textures and no graphics card needed: a first version warped textures with WebGL and took 220–290 ms a frame at
+  1080p on the test machine; this one takes 4–20 ms (a zone that turns the rest grey: about 55 ms).
+- Players are cut out in front with a soft edge only where something is drawn under them; walls and columns that
+  stand on the grass are keyed the same way; boxes and labels stay on top.
+- Without a calibration the same look is drawn on a flat stand-in for the grass (as before: no metres).
+
+### 🎨 Every kind redrawn (renderer/annpaint.js) – flat solid colours, a thin dark edge, a soft shadow, no neon
+- **◎ Ring**: ◌ holo (four segments turning slowly round an inner band – the default), ◎ two colours, ○ thin,
+  ◉ target, ● disc; second colour; shapes as before; over the head nothing (default), a name box, number or ▼.
+- **〰 Line / ↔ Distance / 🛡 Back line**: rings at the players, bands from ring edge to ring edge (optionally raised
+  with a darker 3D edge), **every gap painted on the grass in big letters** (“10.5m”), the area between them striped,
+  gridded or flat.
+- **▭ Zone**: striped, gridded or flat with a sharp edge, a big number painted (or standing) in it; new ⚙ **rest of
+  the picture grey** – only the zone and what is in it keep their colour.
+- **📏 Offside**: a see-through wall stands on the line with white edges; the space behind it is shaded on the
+  grass, fading towards goal.
+- **🏷 Tag / ⚡ Speed**: broadcast callouts – a dark (or light) box with a wedge pointer to the player, the name in
+  orange (red on the light box), a second line in grey; speed with a bar.
+- **🔦 Spotlight**: a pool of light and a see-through column standing over him. **🖍 Highlight**: a crisp outline in
+  the colour with a soft glow round his own cut-out (no longer filled in by default). **➜ Run**: a wide ribbon on the
+  grass with a big head; the part already run stays lighter. **↗ Arrow**: flat arrows with big heads, curved, wavy,
+  dashed bars or double; a pass in the air is an arc with its shadow line on the grass. Ghost, vision cone and
+  magnifier in the same style.
+- New **⬚ Team shape**: click a player of a team – its outfield block shaded, framed, double arrows, length and width
+  painted in metres.
+- New **🅃 Caption**: a TV lower third (dark bar, white condensed capitals, a coloured second bar: “Title | line 2”)
+  that slides in.
+- Fonts: Michroma (numbers) and Barlow / Barlow Condensed (names, captions), SIL Open Font License 1.1, in
+  renderer/fonts with the licence.
+- Projects of 3.5 open as they were saved; their rings on/off settings are read as a ring style or no rings.
+
+### Tests
+- New end-to-end test of the look (20 checks): fonts load and are used; a ring is an ellipse in perspective; gaps
+  painted; offside shade fades towards goal and the wall stands on the line; the zone's focus greys the rest and
+  keeps the zone green; team shape, caption (with its dialog from the palette) and every other kind draw; 1080p frame
+  times; no calibration; 3.5 options; saved video. The 3.5 tests (32 + 11 checks) pass unchanged.
+- The Windows smoke test checks the fonts and times the new graphics on the build machine.
+
 ## 3.5.0 – drawing like LiveTag.Pro: players picked from AI boxes, tracked on the spot, in front of the graphics
 
 Asked for: the features of LiveTag.Pro (its 57-minute beginner tutorial, watched in full: transcript and ~90
