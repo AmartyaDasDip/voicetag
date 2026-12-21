@@ -1,5 +1,44 @@
 # TACTIQ ANALYST – changelog
 
+## 3.7.0 – zone shapes (circle, triangle, polygon …) and a second pass over the graphics
+
+Asked for: check the graphics again and improve them more; add circle, triangle and other shapes to show zones on
+the pitch, as in LiveTag.
+
+### ▭ ○ △ ◇ ⬡ ⬠ ✎ Zone shapes
+- A row of shapes under the tools: **rectangle** (drag corner to corner), **circle** (press in the middle, drag out
+  to the edge – a radius in metres), **triangle** (three clicks), **diamond** and **hexagon** (drag across their
+  box), **polygon** (click the corners; Enter, a double-click or a click on the first corner finishes, Backspace
+  takes one back, Esc starts again) and **free** (draw the outline; it is smoothed).
+- Every shape lies on the grass in pitch metres and stays there when the camera moves; without a calibration it is
+  drawn in the picture (a circle stays round on the screen).
+- While drawing, the real shape is shown on the grass in perspective with its size (radius, width × depth) – before,
+  a rectangle in screen space was shown. Points in the stands or far off the pitch are refused.
+- Editing: drag inside to move; round handles on the corners of a rectangle / triangle / polygon and on the sides
+  of a circle (it becomes an oval), diamond or hexagon. When zones overlap, a press inside the selected one keeps it.
+- ⚙ for zones: shape (for box zones: rectangle ↔ circle ↔ diamond ↔ hexagon), area (stripes, grid, flat or edge
+  only), edge (solid, dashed or none), a see-through **wall** standing on the edge, and **sizes in metres** – both
+  sides of a rectangle, every side of a triangle / polygon, the radius of a circle (both radii of an oval), width
+  and depth across a diamond / hexagon, the area of a free shape (“236 m²”).
+- On the 2D pitch (striped / gridded like on the video) and in 3D (floor, edge, wall, posts on the corners; in 3D
+  rectangles, circles, diamonds and hexagons can be dragged on the grass, with a preview of the shape).
+
+### Graphics, second pass
+- Zones build themselves: the edge runs round, the inside fades in, the text and sizes pop up.
+- Zone edges are bands in metres with a dark rim, a soft shadow and round corners (no pinched corners).
+- Letters painted on the grass (distances, sizes, numbers) are now bold Barlow: they read better where the grass is
+  seen flat; standing text (zone names) is white with a thin dark rim instead of a thick white outline.
+- Round selection handles; zones show their own shape icon and name (“Circle zone”) in lists and messages.
+- Two broadcast colours in the palette: orange and blue (8 colours).
+- 2D pitch: lines with a dark rim, rings on the players, bigger metres.
+
+### Tests
+- New end-to-end test of the zone shapes (28 checks): the palette, drawing each shape with the mouse (metres
+  checked), Backspace / Enter / closing on the first corner, the free outline (area ≈ πr²), refusing tiny drags and
+  the stands, handles (a triangle corner, the side of a circle), moving, ⚙ shape, walls / sizes / edges, 2D, 3D,
+  without a calibration (round on the screen), undo. 3.5 / 3.6 tests pass unchanged (32 + 11 + 20).
+- The Windows smoke test draws every shape with sizes and a wall.
+
 ## 3.6.0 – the broadcast look: every annotation redrawn after RT Software's Tactic
 
 Asked for: the graphics looked poor – make them like Tactic (RT Software's YouTube channel: their showreels and

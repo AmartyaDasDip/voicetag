@@ -357,6 +357,8 @@ function arFinish(R, ctx) {
 const AR_FONT_NUM = '"TQ Michroma", "Segoe UI", Arial, sans-serif';
 const AR_FONT = '"TQ Barlow", "Segoe UI", Arial, sans-serif';
 const AR_FONT_COND = '"TQ Barlow Condensed", "Arial Narrow", "Segoe UI", sans-serif';
+// letters painted on the grass (distances, numbers): bold, normal width – they stay readable when the grass is seen flat
+const AR_FONT_PAINT = AR_FONT;
 const shade = (hex, k) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); const v = m ? parseInt(m[1], 16) : 0xffd23b; const f = c => clamp(Math.round(k < 0 ? c * (1 + k) : c + (255 - c) * k), 0, 255); return '#' + [v >> 16 & 255, v >> 8 & 255, v & 255].map(f).map(x => x.toString(16).padStart(2, '0')).join(''); };
 const luma = hex => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); const v = m ? parseInt(m[1], 16) : 0; return ((v >> 16 & 255) * 0.299 + (v >> 8 & 255) * 0.587 + (v & 255) * 0.114) / 255; };
 // a band along a polyline (ground points), width w, as a closed outline; taper = length over which the start narrows
@@ -388,7 +390,7 @@ function gText(g, G, X, Y, text, size, col, o = {}) {
   if (!o.flat && G.real && f.py / f.px < 0.2) {
     const c = g.c, px = clamp(size * f.px * 0.8, 10, 120);
     c.save(); c.globalAlpha = g.globalAlpha;
-    c.font = `${o.weight || 400} ${px}px ${o.font || AR_FONT_NUM}`; c.textAlign = 'center';
+    c.font = `${o.weight || 700} ${px}px ${o.font || AR_FONT_PAINT}`; c.textAlign = 'center';
     c.textBaseline = o.stand === 'bottom' ? 'alphabetic' : o.stand === 'top' ? 'top' : 'middle';
     c.shadowColor = 'rgba(0,0,0,0.6)'; c.shadowBlur = px * 0.12; c.shadowOffsetX = px * 0.03; c.shadowOffsetY = px * 0.06;
     if (o.bold) { c.lineWidth = px * o.bold; c.strokeStyle = col; c.lineJoin = 'round'; c.strokeText(text, f.s[0], f.s[1]); c.shadowColor = 'transparent'; }
@@ -406,7 +408,7 @@ function gText(g, G, X, Y, text, size, col, o = {}) {
   const k = 0.01, fsz = size / k;
   g.save();
   g.transform(rx * k, ry * k, -ux * k, -uy * k, X, Y);
-  g.font = `${o.weight || 400} ${fsz}px ${o.font || AR_FONT_NUM}`;
+  g.font = `${o.weight || 700} ${fsz}px ${o.font || AR_FONT_PAINT}`;
   g.textAlign = o.align || 'center'; g.textBaseline = 'middle';
   if (o.shadow !== false) { g.save(); g.fillStyle = o.shadowCol || 'rgba(0,0,0,0.5)'; g.translate(fsz * 0.06, fsz * 0.07); g.fillText(text, 0, 0); g.restore(); }
   if (o.outline) { g.lineWidth = fsz * 0.09; g.strokeStyle = o.outline; g.strokeText(text, 0, 0); }

@@ -90,7 +90,7 @@ function a3Label(col, size = 0.032, dark = true) {
 const a3W = m => v3W(m[0], m[1]);
 
 /* ---------------------------------------------------------------- one annotation = one cached object */
-function a3Key(a) { return [a.type, a.color, (a.tracks || []).join(','), a.text || '', a.fill ? 1 : 0, a.team || '', (a.zone || []).join(','), a.t0, a.t1, JSON.stringify(a.opt || {}), JSON.stringify(a.pt || null)].join('|'); }
+function a3Key(a) { return [a.type, a.color, (a.tracks || []).join(','), a.text || '', a.fill ? 1 : 0, a.team || '', (a.zone || []).join(','), a.shape || '', JSON.stringify(a.poly || null), a.t0, a.t1, JSON.stringify(a.opt || {}), JSON.stringify(a.pt || null)].join('|'); }
 // a flat ring of a shape around (0, 0) (3.5): outer and inner outline of annShapePts, in the plane a3Flat lays down
 function a3ShapeRing(shape, R, inner) {
   const T = V3.T, o = annShapePts([0, 0], R, shape), i = annShapePts([0, 0], R * inner, shape);
@@ -140,15 +140,18 @@ function a3Build(a) {
     const sh = new T.Shape(); sh.moveTo(0.95, 0); sh.lineTo(-0.55, 0.8); sh.lineTo(-0.2, 0); sh.lineTo(-0.55, -0.8); sh.closePath();
     add('head', a3Flat(new T.ShapeGeometry(sh), M({ ground: true }), 0.07));
     add('target', a3Flat(new T.RingGeometry(0.55, 0.7, 40), M({ ground: true }), 0.05));
-  } else if (a.type === 'zone' && a.zone) {
-    const [x0, y0, x1, y1] = a.zone, [ax, az] = a3W([x0, y0]), [bx, bz] = a3W([x1, y1]), w = Math.abs(bx - ax), d = Math.abs(bz - az);
-    const st = X.stripe.clone(); st.needsUpdate = true; st.repeat.set(w / 3, d / 3); o.tex = [st];
-    const fl = add('floor', a3Flat(new T.PlaneGeometry(w, d), M({ map: st, opacity: 0.55, ground: true }), 0.035)); fl.position.x = (ax + bx) / 2; fl.position.z = (az + bz) / 2;
-    const corners = [[ax, az], [bx, az], [bx, bz], [ax, bz]];
-    add('edge', new T.Mesh(a3Ribbon(corners, 0.35, 0.06, 1, true), M({ ground: true })));
-    add('wall', new T.Mesh(a3Curtain(corners, 1.6, true), M({ map: X.wall, blending: T.AdditiveBlending, opacity: 0.75 })));
-    corners.forEach(([x, z], i) => { const p = add('post' + i, new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 2.2, 8), M({}))); p.position.set(x, 1.1, z); });
-    if (a.text) { o.label = a3Label(col, 0.042, false); o.label.set(a.text, col); o.label.sp.position.set((ax + bx) / 2, 2.2, (az + bz) / 2); g.add(o.label.sp); }
+  } else if (a.type === 'zone' && (a.zone || a.poly)) {
+    // 3.7: any shape – a striped floor, a bright edge, a light wall round it and posts on its corners
+    const Z = annZoneOutline(a, 72), corners = Z ? Z.P.map(p => a3W(p)) : [], curvy = Z && (Z.sh === 'ellipse' || Z.sh === 'free');
+    if (corners.length >= 3) {
+      const sh = new T.Shape(); corners.forEach(([x, z], i) => i ? sh.lineTo(x, -z) : sh.moveTo(x, -z)); sh.closePath();
+      const st = X.stripe.clone(); st.needsUpdate = true; st.repeat.set(1 / 3, 1 / 3); o.tex = [st];   // the floor's uv are metres
+      add('floor', a3Flat(new T.ShapeGeometry(sh), M({ map: st, opacity: 0.55, ground: true }), 0.035));
+      add('edge', new T.Mesh(a3Ribbon(corners, 0.35, 0.06, 1, true), M({ ground: true })));
+      add('wall', new T.Mesh(a3Curtain(corners, 1.6, true), M({ map: X.wall, blending: T.AdditiveBlending, opacity: 0.75 })));
+      if (!curvy) corners.forEach(([x, z], i) => { const p = add('post' + i, new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 2.2, 8), M({}))); p.position.set(x, 1.1, z); });
+      if (a.text) { const C = a3W(annPolyCentre(Z.P)); o.label = a3Label(col, 0.042, false); o.label.set(a.text, col); o.label.sp.position.set(C[0], 2.2, C[1]); g.add(o.label.sp); }
+    }
   } else if (a.type === 'ring' || a.type === 'glow' || a.type === 'speed' || a.type === 'lens') {
     // 3.5: a ring of its shape on the grass; a glow pool (highlight), a marker over the head (ring), the speed reading
     const shape = a.type === 'ring' ? annOpt(a, 'shape') : 'circle', R = a.type === 'ring' ? 0.95 * annOpt(a, 'size') : 0.8;
@@ -362,7 +365,7 @@ function a3Update(o, a, t, clk, al, spot) {
 function annWorldBox(t) {
   const pts = [];
   annActive(t).forEach(a => {
-    if (a.type === 'zone' && a.zone) { pts.push(a3W([a.zone[0], a.zone[1]]), a3W([a.zone[2], a.zone[3]])); return; }
+    if (a.type === 'zone' && (a.zone || a.poly)) { const Z = annZoneOutline(a, 24); if (Z && !Z.img) Z.P.forEach(p => pts.push(a3W(p))); return; }
     if (a.type === 'offside') { const o = annOffside(a, t); if (o) { const [x] = a3W([o.x, 0]); pts.push([x, -10], [x, 10]); } return; }
     if (a.type === 'backline') { const b = annBackLine(a, t); if (b) b.nodes.forEach(n => pts.push(a3W(n.p.m))); return; }
     if (a.type === 'run') { const p = annRunPath(a); if (p) p.filter(q => q.m).forEach(q => pts.push(a3W(q.m))); return; }
@@ -426,7 +429,11 @@ function annotate3dPointer(type, e, cv) {
     const d = A3.zoneDrag; A3.zoneDrag = null; const { L, W } = pitchDims();
     const xs = [d.a.x, d.b.x].map(v => v + L / 2), ys = [d.a.z, d.b.z].map(v => v + W / 2);
     if (d.arrow) { if (Math.hypot(xs[0] - xs[1], ys[0] - ys[1]) > 1.5) annAdd({ type: 'arrow', tracks: [], pts: [{ m: [xs[0], ys[0]].map(v => Math.round(v * 100) / 100) }, { m: [xs[1], ys[1]].map(v => Math.round(v * 100) / 100) }], text: '' }); }
-    else if (Math.abs(xs[0] - xs[1]) > 1 && Math.abs(ys[0] - ys[1]) > 1) annAddZone(annPitchBox(xs, ys));
+    else {
+      const sh = ['rect', 'ellipse', 'diamond', 'hex'].includes(Ann.zshape) ? Ann.zshape : 'rect';
+      if (sh !== Ann.zshape) toast(`${ANN_ZSHAPES[Ann.zshape].name}s are drawn on the video – in 3D it became a rectangle`, 'info', 3000);
+      if (sh === 'ellipse' ? Math.hypot(xs[1] - xs[0], ys[1] - ys[0]) > 1 : Math.abs(xs[0] - xs[1]) > 1 && Math.abs(ys[0] - ys[1]) > 1) annAddZone(annZoneFields(sh, [[xs[0], ys[0]], [xs[1], ys[1]]], false));
+    }
     V3.dirty = true; return true;
   }
   // a click (no drag): select an annotation, or the player
@@ -445,7 +452,13 @@ function annotate3dHud(x, w, h) {
     const T = V3.T, pr = v => { const q = v.clone().project(V3.camera); return [(q.x + 1) / 2 * w, (1 - q.y) / 2 * h]; };
     const a = A3.zoneDrag.a, b = A3.zoneDrag.b, C = [new T.Vector3(a.x, 0, a.z), new T.Vector3(b.x, 0, a.z), new T.Vector3(b.x, 0, b.z), new T.Vector3(a.x, 0, b.z)].map(pr);
     if (A3.zoneDrag.arrow) { const P = [C[0], C[2]]; x.save(); x.setLineDash([8, 5]); x.lineWidth = 3; x.strokeStyle = Ann.color; x.beginPath(); x.moveTo(P[0][0], P[0][1]); x.lineTo(P[1][0], P[1][1]); x.stroke(); x.setLineDash([]); annArrowHead(x, P[0][0], P[0][1], P[1][0], P[1][1], 16, Ann.color); x.restore(); }
-    else { x.save(); x.beginPath(); C.forEach(([px, py], i) => i ? x.lineTo(px, py) : x.moveTo(px, py)); x.closePath(); x.fillStyle = hexA(Ann.color, 0.2); x.fill(); x.setLineDash([8, 5]); x.lineWidth = 2; x.strokeStyle = Ann.color; x.stroke(); x.restore(); }
+    else {
+      // 3.7: the shape being dragged (rectangle, circle, diamond, hexagon) on the grass
+      const { L, W } = pitchDims(), sh = ['rect', 'ellipse', 'diamond', 'hex'].includes(Ann.zshape) ? Ann.zshape : 'rect';
+      const Z = annZoneOutline(annZoneFields(sh, [[a.x + L / 2, a.z + W / 2], [b.x + L / 2, b.z + W / 2]], false), 72);
+      const Q = Z ? Z.P.map(p => { const [wx, wz] = a3W(p); return pr(new T.Vector3(wx, 0, wz)); }) : C;
+      x.save(); x.beginPath(); Q.forEach(([px, py], i) => i ? x.lineTo(px, py) : x.moveTo(px, py)); x.closePath(); x.fillStyle = hexA(Ann.color, 0.2); x.fill(); x.setLineDash([8, 5]); x.lineWidth = 2; x.strokeStyle = Ann.color; x.stroke(); x.restore();
+    }
   }
   if (A3.hover) {
     const tk = annTrack(A3.hover.id); if (!tk) return;

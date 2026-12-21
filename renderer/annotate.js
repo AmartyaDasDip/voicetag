@@ -17,7 +17,7 @@ const ANN_TYPES = {
   run: { name: 'Run', icon: '➜', picks: 1, hint: 'Click a player – the arrow shows the run they make in the next seconds.' },
   link: { name: 'Distance', icon: '↔', picks: 2, hint: 'Click two players – the line shows their distance live, in metres.' },
   chain: { name: 'Line', icon: '〰', picks: 99, hint: 'Click the players of the line one after another, then Enter (or ✓).' },
-  zone: { name: 'Zone', icon: '▭', picks: 0, hint: 'Drag a rectangle on the pitch – it stays on the grass when the camera moves.' },
+  zone: { name: 'Zone', icon: '▭', picks: 0, hint: 'Drag a zone on the pitch – it stays on the grass when the camera moves. Shapes: ▭ ○ △ ◇ ⬡ ⬠ ✎ under the tools.' },
   offside: { name: 'Offside line', icon: '📏', picks: 1, hint: 'Click any player of the DEFENDING team – the line follows their second-last player (needs the pitch calibration).' },
   backline: { name: 'Back line', icon: '🛡', picks: 1, hint: 'Click any player of a team – its last line (the 4 deepest outfield players) is connected automatically, with its height.' },
   // 3.5
@@ -33,7 +33,7 @@ const ANN_TYPES = {
   shape: { name: 'Team shape', icon: '⬚', picks: 1, hint: 'Click any player of a team – its outfield block is shaded, with its length and width in metres (needs the pitch calibration).' },
   caption: { name: 'Caption', icon: '🅃', picks: 0, hint: 'Click on the video – a caption bar (lower third) with your text; “Title | smaller line” gives two lines.' }
 };
-const Ann = { on: false, tool: null, color: '#ffd23b', picks: [], drag: null, raf: 0, exporting: null, sel: null, hover: null, hits: [], edit: null, cursor: null, stage: null, fix: null };
+const Ann = { on: false, tool: null, color: '#ffd23b', picks: [], drag: null, raf: 0, exporting: null, sel: null, hover: null, hits: [], edit: null, cursor: null, stage: null, fix: null, zshape: 'rect', zpts: null };
 const ANN_SHOW = [];   // run when the palette opens
 const annView = $('#annView');
 const FADE = 0.35;
@@ -54,8 +54,10 @@ const annActive = t => (TR.anns || []).filter(a => annAlpha(a, t) > 0);
 // clock for the moving effects: video time while playing / exporting (frame-exact), wall clock while paused
 const annClock = t => Ann.exporting || !hasVideo() || !video.paused ? t : performance.now() / 1000;
 const annTrack = id => TR.tracks.find(x => x.id === id);
+// the icon of an annotation (a zone shows its shape)
+const annIcon = a => a.type === 'zone' ? ANN_ZSHAPES[annZShape(a)].icon : ANN_TYPES[a.type].icon;
 const annTeamName = a => a.team ? teamName(a.team) : '?';
-const annName = a => a.type === 'zone' ? (a.text || 'Zone') : a.type === 'arrow' ? (a.text || 'Arrow') : a.type === 'caption' ? String(a.text || 'Caption').split('|')[0].trim() : ANN_TEAM_TYPES.has(a.type) ? `${ANN_TYPES[a.type].name} – ${annTeamName(a)}` : a.tracks.map(id => { const tk = annTrack(id); return tk ? trackLabel(tk) : '?'; }).join(' – ');
+const annName = a => a.type === 'zone' ? (a.text || (annZShape(a) === 'rect' ? 'Zone' : ANN_ZSHAPES[annZShape(a)].name + ' zone')) : a.type === 'arrow' ? (a.text || 'Arrow') : a.type === 'caption' ? String(a.text || 'Caption').split('|')[0].trim() : ANN_TEAM_TYPES.has(a.type) ? `${ANN_TYPES[a.type].name} – ${annTeamName(a)}` : a.tracks.map(id => { const tk = annTrack(id); return tk ? trackLabel(tk) : '?'; }).join(' – ');
 
 /* ---------------------------------------------------------------- geometry: image ↔ pitch */
 // a calibration for time t with its inverse (pitch → image); null without calibration
@@ -202,30 +204,137 @@ function annSelOutline(ctx, hit, W, lw) {
     else if (s.k === 'rect') { ctx.strokeRect(s.x - 3, s.y - 3, s.w + 6, s.h + 6); }
   });
   ctx.setLineDash([]);
-  (hit.handles || []).forEach(([x, y]) => { ctx.fillStyle = '#fff'; ctx.fillRect(x - lw * 2.2, y - lw * 2.2, lw * 4.4, lw * 4.4); ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(x - lw * 2.2, y - lw * 2.2, lw * 4.4, lw * 4.4); });
+  // handles: white discs with a dark rim (corners, sides or points of a zone)
+  (hit.handles || []).forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, lw * 2.3, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = Math.max(1.2, lw * 0.6); ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.stroke(); });
   ctx.restore();
 }
 function annZoneCorners(a) { const [x0, y0, x1, y1] = a.zone; return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; }
+
+/* ---------------------------------------------------------------- 3.7: zone shapes (as in LiveTag) */
+// A zone is a rectangle, circle / oval, diamond or hexagon in a box (zone: pitch metres, img: picture 0–1), or a
+// triangle, polygon or free outline through points (poly: metres, ipoly: picture) – on the grass, in perspective.
+const ANN_ZSHAPES = {
+  rect: { icon: '▭', name: 'Rectangle', hint: 'Drag from one corner of the zone to the opposite corner – it lies on the grass and stays there when the camera moves.' },
+  ellipse: { icon: '○', name: 'Circle', hint: 'Press in the middle of the circle and drag out to its edge (its radius, in metres). Select it and drag its handles to make it oval.' },
+  tri: { icon: '△', name: 'Triangle', hint: 'Click the three corners of the triangle on the pitch.' },
+  diamond: { icon: '◇', name: 'Diamond', hint: 'Drag from one corner of the diamond’s box to the opposite corner.' },
+  hex: { icon: '⬡', name: 'Hexagon', hint: 'Drag from one corner of the hexagon’s box to the opposite corner.' },
+  poly: { icon: '⬠', name: 'Polygon', hint: 'Click the corners one after another – Enter, a double-click or a click on the first corner finishes it; Backspace takes the last corner back, Esc starts again.' },
+  free: { icon: '✎', name: 'Free shape', hint: 'Draw the outline with the mouse: press, draw round the area, let go.' }
+};
+const annZShape = a => ANN_ZSHAPES[a.shape] ? a.shape : (a.poly || a.ipoly) ? 'poly' : 'rect';
+const annZoneImg = a => !(a.zone || a.poly);
+// the outline of a zone in its own coordinates (n points round a circle / oval)
+function annZoneOutline(a, n = 96) {
+  const sh = annZShape(a), pts = a.poly || a.ipoly;
+  if (pts) return pts.length >= 3 ? { P: pts.map(p => [p[0], p[1]]), img: !a.poly, sh } : null;
+  const b = a.zone || a.img; if (!b) return null;
+  const [x0, y0, x1, y1] = b, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = (x1 - x0) / 2, ry = (y1 - y0) / 2;
+  let P;
+  if (sh === 'ellipse') { P = []; for (let i = 0; i < n; i++) { const an = i / n * Math.PI * 2; P.push([cx + Math.cos(an) * rx, cy + Math.sin(an) * ry]); } }
+  else if (sh === 'diamond') P = [[cx, y0], [x1, cy], [cx, y1], [x0, cy]];
+  else if (sh === 'hex') P = [[x0, cy], [x0 + rx * 0.5, y0], [x1 - rx * 0.5, y0], [x1, cy], [x1 - rx * 0.5, y1], [x0 + rx * 0.5, y1]];
+  else P = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  return { P, img: !a.zone, sh };
+}
+// the handles of a selected zone and what dragging each one changes: the corners of a rectangle, the four sides of a
+// circle / diamond / hexagon box, the corners of a triangle or polygon (a free shape is only moved)
+function annZoneHandles(a) {
+  const sh = annZShape(a), pts = a.poly || a.ipoly;
+  if (pts) return sh === 'free' ? [] : pts.map((p, i) => ({ p, v: i }));
+  const b = a.zone || a.img; if (!b) return [];
+  const [x0, y0, x1, y1] = b, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  if (sh === 'rect') return [{ p: [x0, y0], xi: 0, yi: 1 }, { p: [x1, y0], xi: 2, yi: 1 }, { p: [x1, y1], xi: 2, yi: 3 }, { p: [x0, y1], xi: 0, yi: 3 }];
+  return [{ p: [x1, cy], xi: 2 }, { p: [cx, y1], yi: 3 }, { p: [x0, cy], xi: 0 }, { p: [cx, y0], yi: 1 }];
+}
+// the middle of an outline: the centre of its area (the mean of its points when it has none)
+function annPolyCentre(P) {
+  let A = 0, cx = 0, cy = 0;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const f = P[j][0] * P[i][1] - P[i][0] * P[j][1]; A += f; cx += (P[j][0] + P[i][0]) * f; cy += (P[j][1] + P[i][1]) * f; }
+  if (Math.abs(A) < 1e-9) return [P.reduce((s, p) => s + p[0], 0) / P.length, P.reduce((s, p) => s + p[1], 0) / P.length];
+  return [cx / (3 * A), cy / (3 * A)];
+}
+const annPolyArea = P => { let A = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) A += P[j][0] * P[i][1] - P[i][0] * P[j][1]; return Math.abs(A) / 2; };
+// fewer points on a drawn outline (Douglas–Peucker; eps in its own units). A closed outline (it ends where it began)
+// is cut at its point farthest from the start, and both halves are simplified
+function annSimplify(P, eps) {
+  if (P.length < 4) return P.slice();
+  const f = P[0], l = P[P.length - 1];
+  if (Math.hypot(l[0] - f[0], l[1] - f[1]) < eps * 4) {
+    let far = 1, fd = 0; P.forEach((q, i) => { const d = Math.hypot(q[0] - f[0], q[1] - f[1]); if (d > fd) { fd = d; far = i; } });
+    const a = annSimplify(P.slice(0, far + 1), eps), b = annSimplify(P.slice(far), eps);
+    const out = a.concat(b.slice(1));
+    const e = out[out.length - 1]; if (out.length > 3 && Math.hypot(e[0] - f[0], e[1] - f[1]) < eps * 4) out.pop();
+    return out;
+  }
+  const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1;
+  const st = [[0, P.length - 1]];
+  while (st.length) {
+    const [i, j] = st.pop(), A = P[i], B = P[j], dx = B[0] - A[0], dy = B[1] - A[1], l = Math.hypot(dx, dy) || 1e-9;
+    let best = -1, bd = 0;
+    for (let k = i + 1; k < j; k++) { const d = Math.abs((P[k][0] - A[0]) * dy - (P[k][1] - A[1]) * dx) / l; if (d > bd) { bd = d; best = k; } }
+    if (best > 0 && bd > eps) { keep[best] = 1; st.push([i, best], [best, j]); }
+  }
+  return P.filter((_, i) => keep[i]);
+}
+// the fields of a new zone from the points given: pitch metres, or picture coordinates (img) without a calibration
+function annZoneFields(sh, pts, img) {
+  const r = v => Math.round(v * (img ? 1000 : 10)) / (img ? 1000 : 10);
+  if (sh === 'tri' || sh === 'poly' || sh === 'free') { const P = pts.map(p => [r(p[0]), r(p[1])]); return img ? { shape: sh, ipoly: P } : { shape: sh, poly: P }; }
+  let box;
+  if (sh === 'ellipse') {
+    const [c, e] = pts;
+    // round in the picture without a calibration, round on the grass (in metres) with one
+    if (img) { const ar = (annView.width / annView.height) || 16 / 9, d = Math.hypot((e[0] - c[0]) * ar, e[1] - c[1]); box = [c[0] - d / ar, c[1] - d, c[0] + d / ar, c[1] + d]; }
+    else { const d = Math.hypot(e[0] - c[0], e[1] - c[1]); box = [c[0] - d, c[1] - d, c[0] + d, c[1] + d]; }
+  } else { const [p, q] = pts; box = [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])]; }
+  box = box.map(r);
+  return img ? { shape: sh, img: box } : { shape: sh, zone: box };
+}
+// is a new zone big enough to be one? (metres, or picture units)
+function annZoneOK(f) {
+  const Z = annZoneOutline(f); if (!Z) return false;
+  const A = annPolyArea(Z.P);
+  return Z.img ? A > 0.0004 : A > 1.5;
+}
+// the shape buttons under the tools
+function annShapeBtns() {
+  $$('#annBar [data-zshape]').forEach(b => b.classList.toggle('on', Ann.tool === 'zone' && b.dataset.zshape === Ann.zshape));
+  const zb = $('#annBar [data-ann="zone"] span'); if (zb) zb.textContent = ANN_ZSHAPES[Ann.zshape].icon;
+}
+function annSetZoneShape(sh) {
+  if (!ANN_ZSHAPES[sh]) return;
+  Ann.zshape = sh; Ann.zpts = null; Ann.drag = null; Ann.cursorPt = null;
+  if (Ann.tool !== 'zone') annSetTool('zone'); else { annShapeBtns(); $('#annHint').textContent = ANN_ZSHAPES[sh].hint; paintAnnotations(); }
+}
 
 /* ---------------------------------------------------------------- the 2D pitch (SVG, metres) */
 function annSvg(t) {
   const list = annActive(t); if (!list.length) return '';
   const clk = annClock(t), { L, W } = pitchDims(); let s = '';
-  const lines = (pts, col, dash, labels) => {
-    let seg = '';
+  // 3.7: bands with a dark rim (as on the video), rings on the players, the metres in bold with a dark edge
+  const lines = (pts, col, dash, labels, rings = true) => {
+    let rim = '', band = '', txt = '', ring = '';
     for (let k = 0; k + 1 < pts.length; k++) {
-      const A = pts[k], B = pts[k + 1], d = Math.hypot(A[0] - B[0], A[1] - B[1]);
-      seg += `<line x1="${A[0].toFixed(2)}" y1="${A[1].toFixed(2)}" x2="${B[0].toFixed(2)}" y2="${B[1].toFixed(2)}" stroke="${col}" stroke-width=".45" ${dash ? 'stroke-dasharray="1.2 .8"' : ''}/>`;
-      if (labels) seg += `<text x="${((A[0] + B[0]) / 2).toFixed(2)}" y="${((A[1] + B[1]) / 2 - 0.8).toFixed(2)}" font-size="1.8" text-anchor="middle" fill="#fff" font-weight="700" stroke="#000" stroke-width=".3" paint-order="stroke">${fmtM(d)}</text>`;
+      const A = pts[k], B = pts[k + 1], d = Math.hypot(A[0] - B[0], A[1] - B[1]), c = `x1="${A[0].toFixed(2)}" y1="${A[1].toFixed(2)}" x2="${B[0].toFixed(2)}" y2="${B[1].toFixed(2)}"`;
+      rim += `<line ${c} stroke="#000" stroke-opacity=".5" stroke-width=".95" stroke-linecap="round"/>`;
+      band += `<line ${c} stroke="${col}" stroke-width=".6" stroke-linecap="round" ${dash ? 'stroke-dasharray="1.3 .8"' : ''}/>`;
+      if (labels) txt += `<text x="${((A[0] + B[0]) / 2).toFixed(2)}" y="${((A[1] + B[1]) / 2 - 1).toFixed(2)}" font-size="2.2" text-anchor="middle" fill="#fff" font-weight="700" stroke="#000" stroke-width=".45" paint-order="stroke">${fmtM(d)}</text>`;
     }
-    return seg;
+    if (rings) pts.forEach(m => { ring += `<circle cx="${m[0].toFixed(2)}" cy="${m[1].toFixed(2)}" r="1.25" fill="${col}" fill-opacity=".22" stroke="#000" stroke-opacity=".5" stroke-width=".7"/><circle cx="${m[0].toFixed(2)}" cy="${m[1].toFixed(2)}" r="1.25" fill="none" stroke="${col}" stroke-width=".4"/>`; });
+    return rim + band + ring + txt;
   };
   list.forEach(a => {
     const al = annAlpha(a, t).toFixed(2), col = esc(a.color || '#ffd23b');
     if (ANN_FX_TYPES.has(a.type)) { s += annSvgFx(a, t, al, col); return; }
-    if (a.type === 'zone' && a.zone) {
-      const [x0, y0, x1, y1] = a.zone;
-      s += `<g opacity="${al}"><rect x="${Math.min(x0, x1)}" y="${Math.min(y0, y1)}" width="${Math.abs(x1 - x0)}" height="${Math.abs(y1 - y0)}" fill="${col}" fill-opacity=".2" stroke="${col}" stroke-width=".4" stroke-dasharray="1.4 .9"/>${a.text ? `<text x="${(x0 + x1) / 2}" y="${(y0 + y1) / 2 + 0.7}" font-size="2.2" text-anchor="middle" fill="#fff" font-weight="700">${esc(a.text)}</text>` : ''}</g>`;
+    if (a.type === 'zone' && (a.zone || a.poly)) {
+      // 3.7: any shape, striped / gridded / flat like on the video, a dark rim under the coloured edge
+      const Z = annZoneOutline(a); if (!Z || Z.img) return;
+      const pts = Z.P.map(q => q[0].toFixed(2) + ',' + q[1].toFixed(2)).join(' '), C = annPolyCentre(Z.P), area = annOpt(a, 'area'), edge = annOpt(a, 'edge'), pid = 'zp' + String(a.id).replace(/[^\w-]/g, '');
+      const pat = area === 'hatch' || area === 'grid' ? `<defs><pattern id="${pid}" width="1.6" height="1.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width=".55" height="1.6" fill="${col}" fill-opacity=".75"/>${area === 'grid' ? '<rect width="1.6" height=".18" fill="' + col + '" fill-opacity=".75"/>' : ''}</pattern></defs>` : '';
+      s += `<g opacity="${al}">${pat}<polygon points="${pts}" fill="${col}" fill-opacity="${area === 'flat' ? 0.38 : area === 'none' ? 0 : 0.14}"/>${pat ? `<polygon points="${pts}" fill="url(#${pid})"/>` : ''}`
+        + (edge !== 'none' ? `<polygon points="${pts}" fill="none" stroke="#000" stroke-opacity=".5" stroke-width=".8" stroke-linejoin="round"/><polygon points="${pts}" fill="none" stroke="${col}" stroke-width=".45" stroke-linejoin="round" ${edge === 'dashed' ? 'stroke-dasharray="1.6 1"' : ''}/>` : '')
+        + (a.text ? `<text x="${C[0].toFixed(2)}" y="${(C[1] + 0.85).toFixed(2)}" font-size="2.5" text-anchor="middle" fill="#fff" font-weight="700" stroke="#000" stroke-width=".4" paint-order="stroke">${esc(a.text)}</text>` : '') + '</g>';
       return;
     }
     if (a.type === 'offside') {
@@ -236,7 +345,7 @@ function annSvg(t) {
     if (a.type === 'backline') {
       const b = annBackLine(a, t); if (!b) return;
       const pts = b.nodes.map(o => o.p.m);
-      s += `<g opacity="${al}">${lines(pts, col, false, true)}${pts.map(m => `<circle cx="${m[0].toFixed(2)}" cy="${m[1].toFixed(2)}" r="1.1" fill="none" stroke="${col}" stroke-width=".35"/>`).join('')}</g>`;
+      s += `<g opacity="${al}">${lines(pts, col, false, true)}</g>`;
       return;
     }
     if (a.type === 'run') {
@@ -293,7 +402,7 @@ function paintAnnotations() {
   // the spot being chosen (ghost / vision): a line from the player to the mouse
   if (Ann.stage && Ann.stage.where && Ann.cursorPt) { const p = annPos(annTrack(Ann.stage.tracks[0]), t); if (p) { ctx.save(); ctx.strokeStyle = Ann.color; ctx.lineWidth = 2.5; ctx.setLineDash([7, 5]); ctx.beginPath(); ctx.moveTo(p.x * W, p.y * H); ctx.lineTo(Ann.cursorPt[0] * W, Ann.cursorPt[1] * H); ctx.stroke(); ctx.setLineDash([]); ctx.beginPath(); ctx.arc(Ann.cursorPt[0] * W, Ann.cursorPt[1] * H, Math.max(8, W / 140), 0, Math.PI * 2); ctx.stroke(); ctx.restore(); } }
   if (Ann.drag && Ann.drag.type === 'arrow') { const d = Ann.drag; ctx.save(); ctx.strokeStyle = Ann.color; ctx.lineWidth = Math.max(3, W / 400); ctx.setLineDash([8, 5]); ctx.beginPath(); ctx.moveTo(d.x0 * W, d.y0 * H); ctx.lineTo(d.x1 * W, d.y1 * H); ctx.stroke(); ctx.setLineDash([]); annArrowHead(ctx, d.x0 * W, d.y0 * H, d.x1 * W, d.y1 * H, Math.max(14, W / 70), Ann.color); ctx.restore(); }
-  else if (Ann.drag) { const d = Ann.drag; ctx.save(); ctx.strokeStyle = Ann.color; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.fillStyle = hexA(Ann.color, 0.12); ctx.fillRect(d.x0 * W, d.y0 * H, (d.x1 - d.x0) * W, (d.y1 - d.y0) * H); ctx.strokeRect(d.x0 * W, d.y0 * H, (d.x1 - d.x0) * W, (d.y1 - d.y0) * H); ctx.restore(); }
+  else if (Ann.tool === 'zone' && (Ann.drag || (Ann.zpts && Ann.zpts.length))) annZonePreview(ctx, W, H, t);
 }
 // the run of players over a time span, moved into this picture's camera position: past dim, still to come bright,
 // guessed stretches dashed, small dots every half second (3.5: to check and fix the tracking)
@@ -332,12 +441,13 @@ function annKick() { if (!Ann.raf) Ann.raf = requestAnimationFrame(annLoop); }
 
 /* ---------------------------------------------------------------- authoring */
 function annSetTool(tool) {
-  Ann.tool = Ann.tool === tool ? null : tool; Ann.picks = []; Ann.drag = null; Ann.stage = null; Ann.fix = null; Ann.cursorPt = null;
+  Ann.tool = Ann.tool === tool ? null : tool; Ann.picks = []; Ann.drag = null; Ann.stage = null; Ann.fix = null; Ann.cursorPt = null; Ann.zpts = null;
   if (Ann.tool) annSelect(null);
   $$('#annBar [data-ann]').forEach(b => b.classList.toggle('on', b.dataset.ann === Ann.tool));
+  annShapeBtns();
   $('#annDone').classList.toggle('hidden', Ann.tool !== 'chain');
   annView.classList.toggle('edit', !!Ann.tool);
-  $('#annHint').textContent = Ann.tool ? ANN_TYPES[Ann.tool].hint + (ANN_TYPES[Ann.tool].picks > 0 ? ' A player without a track (dashed box) is tracked from here when you click him.' : '') : 'Choose what to add, then click the players on the video (or in the 3D view) – or say / type it: “spotlight 9”, “highlight 4”, “distance 9 and 4”, “offside line away”. Click an annotation to select it: colour, ⚙ style, 🎯 fix tracking, longer / shorter, delete – drag a zone or its corners.';
+  $('#annHint').textContent = Ann.tool === 'zone' ? ANN_ZSHAPES[Ann.zshape].hint : Ann.tool ? ANN_TYPES[Ann.tool].hint + (ANN_TYPES[Ann.tool].picks > 0 ? ' A player without a track (dashed box) is tracked from here when you click him.' : '') : 'Choose what to add, then click the players on the video (or in the 3D view) – or say / type it: “spotlight 9”, “highlight 4”, “distance 9 and 4”, “offside line away”. Click an annotation to select it: colour, ⚙ style, 🎯 fix tracking, longer / shorter, delete – drag a zone or its corners.';
   if (Ann.tool && hasVideo()) video.pause();
   if (typeof pickRefresh === 'function') pickRefresh(true);
   paintAnnotations(); if (typeof V3 !== 'undefined') V3.dirty = true;
@@ -366,7 +476,7 @@ function annAdd(a) {
   const x = Object.assign({ id: uid(), t0, t1: Math.round(annEnd(t0) * 1000) / 1000, color: Ann.color, text: '' }, a);
   TR.anns.push(x);
   annChanged();
-  toast(`${ANN_TYPES[x.type].icon} ${ANN_TYPES[x.type].name} added: ${annName(x)} · ${fmtTime(x.t0)}–${fmtTime(x.t1)}`, 'ok', 2500);
+  toast(`${annIcon(x)} ${ANN_TYPES[x.type].name} added: ${annName(x)} · ${fmtTime(x.t0)}–${fmtTime(x.t1)}`, 'ok', 2500);
   return x;
 }
 // a player was picked (on the video or in the 3D view)
@@ -480,11 +590,89 @@ async function annAddCaption() {
   if (text == null || !text.trim()) { paintAnnotations(); return null; }
   return annAdd({ type: 'caption', tracks: [], text: text.trim() });
 }
-// a zone dragged as a box (pitch metres, or picture coordinates without calibration)
-async function annAddZone(box, img) {
-  const text = await Dlg.ask('Zone', 'Text in the zone (optional), e.g. “Space” or “Overload”:', '');
+// a new zone: its fields ({ shape, zone | img | poly | ipoly }), or a box (pitch metres, or picture coordinates)
+async function annAddZone(f, img) {
+  if (Array.isArray(f)) f = img ? { shape: 'rect', img: f } : { shape: 'rect', zone: f };
+  if (!annZoneOK(f)) { toast('That zone is too small – draw it bigger', 'bad', 2000); paintAnnotations(); return null; }
+  const text = await Dlg.ask('Zone', 'Text in the zone (optional), e.g. “Space”, “Overload” or a number:', '');
   if (text == null) { paintAnnotations(); return null; }
-  return img ? annAdd({ type: 'zone', tracks: [], img: box, text }) : annAdd({ type: 'zone', tracks: [], zone: box, text });
+  return annAdd(Object.assign({ type: 'zone', tracks: [], text: text.trim() }, f));
+}
+// a zone from points in the picture (0–1): on the grass in metres with a calibration, in the picture without
+function annZoneFromPic(pic, sh) {
+  const t = video.currentTime, calib = !!annGeo(t);
+  if (calib) {
+    const m = pic.map(([x, y]) => toPitch(t, x, y)), { L, W } = pitchDims();
+    // on the grass: a point in the stands lands far outside the pitch (or nowhere)
+    if (!m.every(q => q && q[0] > -15 && q[0] < L + 15 && q[1] > -15 && q[1] < W + 15)) { toast('Draw the zone on the pitch (part of it was off the grass)', 'bad', 2500); paintAnnotations(); return null; }
+    return annAddZone(annZoneFields(sh, sh === 'free' ? annSimplify(m, 0.3) : m, false));
+  }
+  return annAddZone(annZoneFields(sh, sh === 'free' ? annSimplify(pic, 0.003) : pic, true));
+}
+// the corners clicked so far (triangle, polygon) make the zone
+function annZoneFinishPts() {
+  const P = (Ann.zpts || []).filter((p, i, A) => !i || Math.hypot(p[0] - A[i - 1][0], p[1] - A[i - 1][1]) > 0.002);
+  Ann.zpts = null; Ann.cursorPt = null;
+  if (P.length < 3) { toast('A zone needs at least three corners', 'bad', 2000); paintAnnotations(); return null; }
+  return annZoneFromPic(P, Ann.zshape === 'tri' ? 'tri' : 'poly');
+}
+// mouse down with the zone tool: corners are clicked (triangle, polygon) or the shape is dragged
+function annZoneDown(e) {
+  const h = annMouse(e), sh = Ann.zshape;
+  if (sh === 'tri' || sh === 'poly') {
+    const P = Ann.zpts || (Ann.zpts = []);
+    const near0 = P.length >= 3 && Math.hypot((h.x - P[0][0]) * h.r.width, (h.y - P[0][1]) * h.r.height) < 12;
+    if (sh === 'poly' && (near0 || (e.detail >= 2 && P.length >= 3))) { annZoneFinishPts(); return; }
+    P.push([h.x, h.y]); Ann.cursorPt = [h.x, h.y];
+    if (sh === 'tri' && P.length === 3) { annZoneFinishPts(); return; }
+    $('#annHint').textContent = `${ANN_ZSHAPES[sh].hint} · ${P.length} corner${P.length > 1 ? 's' : ''}`;
+    paintAnnotations(); return;
+  }
+  Ann.drag = { x0: h.x, y0: h.y, x1: h.x, y1: h.y, type: 'zone', shape: sh, path: sh === 'free' ? [[h.x, h.y]] : null };
+}
+// let go after dragging a zone
+function annZoneDragEnd(d) {
+  const r = annView.getBoundingClientRect();
+  if (d.shape === 'free') {
+    if (!d.path || d.path.length < 6) { toast('Draw the outline: press, draw round the area, let go', 'info', 2200); paintAnnotations(); return null; }
+    return annZoneFromPic(d.path, 'free');
+  }
+  if (Math.hypot((d.x1 - d.x0) * r.width, (d.y1 - d.y0) * r.height) < 10) { toast(ANN_ZSHAPES[d.shape].hint, 'info', 2500); paintAnnotations(); return null; }
+  return annZoneFromPic([[d.x0, d.y0], [d.x1, d.y1]], d.shape);
+}
+// the zone being drawn: its real shape on the grass (in perspective), the corners clicked so far, the outline drawn
+function annZonePreview(ctx, W, H, t) {
+  const d = Ann.drag && Ann.drag.type === 'zone' ? Ann.drag : null, col = Ann.color, lw = Math.max(2, W / 640);
+  ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = hexA(col, 0.16); ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.shadowColor = 'rgba(0,0,0,.65)'; ctx.shadowBlur = 4;
+  const dot = (x, y, r, fill) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = lw * 0.8; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = lw; };
+  if (d && d.shape === 'free') {
+    ctx.setLineDash([lw * 3, lw * 2]); ctx.beginPath(); d.path.forEach(([x, y], i) => i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H)); ctx.stroke();
+  } else if (d) {
+    const calib = !!annGeo(t), pic = [[d.x0, d.y0], [d.x1, d.y1]], pts = calib ? pic.map(([x, y]) => toPitch(t, x, y)) : pic;
+    if (pts.every(Boolean)) {
+      const Z = annZoneOutline(annZoneFields(d.shape, pts, !calib));
+      const G = calib ? annGround(t, W, H) : null, S = Z && Z.P.map(p => G ? g2s(G, p[0], p[1]) : [p[0] * W, p[1] * H]);
+      if (S && S.every(Boolean)) {
+        ctx.beginPath(); S.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill();
+        ctx.setLineDash([lw * 4, lw * 2.5]); ctx.stroke(); ctx.setLineDash([]);
+        if (d.shape === 'ellipse') { ctx.beginPath(); ctx.moveTo(d.x0 * W, d.y0 * H); ctx.lineTo(d.x1 * W, d.y1 * H); ctx.stroke(); dot(d.x0 * W, d.y0 * H, lw * 2.2, col); }
+        if (calib) {
+          // the size while dragging: radius of a circle, width × depth of a box
+          const tx = d.shape === 'ellipse' ? fmtM(Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])) : `${fmtM(Math.abs(pts[1][0] - pts[0][0]))} × ${fmtM(Math.abs(pts[1][1] - pts[0][1]))}`;
+          annPill(ctx, d.x1 * W, d.y1 * H - Math.max(26, H / 26), tx, col, Math.max(11, Math.round(H * 0.022)), true);
+        }
+      }
+    }
+  } else if (Ann.zpts && Ann.zpts.length) {
+    // corners on the grass are joined by straight lines in the picture too
+    const P = Ann.zpts.map(([x, y]) => [x * W, y * H]), c = Ann.cursorPt ? [Ann.cursorPt[0] * W, Ann.cursorPt[1] * H] : null;
+    if (P.length >= 2) { ctx.beginPath(); P.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); if (c) ctx.lineTo(c[0], c[1]); ctx.closePath(); ctx.fill(); }
+    ctx.beginPath(); P.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+    if (c) { ctx.setLineDash([lw * 3, lw * 2]); ctx.beginPath(); ctx.moveTo(P[P.length - 1][0], P[P.length - 1][1]); ctx.lineTo(c[0], c[1]); if (P.length >= 2) ctx.lineTo(P[0][0], P[0][1]); ctx.stroke(); ctx.setLineDash([]); }
+    const closing = Ann.zshape === 'poly' && P.length >= 3 && c && Math.hypot(c[0] - P[0][0], c[1] - P[0][1]) < 12 * W / (annView.getBoundingClientRect().width || W);
+    P.forEach(([x, y], i) => dot(x, y, lw * (i === 0 && closing ? 3.6 : 2.2), i === 0 && closing ? '#ffffff' : col));
+  }
+  ctx.restore();
 }
 function annPitchBox(xs, ys) { const { L, W } = pitchDims(); return [clamp(Math.min(...xs), -3, L + 3), clamp(Math.min(...ys), -3, W + 3), clamp(Math.max(...xs), -3, L + 3), clamp(Math.max(...ys), -3, W + 3)].map(v => Math.round(v * 10) / 10); }
 function annMouse(e) { const r = annView.getBoundingClientRect(); return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1), px: (e.clientX - r.left) * annView.width / r.width, py: (e.clientY - r.top) * annView.height / r.height, r }; }
@@ -501,12 +689,12 @@ function annHit(e) {
   return { x: m.x, y: m.y, tk: best && best.tk };
 }
 // which annotation is under the mouse (topmost first), from the shapes recorded while drawing
-function annHitAnn(e) {
+function annHitAnn(e, only) {
   const m = annMouse(e), tol = Math.max(8, annView.width / 160);
   const inPoly = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
   const segD = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, u = l ? clamp(((x - a[0]) * dx + (y - a[1]) * dy) / l, 0, 1) : 0; return Math.hypot(x - a[0] - u * dx, y - a[1] - u * dy); };
   for (let i = Ann.hits.length - 1; i >= 0; i--) {
-    const h = Ann.hits[i];
+    const h = Ann.hits[i]; if (only && h.id !== only) continue;
     for (const s of h.shapes) {
       if (s.k === 'rect' && m.px >= s.x - 3 && m.px <= s.x + s.w + 3 && m.py >= s.y - 3 && m.py <= s.y + s.h + 3) return { h, m };
       if (s.k === 'poly' && s.line) { for (let k = 1; k < s.P.length; k++) if (segD(m.px, m.py, s.P[k - 1], s.P[k]) < tol) return { h, m }; }
@@ -528,7 +716,7 @@ function annSelBar() {
   const a = Ann.sel ? annById(Ann.sel) : null;
   box.classList.toggle('hidden', !a);
   if (!a) return;
-  box.innerHTML = `<span class="chip" style="background:${esc(a.color)}"></span><b>${ANN_TYPES[a.type].icon} ${esc(annName(a))}</b><span class="muted">${fmtTime(a.t0)}–${fmtTime(a.t1)}</span>
+  box.innerHTML = `<span class="chip" style="background:${esc(a.color)}"></span><b>${annIcon(a)} ${esc(annName(a))}</b><span class="muted">${fmtTime(a.t0)}–${fmtTime(a.t1)}</span>
     <button class="small" id="annSelStart" title="Let it start at the current moment">⇤ start here</button><button class="small" id="annSelEnd" title="Let it end at the current moment">end here ⇥</button>
     <button class="small" id="annSelShort" title="Shorter (−1 s)">−1 s</button><button class="small" id="annSelLong" title="Longer (+1 s)">+1 s</button>
     ${a.type !== 'run' ? `<button class="small" id="annSelText" title="Text">✎ text</button>` : ''}
@@ -558,27 +746,33 @@ function annSetColour(col) {
   if (a && a.color !== col) { checkpoint(); a.color = col; annChanged(); }
   paintAnnotations();
 }
-// dragging a selected zone (inside = move, near a corner = resize); works in pitch metres
+// the handle of the selected zone under the mouse (index), or -1
+const annHandleTol = () => Math.max(10, annView.width / 110);
+const annHandleAt = (h, m) => h ? (h.handles || []).findIndex(([x, y]) => Math.hypot(x - m.px, y - m.py) < annHandleTol()) : -1;
+// dragging a selected zone: inside = move it, a handle = change that corner or side (metres, or picture units)
 function annZoneDragStart(a, h, m) {
-  const t = video.currentTime;
-  if (a.zone) {
-    const g = annGeo(t); if (!g) return null;
-    const corner = (h.handles || []).findIndex(([x, y]) => Math.hypot(x - m.px, y - m.py) < Math.max(10, annView.width / 110));
-    const p0 = toPitch(t, m.x, m.y); if (!p0) return null;
-    return { a, corner, p0, z0: a.zone.slice(), moved: false };
-  }
-  if (a.img) return { a, corner: -1, p0: [m.x, m.y], z0: a.img.slice(), img: true, moved: false };
-  return null;
+  const t = video.currentTime, img = annZoneImg(a);
+  if (!img && !annGeo(t)) return null;
+  const p0 = img ? [m.x, m.y] : toPitch(t, m.x, m.y); if (!p0) return null;
+  const hi = annHandleAt(h, m), role = hi >= 0 && h.roles ? h.roles[hi] : null;
+  return { a, role, p0, z0: (a.zone || a.img || []).slice(), q0: (a.poly || a.ipoly || []).map(q => q.slice()), img, moved: false };
 }
 function annZoneDragMove(e) {
   const d = Ann.edit, m = annMouse(e), t = video.currentTime;
   const p = d.img ? [m.x, m.y] : toPitch(t, m.x, m.y); if (!p) return;
   if (!d.moved) { checkpoint(); d.moved = true; }
-  const z = d.z0.slice(), dx = p[0] - d.p0[0], dy = p[1] - d.p0[1];
-  if (d.corner < 0) { z[0] += dx; z[2] += dx; z[1] += dy; z[3] += dy; }
-  else { const xi = d.corner === 0 || d.corner === 3 ? 0 : 2, yi = d.corner < 2 ? 1 : 3; z[xi] = p[0]; z[yi] = p[1]; }
-  const nz = [Math.min(z[0], z[2]), Math.min(z[1], z[3]), Math.max(z[0], z[2]), Math.max(z[1], z[3])].map(v => Math.round(v * (d.img ? 1000 : 10)) / (d.img ? 1000 : 10));
-  if (d.img) d.a.img = nz; else d.a.zone = nz;
+  const dx = p[0] - d.p0[0], dy = p[1] - d.p0[1], rd = v => Math.round(v * (d.img ? 1000 : 10)) / (d.img ? 1000 : 10);
+  if (d.q0.length) {
+    let q = d.q0.map(v => v.slice());
+    if (d.role && d.role.v != null) q[d.role.v] = [p[0], p[1]]; else q = q.map(([x, y]) => [x + dx, y + dy]);
+    q = q.map(v => v.map(rd)); if (d.img) d.a.ipoly = q; else d.a.poly = q;
+  } else {
+    const z = d.z0.slice();
+    if (!d.role) { z[0] += dx; z[2] += dx; z[1] += dy; z[3] += dy; }
+    else { if (d.role.xi != null) z[d.role.xi] = p[0]; if (d.role.yi != null) z[d.role.yi] = p[1]; }
+    const nz = [Math.min(z[0], z[2]), Math.min(z[1], z[3]), Math.max(z[0], z[2]), Math.max(z[1], z[3])].map(rd);
+    if (d.img) d.a.img = nz; else d.a.zone = nz;
+  }
   paintAnnotations(); if (typeof render2D === 'function') render2D(true); if (typeof V3 !== 'undefined') V3.dirty = true;
 }
 
@@ -588,7 +782,8 @@ annView.addEventListener('mousedown', async e => {
   e.preventDefault();
   if (Ann.fix) { annFixClick(e); return; }
   if (Ann.stage && Ann.stage.where) { annWhereClick(e); return; }
-  if (Ann.tool === 'zone' || Ann.tool === 'arrow') { const h = annMouse(e); Ann.drag = { x0: h.x, y0: h.y, x1: h.x, y1: h.y, type: Ann.tool }; return; }
+  if (Ann.tool === 'zone') { annZoneDown(e); return; }
+  if (Ann.tool === 'arrow') { const h = annMouse(e); Ann.drag = { x0: h.x, y0: h.y, x1: h.x, y1: h.y, type: Ann.tool }; return; }
   if (Ann.tool === 'caption') { annAddCaption(); return; }
   if (Ann.tool) {
     const tk = annPlayerAt(e, !ANN_TEAM_TYPES.has(Ann.tool));
@@ -598,9 +793,11 @@ annView.addEventListener('mousedown', async e => {
   // no tool: the corner handles of the selected zone first (they sit on its edge), then select / drag an annotation
   if (Ann.sel) {
     const a = annById(Ann.sel), h = Ann.hits.find(x => x.id === Ann.sel), m = annMouse(e);
-    if (a && a.type === 'zone' && h && (h.handles || []).some(([x, y]) => Math.hypot(x - m.px, y - m.py) < Math.max(10, annView.width / 110))) { Ann.edit = annZoneDragStart(a, h, m); return; }
+    if (a && a.type === 'zone' && annHandleAt(h, m) >= 0) { Ann.edit = annZoneDragStart(a, h, m); return; }
   }
-  const hit = annHitAnn(e);
+  let hit = annHitAnn(e);
+  // zones often overlap: a press inside the selected one keeps it (and drags it)
+  if (Ann.sel && hit && hit.h.id !== Ann.sel) { const own = annHitAnn(e, Ann.sel); if (own) hit = own; }
   if (!hit) { annSelect(null); return; }
   if (Ann.sel !== hit.h.id) annSelect(hit.h.id);
   const a = annById(hit.h.id);
@@ -617,9 +814,10 @@ annView.addEventListener('mousemove', e => {
     if (id !== Ann.hover || boxHov) { Ann.hover = id; paintAnnotations(); }
     cur = id || b ? 'pointer' : 'crosshair';
   }
-  else if (Ann.tool === 'zone' || Ann.tool === 'arrow' || Ann.tool === 'caption') cur = 'crosshair';
-  else if (Ann.sel && (() => { const a = annById(Ann.sel), h = Ann.hits.find(x => x.id === Ann.sel), m = annMouse(e); return a && a.type === 'zone' && h && (h.handles || []).some(([x, y]) => Math.hypot(x - m.px, y - m.py) < Math.max(10, annView.width / 110)); })()) cur = 'nwse-resize';
-  else { const hit = annHitAnn(e); if (hit) { const a = annById(hit.h.id), corner = a && a.type === 'zone' && Ann.sel === a.id && (hit.h.handles || []).some(([x, y]) => Math.hypot(x - hit.m.px, y - hit.m.py) < Math.max(10, annView.width / 110)); cur = corner ? 'nwse-resize' : a && a.type === 'zone' && Ann.sel === a.id ? 'move' : 'pointer'; } }
+  else if (Ann.tool === 'zone') { if (Ann.zpts && Ann.zpts.length) { const m = annMouse(e); Ann.cursorPt = [m.x, m.y]; paintAnnotations(); } cur = 'crosshair'; }
+  else if (Ann.tool === 'arrow' || Ann.tool === 'caption') cur = 'crosshair';
+  else if (Ann.sel && (() => { const a = annById(Ann.sel), h = Ann.hits.find(x => x.id === Ann.sel); return a && a.type === 'zone' && annHandleAt(h, annMouse(e)) >= 0; })()) cur = 'grab';
+  else { const hit = annHitAnn(e); if (hit) { const a = annById(hit.h.id), corner = a && a.type === 'zone' && Ann.sel === a.id && annHandleAt(hit.h, hit.m) >= 0; cur = corner ? 'grab' : a && a.type === 'zone' && Ann.sel === a.id ? 'move' : 'pointer'; } }
   if (Ann.cursor !== cur) { annView.style.cursor = cur; Ann.cursor = cur; }
 });
 annView.addEventListener('mouseleave', () => { if (Ann.hover) { Ann.hover = null; paintAnnotations(); } });
@@ -628,6 +826,7 @@ window.addEventListener('mousemove', e => {
   if (!Ann.drag) return;
   const r = annView.getBoundingClientRect();
   Ann.drag.x1 = clamp((e.clientX - r.left) / r.width, 0, 1); Ann.drag.y1 = clamp((e.clientY - r.top) / r.height, 0, 1);
+  const pa = Ann.drag.path; if (pa) { const l = pa[pa.length - 1]; if (Math.hypot((Ann.drag.x1 - l[0]) * r.width, (Ann.drag.y1 - l[1]) * r.height) > 4) pa.push([Ann.drag.x1, Ann.drag.y1]); }
   paintAnnotations();
 });
 window.addEventListener('mouseup', async () => {
@@ -641,10 +840,7 @@ window.addEventListener('mouseup', async () => {
     annAdd({ type: 'arrow', tracks: [], pts: [annStorePoint(d.x0, d.y0, t), annStorePoint(d.x1, d.y1, t)], text: '' });
     return;
   }
-  if (Math.abs(d.x1 - d.x0) < 0.01 || Math.abs(d.y1 - d.y0) < 0.01) { paintAnnotations(); return; }
-  const t = video.currentTime, c = [[d.x0, d.y0], [d.x1, d.y1], [d.x1, d.y0], [d.x0, d.y1]].map(([x, y]) => toPitch(t, x, y));
-  if (c.every(Boolean)) await annAddZone(annPitchBox(c.map(q => q[0]), c.map(q => q[1])));
-  else await annAddZone([Math.min(d.x0, d.x1), Math.min(d.y0, d.y1), Math.max(d.x0, d.x1), Math.max(d.y0, d.y1)], true);
+  if (d.type === 'zone') await annZoneDragEnd(d);
 });
 function annFinishChain() {
   if (Ann.tool !== 'chain') return;
@@ -664,13 +860,13 @@ function annStep(dir) {
   if (k < 0 || k >= list.length) { toast(dir > 0 ? 'That was the last annotation' : 'That was the first annotation', 'info', 1500); return; }
   const next = list[k];
   video.pause(); video.currentTime = Math.min(next.t1, next.t0 + 0.6); annSelect(next.id);
-  toast(`${ANN_TYPES[next.type].icon} ${k + 1} / ${list.length}: ${annName(next)}`, 'info', 1800);
+  toast(`${annIcon(next)} ${k + 1} / ${list.length}: ${annName(next)}`, 'info', 1800);
 }
 function annListPop() {
   const pop = $('#annPop');
   if (!pop.classList.contains('hidden')) { pop.classList.add('hidden'); return; }
   const list = (TR.anns || []).slice().sort((a, b) => a.t0 - b.t0);
-  pop.innerHTML = list.length ? list.map(a => `<div class="arow ${a.id === Ann.sel ? 'on' : ''}"><span class="chip" style="background:${esc(a.color)}"></span><span>${ANN_TYPES[a.type].icon}</span>
+  pop.innerHTML = list.length ? list.map(a => `<div class="arow ${a.id === Ann.sel ? 'on' : ''}"><span class="chip" style="background:${esc(a.color)}"></span><span>${annIcon(a)}</span>
       <span class="grow" title="${esc(annName(a))}">${esc(annName(a))}</span><span class="muted">${fmtTime(a.t0)}–${fmtTime(a.t1)}</span>
       <button class="small" data-ajump="${a.id}" title="Go there and select it">▶</button><button class="small" data-alen="${a.id}" title="Longer (+1 s)">+</button><button class="small" data-ashort="${a.id}" title="Shorter (−1 s)">−</button><button class="small danger" data-adel="${a.id}" title="Delete">✕</button></div>`).join('')
     : '<p class="small muted" style="margin:4px">No annotations yet.</p>';
@@ -915,12 +1111,18 @@ ANN_SHOW.push(annKeyBtn);
 $('#annPrev').onclick = () => annStep(-1);
 $('#annNext').onclick = () => annStep(1);
 $$('#annBar [data-ann]').forEach(b => b.onclick = () => annSetTool(b.dataset.ann));
+$$('#annBar [data-zshape]').forEach(b => b.onclick = () => annSetZoneShape(b.dataset.zshape));
 $$('#annBar [data-acolor]').forEach(b => b.onclick = () => annSetColour(b.dataset.acolor));
 HOOKS.tick.push(() => { if (Ann.on || (TR.anns || []).length) paintAnnotations(); });
 HOOKS.render.push(tab => { if (!tab || tab === 'resize') { annCount(); if (Ann.sel && !annById(Ann.sel)) Ann.sel = null; annSelBar(); paintAnnotations(); } });
 HOOKS.key.push(e => {
   if (!Ann.on || e.ctrlKey || e.altKey || e.metaKey) return false;
   if (e.key === 'Enter' && Ann.tool === 'chain') { e.preventDefault(); annFinishChain(); return true; }
+  if (Ann.tool === 'zone' && Ann.zpts && Ann.zpts.length) {
+    if (e.key === 'Enter') { e.preventDefault(); annZoneFinishPts(); return true; }
+    if (e.key === 'Backspace') { e.preventDefault(); Ann.zpts.pop(); if (!Ann.zpts.length) Ann.zpts = null; paintAnnotations(); return true; }
+    if (e.key === 'Escape') { e.preventDefault(); Ann.zpts = null; Ann.cursorPt = null; $('#annHint').textContent = ANN_ZSHAPES[Ann.zshape].hint; paintAnnotations(); return true; }
+  }
   if ((e.key === 'Delete' || e.key === 'Backspace') && Ann.sel && !Ann.tool && !TR.on) { e.preventDefault(); annDelete(Ann.sel); return true; }
   if (e.key === 'Escape') { if (Ann.fix) { Ann.fix = null; annView.classList.remove('edit'); $('#annHint').textContent = ''; annSetTool(null); } else if (Ann.stage) { Ann.stage = null; Ann.cursorPt = null; $('#annHint').textContent = ANN_TYPES[Ann.tool].hint; paintAnnotations(); } else if (Ann.tool) annSetTool(null); else if (Ann.sel) annSelect(null); else annClose(); return true; }
   return false;

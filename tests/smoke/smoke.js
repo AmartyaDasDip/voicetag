@@ -333,6 +333,20 @@ const step = async (name, fn) => { const t = Date.now(); try { await fn(); } cat
       });
       note('broadcast graphics, ms per 1080p frame', lk);
       check('📺 broadcast fonts and graphics on this PC', lk.fonts >= 5 && lk.ring < 250 && lk.caption < 250 && lk.zone < 400, JSON.stringify(lk));
+      // 3.7: zone shapes (in picture coordinates here – this project has no pitch calibration), with sizes and a wall
+      const zs = await h.ev(() => {
+        const a = TR.anns[0], t = video.currentTime, W = 1280, H = 720, keep = TR.anns, out = {};
+        const shapes = { rect: [[0.3, 0.5], [0.5, 0.7]], ellipse: [[0.5, 0.6], [0.58, 0.6]], diamond: [[0.3, 0.5], [0.5, 0.7]], hex: [[0.3, 0.5], [0.5, 0.7]], tri: [[0.3, 0.7], [0.4, 0.5], [0.5, 0.7]], poly: [[0.3, 0.6], [0.4, 0.5], [0.5, 0.55], [0.48, 0.7], [0.35, 0.72]] };
+        Object.entries(shapes).forEach(([sh, pts]) => {
+          TR.anns = [Object.assign({ id: 'zs', type: 'zone', tracks: [], t0: a.t0, t1: a.t1, color: '#ffd23b', text: '1', opt: { lengths: true, wall: true } }, annZoneFields(sh, pts, true))];
+          const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.drawImage(video, 0, 0, W, H);
+          const base = g.getImageData(0, 0, W, H).data; drawAnnotations(g, W, H, t, { frame: video }); const d = g.getImageData(0, 0, W, H).data;
+          let n = 0; for (let i = 0; i < d.length; i += 16) if (Math.abs(d[i] - base[i]) + Math.abs(d[i + 1] - base[i + 1]) + Math.abs(d[i + 2] - base[i + 2]) > 30) n++;
+          out[sh] = n;
+        });
+        TR.anns = keep; return out;
+      });
+      check('zone shapes draw (rectangle, circle, diamond, hexagon, triangle, polygon)', Object.values(zs).every(n => n > 200), JSON.stringify(zs));
       await h.ev(() => annClose());
     }
   });

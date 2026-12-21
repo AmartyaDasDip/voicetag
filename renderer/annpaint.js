@@ -251,7 +251,7 @@ function apChain(S, nodes, fill, kind, extra) {
       const mx = (sg.A[0] + sg.B[0]) / 2, my = (sg.A[1] + sg.B[1]) / 2, tw = apToward(S, mx, my);
       let nx = -(sg.B[1] - sg.A[1]) / (sg.d || 1), ny = (sg.B[0] - sg.A[0]) / (sg.d || 1); if (nx * tw[0] + ny * tw[1] < 0) { nx = -nx; ny = -ny; }
       const size = kind === 'link' ? 2.0 : 1.7, off = w / 2 + size * 0.85;
-      gText(g, G, mx + nx * off, my + ny * off, fmtMs(sg.d), size, annOpt(a, 'textCol') || '#ffffff', { dir: [sg.B[0] - sg.A[0], sg.B[1] - sg.A[1]], bold: 0.07 });
+      gText(g, G, mx + nx * off, my + ny * off, fmtMs(sg.d), size, annOpt(a, 'textCol') || '#ffffff', { dir: [sg.B[0] - sg.A[0], sg.B[1] - sg.A[1]] });
     });
     if (extra) extra(g);
   });
@@ -286,39 +286,154 @@ function apArea(g, S, P, kind, k = 1, o = {}) {
   g.restore();
 }
 
-/* ---------------------------------------------------------------- ▭ zone */
+/* ---------------------------------------------------------------- ▭ zone – any shape (3.7, as in LiveTag) */
 function apZoneP(S) {
-  const { a, G, col } = S;
-  let P = null;
-  if (a.zone && G.real) { const [x0, y0, x1, y1] = a.zone; P = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; }
-  else if (a.img) { const [x0, y0, x1, y1] = a.img; P = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => gpt(G, { x, y })); if (P.some(q => !q)) return; }
-  if (!P) return;
-  const k = ease.out(annIn(a, S.t, 0.5));
-  apGroundLayer(S, gBounds(P, 3), g => {
-    apArea(g, S, P, annOpt(a, 'area') || 'hatch', k, { edgeW: 0.18 });
-    if (a.text && apFlatOK(G, P)) {
-      const b = gBounds(P), side = Math.min(b[2] - b[0], b[3] - b[1]), size = clamp(side * 0.3, 1.2, 4.5);
-      gText(g, G, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2, a.text.length > 14 ? a.text.slice(0, 14) : a.text, size * k, '#ffffff', { font: /^\d+$/.test(a.text) ? AR_FONT_NUM : AR_FONT_COND, weight: /^\d+$/.test(a.text) ? 400 : 700, bold: 0.05 });
+  const { a, G, col, t } = S;
+  const Z = annZoneOutline(a); if (!Z) return;
+  const toG = p => Z.img ? gpt(G, { x: p[0], y: p[1] }) : (G.real ? p : null);
+  const P = Z.P.map(toG); if (P.some(q => !q)) return;
+  const curvy = Z.sh === 'ellipse' || Z.sh === 'free';
+  // it builds itself: the edge runs round, the inside fades in, then the text and the sizes pop up
+  const kE = ease.inOut(annIn(a, t, 0.55)), kF = ease.out(annIn(a, t, 0.5, 0.25)), kT = annIn(a, t, 0.4, 0.5), kTb = ease.back(kT);
+  const area = annOpt(a, 'area'), edge = annOpt(a, 'edge'), sizes = annOpt(a, 'lengths') && G.real && !Z.img;
+  const flatText = !!a.text && apFlatOK(G, P), C = annPolyCentre(P);
+  apGroundLayer(S, gBounds(P, 4), g => {
+    if (area !== 'none') apArea(g, S, P, area, kF, { outline: false });
+    if (edge !== 'none') apLoopEdge(g, P, edge === 'dashed' ? 0.22 : 0.26, col, kE, { dashed: edge === 'dashed', round: !curvy });
+    if (sizes && kT > 0) apZoneSizes(g, S, Z, P, kT);
+    if (flatText && kT > 0) {
+      const b = gBounds(P), side = Math.min(b[2] - b[0], b[3] - b[1]), num = /^\d+$/.test(a.text), size = clamp(side * (num ? 0.42 : 0.26), 1.2, num ? 7 : 4.5);
+      gText(g, G, C[0], C[1], a.text.length > 16 ? a.text.slice(0, 16) : a.text, size * kTb, '#ffffff', { font: num ? AR_FONT_PAINT : AR_FONT_COND, weight: 700 });
     }
   });
-  if (a.text && !apFlatOK(G, P)) {
-    // a low camera would squash text lying on the grass: it stands up in the middle of the zone
-    const b = gBounds(P), cxy = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], s0 = apScreen(S, cxy);
-    if (s0) apHitRect(S, apStanding(S, s0[0], s0[1], a.text, k));
-  }
+  if (annOpt(a, 'wall')) apWalls(S, P, 1.3, col, kE, { posts: !curvy });
+  if (a.text && !flatText && kT > 0) { const s0 = apScreen(S, C); if (s0) apHitRect(S, apStanding(S, s0[0], s0[1], a.text, kTb)); }
   if (annOpt(a, 'focus')) apGroundLayer(S, gBounds(P, 0.5), g => { gPath(g, P); g.fillStyle = '#ffffff'; g.fill(); }, { focus: 0.95 * S.al, alpha: 1 });
-  const H = gHit(G, P); if (S.hit && H) { S.hit.shapes.push({ k: 'poly', P: H }); S.hit.handles = H; S.hit.zone = true; }
+  const Hs = gHit(G, P);
+  if (S.hit && Hs) {
+    S.hit.shapes.push({ k: 'poly', P: Hs }); S.hit.zone = true;
+    const hs = annZoneHandles(a).map(o => { const q = toG(o.p); return { o, s: q && g2s(G, q[0], q[1]) }; }).filter(x => x.s);
+    S.hit.handles = hs.map(x => x.s); S.hit.roles = hs.map(x => x.o);
+  }
+}
+// the edge of a closed outline on the grass: a solid (or dashed) band with a dark rim and a soft shadow, round
+// corners (or, on a curve, pieces that simply overlap); k < 1 draws it part of the way round (it runs round as it appears)
+function apLoopEdge(g, P, w, col, k = 1, o = {}) {
+  const n = P.length; if (n < 2 || k <= 0) return;
+  // round the outline from the middle of its first side (the start and the end then lie on a straight piece)
+  const m0 = [(P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2], loop = [m0];
+  for (let i = 1; i <= n; i++) loop.push(P[i % n]);
+  loop.push(m0);
+  const L = [0]; for (let i = 1; i < loop.length; i++) L.push(L[i - 1] + Math.hypot(loop[i][0] - loop[i - 1][0], loop[i][1] - loop[i - 1][1]));
+  const tot = L[L.length - 1], end = tot * clamp(k, 0, 1); if (end < 1e-3) return;
+  const at = d => { let i = 1; while (i < L.length - 1 && L[i] < d) i++; const f = clamp((d - L[i - 1]) / ((L[i] - L[i - 1]) || 1), 0, 1); return [loop[i - 1][0] + (loop[i][0] - loop[i - 1][0]) * f, loop[i - 1][1] + (loop[i][1] - loop[i - 1][1]) * f]; };
+  const sub = (d0, d1) => { const pts = [at(d0)]; for (let i = 1; i < L.length - 1; i++) if (L[i] > d0 && L[i] < d1) pts.push(loop[i]); pts.push(at(d1)); return pts; };
+  const pieces = [];
+  if (o.dashed) { const dl = Math.max(1.1, w * 6.5), gl = dl * 0.6; for (let d = 0; d < end; d += dl + gl) pieces.push(sub(d, Math.min(end, d + dl))); }
+  else pieces.push(sub(0, end));
+  // every straight bit as a quad (all turning the same way, so one fill makes their union), discs on the corners
+  const orient = q => { let A = 0; for (let i = 0, j = q.length - 1; i < q.length; j = i++) A += q[j][0] * q[i][1] - q[i][0] * q[j][1]; return A < 0 ? q.reverse() : q; };
+  const disc = (c, r) => orient(Array.from({ length: 14 }, (_, i) => [c[0] + Math.cos(i / 14 * Math.PI * 2) * r, c[1] + Math.sin(i / 14 * Math.PI * 2) * r]));
+  const shapes = (hw, ext) => {
+    const Q = [];
+    pieces.forEach(pl => {
+      for (let i = 1; i < pl.length; i++) {
+        const A = pl[i - 1], B = pl[i]; let dx = B[0] - A[0], dy = B[1] - A[1]; const l = Math.hypot(dx, dy); if (l < 1e-6) continue; dx /= l; dy /= l;
+        const nx = -dy * hw, ny = dx * hw;
+        Q.push(orient([[A[0] - dx * ext + nx, A[1] - dy * ext + ny], [B[0] + dx * ext + nx, B[1] + dy * ext + ny], [B[0] + dx * ext - nx, B[1] + dy * ext - ny], [A[0] - dx * ext - nx, A[1] - dy * ext - ny]]));
+        if (o.round && i < pl.length - 1) Q.push(disc(B, hw));
+      }
+    });
+    return Q;
+  };
+  const fill = (Q, style) => { g.beginPath(); Q.forEach(q => { q.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); }); g.fillStyle = style; g.fill('nonzero'); };
+  const rim = Math.max(g.px * 0.9, w * 0.09), ext = o.round ? 0 : w * 0.18;
+  g.save(); g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = clamp(w * 0.7 / g.px, 1, 22); fill(shapes(w / 2 + rim, ext), 'rgba(0,0,0,0.3)'); g.restore();
+  fill(shapes(w / 2 + rim, ext + (o.round ? 0 : rim * 0.5)), shade(col, -0.62));
+  fill(shapes(w / 2, ext), col);
+}
+// see-through walls standing on an outline (keyed: players in front), far ones first, with a light top edge and posts
+// on the corners; a curved outline is one far and one near wall
+function apWalls(S, P, height, col, k = 1, o = {}) {
+  const { G } = S; if (!G.real || k <= 0) return;
+  const kx = apKeyed(S), n = P.length, hh = height * k, edges = [];
+  const piece = (A, B) => { const l = Math.hypot(B[0] - A[0], B[1] - A[1]), m = Math.max(1, Math.ceil(l / 1.5)), out = []; for (let j = 0; j <= m; j++) out.push([A[0] + (B[0] - A[0]) * j / m, A[1] + (B[1] - A[1]) * j / m]); return out; };
+  if (o.posts) for (let i = 0; i < n; i++) edges.push(piece(P[i], P[(i + 1) % n]));
+  else {
+    const sc = P.map(p => g2s(G, p[0], p[1])); if (!sc.every(Boolean)) return;
+    let li = 0, ri = 0; sc.forEach((q, i) => { if (q[0] < sc[li][0]) li = i; if (q[0] > sc[ri][0]) ri = i; });
+    const chain = (i0, i1) => { const c = []; for (let i = i0, g = 0; g <= n; i = (i + 1) % n, g++) { c.push(P[i]); if (i === i1) break; } return c; };
+    edges.push(chain(li, ri), chain(ri, li));
+  }
+  const faces = edges.map(pts => {
+    const base = [], top = [];
+    pts.forEach(p => { const s = g2s(G, p[0], p[1]), u = gUpScale(G, p[0], p[1]); if (s && u) { base.push(s); top.push([s[0], s[1] - u * hh]); } });
+    return base.length >= 2 ? { base, top, d: base.reduce((m, q) => m + q[1], 0) / base.length } : null;
+  }).filter(Boolean).sort((A, B) => A.d - B.d);
+  kx.save(); kx.lineJoin = 'round'; kx.lineCap = 'round';
+  faces.forEach(({ base, top }) => {
+    const yA = Math.min(...top.map(q => q[1])), yB = Math.max(...base.map(q => q[1]));
+    kx.beginPath(); base.forEach(([x, y], i) => i ? kx.lineTo(x, y) : kx.moveTo(x, y)); for (let i = top.length - 1; i >= 0; i--) kx.lineTo(top[i][0], top[i][1]); kx.closePath();
+    const gr = kx.createLinearGradient(0, yA, 0, Math.max(yB, yA + 1)); gr.addColorStop(0, hexA(col, 0.08)); gr.addColorStop(1, hexA(col, 0.42)); kx.fillStyle = gr; kx.fill();
+    kx.lineWidth = Math.max(1.4, S.lw * 0.7); kx.strokeStyle = 'rgba(255,255,255,0.88)';
+    kx.beginPath(); top.forEach(([x, y], i) => i ? kx.lineTo(x, y) : kx.moveTo(x, y)); kx.stroke();
+    if (o.posts) { kx.globalAlpha *= 0.85; kx.beginPath(); kx.moveTo(base[0][0], base[0][1]); kx.lineTo(top[0][0], top[0][1]); kx.stroke(); kx.globalAlpha /= 0.85; }
+  });
+  kx.restore();
+}
+// sizes painted on the grass: two sides of a rectangle, every side of a triangle / polygon, the radius of a circle
+// (both radii of an oval), width and depth across a diamond / hexagon, the area of a free shape
+function apZoneSizes(g, S, Z, P, k) {
+  const { G } = S, sz = l => clamp(l * 0.1, 1.1, 2.1);
+  g.save(); g.globalAlpha *= clamp(k, 0, 1);
+  const inside = (x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+  const side = (A, B) => {
+    const dx = B[0] - A[0], dy = B[1] - A[1], l = Math.hypot(dx, dy); if (l < 2.5) return;
+    let nx = -dy / l, ny = dx / l; const mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2;
+    if (inside(mx + nx * 0.6, my + ny * 0.6)) { nx = -nx; ny = -ny; }
+    const h = sz(l); gText(g, G, mx + nx * (h * 0.7 + 0.55), my + ny * (h * 0.7 + 0.55), fmtMs(l), h, '#ffffff', { dir: [dx, dy] });
+  };
+  const dot = q => { g.beginPath(); g.arc(q[0], q[1], 0.3, 0, Math.PI * 2); g.fillStyle = '#ffffff'; g.fill(); g.lineWidth = 0.08; g.strokeStyle = 'rgba(0,0,0,0.55)'; g.stroke(); };
+  // a measured line with dots at its ends; its length is written beside it, away from the middle when the zone has a text
+  const across = (A, B, at = 0.5) => {
+    const dx = B[0] - A[0], dy = B[1] - A[1], l = Math.hypot(dx, dy); if (l < 1.5) return;
+    gRibbon(g, [A, B], 0.13, '#ffffff', { shadow: false, edgeCol: 'rgba(0,0,0,0.5)' }); dot(A); dot(B);
+    const mx = A[0] + dx * at, my = A[1] + dy * at, tw = apToward(S, mx, my); let nx = -dy / l, ny = dx / l; if (nx * tw[0] + ny * tw[1] < 0) { nx = -nx; ny = -ny; }
+    const h = sz(l * 1.4); gText(g, G, mx + nx * (h * 0.75 + 0.3), my + ny * (h * 0.75 + 0.3), fmtMs(l), h, '#ffffff', { dir: [dx, dy] });
+  };
+  const b = gBounds(P), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, rx = (b[2] - b[0]) / 2, ry = (b[3] - b[1]) / 2, txt = !!S.a.text;
+  if (Z.sh === 'rect') {
+    // the side nearest the camera and the side on the right of the picture
+    const tw = apToward(S, cx, cy), yS = tw[1] > 0 ? b[3] : b[1];
+    const r0 = g2s(G, b[0], cy), r1 = g2s(G, b[2], cy), xS = r0 && r1 && r0[0] > r1[0] ? b[0] : b[2];
+    side([b[0], yS], [b[2], yS]); side([xS, b[1]], [xS, b[3]]);
+  } else if (Z.sh === 'tri' || Z.sh === 'poly') { for (let i = 0; i < P.length; i++) side(P[i], P[(i + 1) % P.length]); }
+  else if (Z.sh === 'ellipse') {
+    const r1 = g2s(G, cx + rx, cy), r0 = g2s(G, cx - rx, cy), sx = r0 && r1 && r0[0] > r1[0] ? -1 : 1;
+    across([cx, cy], [cx + sx * rx, cy], txt ? 0.68 : 0.5);
+    if (Math.abs(rx - ry) > 0.3) { const tw = apToward(S, cx, cy); across([cx, cy], [cx, cy + (tw[1] > 0 ? ry : -ry)], txt ? 0.68 : 0.5); }
+  } else if (Z.sh === 'diamond' || Z.sh === 'hex') { across([b[0], cy], [b[2], cy], txt ? 0.8 : 0.5); across([cx, b[1]], [cx, b[3]], txt ? 0.8 : 0.5); }
+  else if (Z.sh === 'free') {
+    // the area, between the middle (with its text) and the edge nearest the camera
+    const C = annPolyCentre(P), tw = apToward(S, C[0], C[1]); let d = 0;
+    for (let s2 = 0.5; s2 < 60; s2 += 0.5) { if (!inside(C[0] + tw[0] * s2, C[1] + tw[1] * s2)) break; d = s2; }
+    const k2 = txt ? 0.66 : 0;
+    gText(g, G, C[0] + tw[0] * d * k2, C[1] + tw[1] * d * k2, `${Math.round(annPolyArea(P))} m²`, sz(Math.sqrt(annPolyArea(P)) * 1.2), '#ffffff', {});
+  }
+  g.restore();
 }
 
 // is the camera looking down steeply enough for text lying on the grass to be read? (picture depth vs width there)
 function apFlatOK(G, P) { const b = gBounds(P), f = gFrame(G, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2); return !!f && f.py / f.px > 0.55; }
 // big white letters standing on the grass (keyed: players in front), with a dark shadow
 function apStanding(S, x, y, text, k = 1) {
-  const kx = apKeyed(S), num = /^\d+$/.test(text), f = Math.round(S.fs * (num ? 3.2 : 1.9) * (0.6 + 0.4 * k));
-  kx.save(); kx.font = `${num ? 400 : 700} ${f}px ${num ? AR_FONT_NUM : AR_FONT_COND}`; kx.textAlign = 'center'; kx.textBaseline = 'alphabetic';
+  const kx = apKeyed(S), num = /^\d+$/.test(text), f = Math.max(8, Math.round(S.fs * (num ? 3.2 : 1.9) * (0.6 + 0.4 * k)));
+  kx.save(); kx.font = `700 ${f}px ${num ? AR_FONT_PAINT : AR_FONT_COND}`; kx.textAlign = 'center'; kx.textBaseline = 'alphabetic';
   const w = kx.measureText(text).width;
-  kx.shadowColor = 'rgba(0,0,0,0.65)'; kx.shadowBlur = f * 0.1; kx.shadowOffsetX = f * 0.02; kx.shadowOffsetY = f * 0.05;
-  kx.lineWidth = f * (num ? 0.11 : 0.05); kx.strokeStyle = '#ffffff'; kx.lineJoin = 'round'; kx.strokeText(text, x, y); kx.shadowColor = 'transparent'; kx.fillStyle = '#ffffff'; kx.fillText(text, x, y);
+  // white letters with a thin dark rim and a soft shadow – crisp on light and dark grass
+  kx.shadowColor = 'rgba(0,0,0,0.55)'; kx.shadowBlur = f * 0.14; kx.shadowOffsetX = f * 0.02; kx.shadowOffsetY = f * 0.06;
+  kx.lineWidth = Math.max(2, f * 0.075); kx.strokeStyle = 'rgba(10,14,18,0.7)'; kx.lineJoin = 'round'; kx.strokeText(text, x, y);
+  kx.shadowColor = 'transparent'; kx.fillStyle = '#ffffff'; kx.fillText(text, x, y);
   kx.restore();
   return { x: x - w / 2, y: y - f, w, h: f * 1.1 };
 }
@@ -591,10 +706,10 @@ function apShapeP(S) {
       g.lineWidth = 0.16; g.strokeStyle = frameCol; g.strokeRect(x0 - 2, y0 - 2, x1 - x0 + 4, y1 - y0 + 4);
       const ay = nearY + side * 3.6;
       apDoubleArrow(g, [x0, ay], [x1, ay], frameCol);
-      gText(g, G, (x0 + x1) / 2, ay + side * 3.3, fmtMs(x1 - x0), 2.2, '#ffffff', { dir: [1, 0], bold: 0.06, stand: side < 0 ? 'bottom' : 'top' });
+      gText(g, G, (x0 + x1) / 2, ay + side * 3.3, fmtMs(x1 - x0), 2.2, '#ffffff', { dir: [1, 0], stand: side < 0 ? 'bottom' : 'top' });
       const rx = xr > 0 ? x1 + 3.6 : x0 - 3.6;
       apDoubleArrow(g, [rx, y0], [rx, y1], frameCol);
-      gText(g, G, rx + xr * 3.2, (y0 + y1) / 2, fmtMs(y1 - y0), 1.9, '#ffffff', { dir: [0, 1], bold: 0.06 });
+      gText(g, G, rx + xr * 3.2, (y0 + y1) / 2, fmtMs(y1 - y0), 1.9, '#ffffff', { dir: [0, 1] });
     }
     pts.forEach(c => apRing(g, c, 0.85 * pop, annOpt(a, 'rings') || 'duo', col, null, 0));
   });

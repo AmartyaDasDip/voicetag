@@ -15,7 +15,7 @@ const ANN_OPTS = {
     { k: 'style', label: 'Ring', type: 'sel', def: 'holo', choices: AP_RING_STYLES },
     { k: 'col2', label: 'Second colour', type: 'col', def: '#ffffff' },
     { k: 'size', label: 'Size', type: 'sel', def: 1, choices: [[0.75, 'small'], [1, 'normal'], [1.3, 'big']] },
-    { k: 'shape', label: 'Shape', type: 'sel', def: 'circle', choices: [['circle', '◯ circle'], ['square', '□ square'], ['diamond', '◇ diamond'], ['triangle', '△ triangle'], ['hex', '⬡ hexagon']] },
+    { k: 'shape', label: 'Shape', type: 'sel', def: 'circle', choices: [['circle', '○ circle'], ['square', '□ square'], ['diamond', '◇ diamond'], ['triangle', '△ triangle'], ['hex', '⬡ hexagon']] },
     { k: 'spin', label: 'Turning', type: 'bool', def: true },
     { k: 'pointer', label: 'Over the head', type: 'sel', def: 'none', choices: [['none', 'nothing'], ['name', 'name box'], ['number', 'number'], ['arrow', '▼ marker']] }
   ],
@@ -62,7 +62,12 @@ const ANN_OPTS = {
     { k: 'area', label: 'Area (with the shaded area)', type: 'sel', def: 'hatch', choices: [['hatch', '▨ stripes'], ['grid', '▦ grid'], ['flat', '■ flat']] }
   ],
   zone: [
-    { k: 'area', label: 'Area', type: 'sel', def: 'hatch', choices: [['hatch', '▨ stripes'], ['grid', '▦ grid'], ['flat', '■ flat']] },
+    // the shape of a box zone can be changed afterwards (a triangle, polygon or free shape keeps its points)
+    { k: 'shape', label: 'Shape', type: 'sel', def: 'rect', field: true, when: a => !(a.poly || a.ipoly), choices: [['rect', '▭ rectangle'], ['ellipse', '○ circle / oval'], ['diamond', '◇ diamond'], ['hex', '⬡ hexagon']] },
+    { k: 'area', label: 'Area', type: 'sel', def: 'hatch', choices: [['hatch', '▨ stripes'], ['grid', '▦ grid'], ['flat', '■ flat'], ['none', '□ edge only']] },
+    { k: 'edge', label: 'Edge', type: 'sel', def: 'solid', choices: [['solid', '━ solid'], ['dashed', '┅ dashed'], ['none', 'none']] },
+    { k: 'wall', label: 'See-through wall on the edge', type: 'bool', def: false },
+    { k: 'lengths', label: 'Sizes in metres (sides, radius, area)', type: 'bool', def: false },
     { k: 'focus', label: 'Rest of the picture grey', type: 'bool', def: false }
   ],
   shape: [
@@ -347,10 +352,10 @@ function annSvgFx(a, t, al, col) {
 /* ---------------------------------------------------------------- ⚙ style of the selected annotation */
 function annStylePop(a) {
   const pop = $('#annPop');
-  const list = ANN_OPTS[a.type] || [];
+  const list = (ANN_OPTS[a.type] || []).filter(o => !o.when || o.when(a));
   if (!list.length) { toast('This one has no style options – the colour (palette), text and length can be changed', 'info', 2500); return; }
   pop.innerHTML = `<div class="small" style="margin:2px 4px 6px"><b>⚙ ${ANN_TYPES[a.type].icon} ${esc(ANN_TYPES[a.type].name)}</b> – ${esc(annName(a))}</div>` + list.map(o => {
-    const v = annOpt(a, o.k);
+    const v = o.field ? (a[o.k] || o.def) : annOpt(a, o.k);
     if (o.type === 'bool') return `<label class="arow"><input type="checkbox" data-aopt="${o.k}" ${v ? 'checked' : ''}> ${esc(o.label)}</label>`;
     if (o.type === 'col') return `<label class="arow"><span class="grow">${esc(o.label)}</span><input type="color" data-aopt="${o.k}" value="${esc(v)}"></label>`;
     return `<label class="arow"><span class="grow">${esc(o.label)}</span><select class="small" data-aopt="${o.k}">${o.choices.map(([cv, cl]) => `<option value="${esc(cv)}" ${String(cv) === String(v) ? 'selected' : ''}>${esc(cl)}</option>`).join('')}</select></label>`;
@@ -364,7 +369,7 @@ function annStylePop(a) {
       const o = list.find(x => x.k === el.dataset.aopt); if (!o) return;
       let v = o.type === 'bool' ? el.checked : el.value;
       if (o.type === 'sel' && typeof o.def === 'number') v = Number(v);
-      checkpoint(); a.opt = Object.assign({}, a.opt, { [o.k]: v }); annChanged();
+      checkpoint(); if (o.field) a[o.k] = v; else a.opt = Object.assign({}, a.opt, { [o.k]: v }); annChanged();
     };
   });
   pop.querySelector('#aoReset').onclick = () => { checkpoint(); delete a.opt; annChanged(); pop.classList.add('hidden'); annStylePop(a); };
