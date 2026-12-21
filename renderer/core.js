@@ -322,6 +322,7 @@ function grammarWords(V = VOC) {
   [...START_W, ...STOP_W].forEach(w => words.add(w));
   ['number', 'player', 'and', 'the', 'this', 'that', 'is', 'track'].forEach(w => words.add(w));
   if (typeof ANN_GRAMMAR !== 'undefined') ANN_GRAMMAR.forEach(w => words.add(w));   // annotation commands (3.3)
+  if (typeof ANN_GRAMMAR_OPEN !== 'undefined' && typeof Ann !== 'undefined' && Ann.on) ANN_GRAMMAR_OPEN.forEach(w => words.add(w));   // 3.5, palette open
   return [...words, '[unk]'];
 }
 

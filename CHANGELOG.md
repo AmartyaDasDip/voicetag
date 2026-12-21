@@ -45,7 +45,8 @@ board), in our own design – above all its tracking for drawings, highlighter, 
 - **Lines between players** (Line, Distance, Back line) are a band on the grass with dark-centred rings at the
   players and the gaps in metres; ⚙ adds a light wall standing on the line.
 - **⚙ style** for the selected annotation; the Spotlight's beam can be turned off.
-- Voice / typed: “highlight four”, “ring seven”, “magnify nine”, “zoom in on nine”, “speed eleven”; a player said by his exact track
+- Voice / typed: “highlight four”, “ring seven”, “magnify nine”, “zoom in on nine”, “speed eleven” (spoken: with the
+  palette open – the extra words are only listened for then, so tagging by voice is heard exactly as in 3.4); a player said by his exact track
   label (“h1”) is no longer mixed up with others whose label ends in the same number.
 
 ### Fixes

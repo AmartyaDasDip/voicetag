@@ -551,11 +551,12 @@ function annOpen() {
   if (!hasVideo()) { toast('Open a video first', 'bad'); return; }
   if (!TR.tracks.some(tk => tk.kind === 'player' && tk.points.length)) toast('Annotations follow tracked players – track players first (🤖 Auto-detect or by hand). Zones work anyway.', 'info', 5000);
   if (typeof Draw !== 'undefined' && Draw.editing) Draw.close();
+  if (!Ann.on && typeof Voice !== 'undefined') setTimeout(() => Voice.refreshVocabulary(), 0);   // + the words of the new kinds
   Ann.on = true; $('#annBar').classList.remove('hidden'); $('#annInfo').classList.remove('hidden'); $('#btnAnn').classList.add('on'); annView.classList.add('live');
   annSetTool(null); annCount(); paintAnnotations(); annKick();
   ANN_SHOW.forEach(f => f());
 }
-function annClose() { Ann.on = false; Ann.tool = null; Ann.picks = []; Ann.drag = null; Ann.hover = null; Ann.stage = null; Ann.fix = null; annSelect(null); $('#annBar').classList.add('hidden'); $('#annInfo').classList.add('hidden'); $('#annPop').classList.add('hidden'); $('#btnAnn').classList.remove('on'); annView.classList.remove('edit', 'live'); paintAnnotations(); }
+function annClose() { if (Ann.on && typeof Voice !== 'undefined') setTimeout(() => Voice.refreshVocabulary(), 0); Ann.on = false; Ann.tool = null; Ann.picks = []; Ann.drag = null; Ann.hover = null; Ann.stage = null; Ann.fix = null; annSelect(null); $('#annBar').classList.add('hidden'); $('#annInfo').classList.add('hidden'); $('#annPop').classList.add('hidden'); $('#btnAnn').classList.remove('on'); annView.classList.remove('edit', 'live'); paintAnnotations(); }
 function annCount() { $('#annN').textContent = (TR.anns || []).length; }
 function annEnd(t0) {
   const v = $('#annDur').value;
@@ -965,7 +966,7 @@ const ANN_SAY = [
   { re: /^(?:spotlight|spot light)\s+(.+)$/, type: 'spot' },
   { re: /^(?:highlight|glow)\s+(.+)$/, type: 'glow' },
   { re: /^ring\s+(.+)$/, type: 'ring' },
-  { re: /^(?:magnify|magnifier|magnifying glass)(?: on)?\s+(.+)$/, type: 'lens' },
+  { re: /^(?:magnify|magnifier)(?: on)?\s+(.+)$/, type: 'lens' },
   { re: /^zoom(?: in)?(?: on)?\s+(.+)$/, type: 'zoom' },
   { re: /^speed(?: of)?\s+(.+)$/, type: 'speed' },
   { re: /^(?:name tag|nametag)\s+(.+)$/, type: 'label' },
@@ -1045,7 +1046,10 @@ function annCommand(text, at) {
   annSelect(a.id);
   return { ok: true, msg: `${T.icon} ${T.name}: ${annName(a)}` };
 }
-const ANN_GRAMMAR = ['spotlight', 'highlight', 'glow', 'ring', 'magnify', 'magnifier', 'magnifying', 'glass', 'zoom', 'in', 'on', 'speed', 'of', 'name', 'tag', 'run', 'arrow', 'distance', 'between', 'and', 'to', 'offside', 'line', 'back', 'four', 'defensive',
+// 3.5: the words of the new kinds are only listened for while the palette is open – every extra word the
+// recogniser may hear changes what it makes of the tagging words (a test phrase “… pass …” was heard as “finished”)
+const ANN_GRAMMAR_OPEN = ['glow', 'ring', 'magnify', 'magnifier', 'zoom', 'in', 'on', 'speed', 'of'];
+const ANN_GRAMMAR = ['spotlight', 'highlight', 'name', 'tag', 'run', 'arrow', 'distance', 'between', 'and', 'to', 'offside', 'line', 'back', 'four', 'defensive',
   'home', 'away', 'opposition', 'next', 'previous', 'last', 'annotation', 'delete', 'remove', 'this', 'that', 'selected'];
 
 /* ---------------------------------------------------------------- annotation layers for the clip / playlist export (3.3) */
