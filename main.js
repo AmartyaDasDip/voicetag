@@ -581,6 +581,14 @@ ipcMain.handle('ai-analyse', async (e, o) => {
 // 3.4: follow one player from a click (manual tracking help). Its own background process, kept warm for a few
 // minutes so the next click starts at once; points are sent to the window as they come.
 let followProc = null, followIdle = null, followBusy = null;
+const detectWait = new Map(); let detectSeq = 0;
+// the model files for FOLLOW and the picture look: the small 640 x 384 model when installed
+function followModel() { const small = aiModelPath('yolo11n_640.onnx'); return { model: small || aiModelPath('yolo11n.onnx'), inW: small ? 640 : 1280, inH: small ? 384 : 736 }; }
+function followIdleTimer() {
+  clearTimeout(followIdle);
+  // stop the process after 5 idle minutes (it holds the model in memory)
+  followIdle = setTimeout(() => { if (followProc && !followBusy && !detectWait.size) { try { followProc.kill(); } catch (er) { /* gone */ } followProc = null; } }, 5 * 60000);
+}
 function followProcess() {
   if (followProc) return followProc;
   const script = path.join(__dirname, 'engine', 'worker.js').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
@@ -588,12 +596,13 @@ function followProcess() {
   let err = '';
   if (followProc.stderr) followProc.stderr.on('data', d => { err = (err + d).slice(-1500); });
   followProc.on('message', m => {
+    if (m && m.type === 'ddone') { const d = detectWait.get(m.id); if (d) { detectWait.delete(m.id); d(m.result); } return; }
     if (!m || !followBusy) return;
     const b = followBusy;
     if (m.type === 'fpoints' || m.type === 'fprogress') { try { b.sender.send('ai-follow', m); } catch (e) { /* window closed */ } }
     else if (m.type === 'fdone') { followBusy = null; b.resolve(m.result); }
   });
-  followProc.on('exit', code => { followProc = null; if (followBusy) { const b = followBusy; followBusy = null; b.resolve({ ok: false, error: 'The AI engine stopped (code ' + code + '). ' + err.slice(-300) }); } });
+  followProc.on('exit', code => { followProc = null; detectWait.forEach(d => d({ ok: false, error: 'The AI engine stopped (code ' + code + ').' })); detectWait.clear(); if (followBusy) { const b = followBusy; followBusy = null; b.resolve({ ok: false, error: 'The AI engine stopped (code ' + code + '). ' + err.slice(-300) }); } });
   return followProc;
 }
 ipcMain.handle('ai-follow', async (e, o) => {
@@ -602,8 +611,7 @@ ipcMain.handle('ai-follow', async (e, o) => {
   if (!ff) return { ok: false, error: 'Video tools (ffmpeg) are missing.' };
   if (!o || !o.video || !allowedMedia.has(path.resolve(o.video))) return { ok: false, error: 'Open the video first.' };
   // the small 640 x 384 model looks at a window around the player (about 4x faster); the full model if it is missing
-  const small = aiModelPath('yolo11n_640.onnx');
-  const model = small || aiModelPath('yolo11n.onnx');
+  const { model, inW, inH } = followModel();
   if (!model) return { ok: false, error: 'The AI model files are missing from this installation.' };
   const pr = await exporter.probe(ff, o.video);
   if (!pr.width || !pr.height) return { ok: false, error: 'Could not read the video size.' };
@@ -614,11 +622,68 @@ ipcMain.handle('ai-follow', async (e, o) => {
     followBusy = { sender: e.sender, resolve };
     proc.postMessage({ cmd: 'follow', opts: { ffmpeg: ff, video: o.video, t: Math.max(0, Number(o.t) || 0), x: Number(o.x), y: Number(o.y),
       stopAt: o.stopAt != null ? Number(o.stopAt) : null, maxSec: Math.max(1, Math.min(120, Number(o.maxSec) || 30)), srcW: pr.width, srcH: pr.height, fps: pr.fps || 25,
-      model, inW: small ? 640 : 1280, inH: small ? 384 : 736, stride: Math.max(1, Math.min(4, Number(o.stride) || 2)), prefer: o.cpuOnly ? 'cpu' : 'auto' } });
+      model, inW, inH, stride: Math.max(1, Math.min(4, Number(o.stride) || 2)), prefer: o.cpuOnly ? 'cpu' : 'auto' } });
   });
-  // stop the process after 5 idle minutes (it holds the model in memory)
-  followIdle = setTimeout(() => { if (followProc && !followBusy) { try { followProc.kill(); } catch (er) { /* gone */ } followProc = null; } }, 5 * 60000);
+  followIdleTimer();
   if (res && res.ok === false && res.error) logLine('error', 'ai', 'follow failed: ' + res.error);
+  return res;
+});
+// 3.5: the pictures of the video, one after another, for saving annotated videos (players in front of the graphics,
+// highlight, magnifier, zoom need the picture). ffmpeg reads them in order – much faster than moving a video element
+// to every frame (measured ~260 ms a frame that way).
+const frameJobs = new Map(); let frameSeq = 0;
+ipcMain.handle('frames-open', async (e, o) => {
+  const ff = ffmpegPath();
+  if (!ff) return { ok: false, error: 'Video tools (ffmpeg) are missing.' };
+  if (!o || !o.video || !allowedMedia.has(path.resolve(o.video))) return { ok: false, error: 'Open the video first.' };
+  const w = Math.round(Number(o.w)) & ~1, h = Math.round(Number(o.h)) & ~1, fps = Math.max(1, Math.min(60, Number(o.fps) || 25));
+  if (!(w >= 16 && h >= 16 && w <= 3840 && h <= 2160)) return { ok: false, error: 'Bad picture size.' };
+  const t0 = Math.max(0, Number(o.t0) || 0), dur = Math.max(0.1, Math.min(4 * 3600, Number(o.dur) || 1));
+  const args = ['-hide_banner', '-loglevel', 'error', '-ss', t0.toFixed(3), '-i', path.resolve(o.video), '-t', (dur + 0.5).toFixed(3),
+    '-vf', `fps=${fps},scale=${w}:${h}:flags=bilinear`, '-an', '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'];
+  const proc = require('child_process').spawn(ff, args, { windowsHide: true });
+  const job = { proc, size: w * h * 4, parts: [], len: 0, queue: [], waiters: [], ended: false, err: '' };
+  proc.stdout.on('data', chunk => {
+    job.parts.push(chunk); job.len += chunk.length;
+    while (job.len >= job.size) {
+      const all = job.parts.length === 1 ? job.parts[0] : Buffer.concat(job.parts), f = Buffer.from(all.subarray(0, job.size)), rest = all.subarray(job.size);
+      job.parts = rest.length ? [rest] : []; job.len = rest.length;
+      if (job.waiters.length) job.waiters.shift()(f); else job.queue.push(f);
+    }
+    if (job.queue.length > 4) proc.stdout.pause();
+  });
+  proc.stderr.on('data', d => { job.err = (job.err + d).slice(-1000); });
+  proc.on('close', () => { job.ended = true; while (job.waiters.length) job.waiters.shift()(null); });
+  proc.on('error', () => { job.ended = true; while (job.waiters.length) job.waiters.shift()(null); });
+  const id = ++frameSeq; frameJobs.set(id, job);
+  return { ok: true, id, w, h };
+});
+ipcMain.handle('frames-next', async (e, id) => {
+  const j = frameJobs.get(id); if (!j) return null;
+  if (j.queue.length) { const f = j.queue.shift(); if (j.queue.length < 3) j.proc.stdout.resume(); return f; }
+  if (j.ended) return null;
+  j.proc.stdout.resume();
+  return new Promise(r => j.waiters.push(r));
+});
+ipcMain.handle('frames-close', async (e, id) => { const j = frameJobs.get(id); if (j) { try { j.proc.kill(); } catch (er) { /* gone */ } frameJobs.delete(id); } return true; });
+app.on('will-quit', () => frameJobs.forEach(j => { try { j.proc.kill(); } catch (e) { /* gone */ } }));
+// 3.5: every person on the pitch in the picture on the screen (the window sends the picture itself)
+ipcMain.handle('ai-detect', async (e, o) => {
+  const fm = followModel();
+  if (!fm.model) return { ok: false, error: 'The AI model files are missing from this installation.' };
+  const w = Math.round(Number(o && o.w)), h = Math.round(Number(o && o.h)), px = o && o.pixels;
+  if (!(w > 16 && h > 16 && w <= 3840 && h <= 2160) || !px || px.length !== w * h * 4) return { ok: false, error: 'No picture to look at.' };
+  let proc;
+  try { proc = followProcess(); } catch (er) { return { ok: false, error: 'Could not start the AI engine: ' + er.message }; }
+  followIdleTimer();
+  const id = ++detectSeq;
+  const res = await new Promise(resolve => {
+    detectWait.set(id, resolve);
+    proc.postMessage({ cmd: 'detect', id, opts: { pixels: px, w, h, model: fm.model, inW: fm.inW, inH: fm.inH, prefer: o.cpuOnly ? 'cpu' : 'auto' } });
+    setTimeout(() => { if (detectWait.has(id)) { detectWait.delete(id); resolve({ ok: false, error: 'The AI engine did not answer in time.' }); } }, 60000);
+  });
+  followIdleTimer();
+  if (res && res.ok === false && res.error) logLine('error', 'ai', 'picture look failed: ' + res.error);
   return res;
 });
 ipcMain.handle('ai-follow-cancel', async () => { if (followProc && followBusy) { try { followProc.postMessage({ cmd: 'fcancel' }); } catch (e) { /* gone */ } } return true; });

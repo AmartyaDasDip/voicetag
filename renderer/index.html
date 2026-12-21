@@ -129,6 +129,14 @@
             <button data-ann="zone" title="Drag a zone on the pitch – it stays on the grass while the camera moves"><span>▭</span><i>Zone</i></button>
             <button data-ann="offside" title="Offside line: the second-last player of the defending team, across the pitch – click any player of that team"><span>📏</span><i>Offside</i></button>
             <button data-ann="backline" title="Back line: the 4 deepest outfield players of a team, connected automatically, with the line's distance from goal"><span>🛡</span><i>Back line</i></button>
+            <button data-ann="ring" title="Ring on the grass under a player and a marker over his head – shape, two colours, name or number (⚙)"><span>◎</span><i>Ring</i></button>
+            <button data-ann="glow" title="Highlight: the player's outline glows while he moves"><span>🖍</span><i>Highlight</i></button>
+            <button data-ann="lens" title="Magnifier: a glass next to the player shows him close up, following him"><span>🔍</span><i>Magnifier</i></button>
+            <button data-ann="speed" title="Speed: his running speed live (km/h) and his top speed – needs the pitch calibration"><span>⚡</span><i>Speed</i></button>
+            <button data-ann="ghost" title="Ghost: click a player, then where he should be – a see-through copy of him and an arrow"><span>👻</span><i>Ghost</i></button>
+            <button data-ann="vision" title="Vision cone: click a player, then where he looks (a spot or a player)"><span>👁</span><i>Vision</i></button>
+            <button data-ann="arrow" title="Arrow on the pitch: drag from where to where – pass, run, movement; ⚙ curved, dashed, wavy, in the air"><span>↗</span><i>Arrow</i></button>
+            <button data-ann="zoom" title="Zoom: the picture zooms in on a player and follows him, then zooms out (⚙ how close) – in the saved video too"><span>🎥</span><i>Zoom</i></button>
           </div>
           <div class="acols">
             <button data-acolor="#ffd23b" class="sw on" style="background:#ffd23b" title="Yellow"></button>
@@ -144,12 +152,13 @@
             <button id="annPrev" title="Previous annotation (paused, selected) – step through them like slides">⏮</button>
             <button id="annNext" title="Next annotation (paused, selected)">⏭</button>
             <button id="annList" title="Annotations in this video">📋 <span id="annN">0</span></button>
+            <button id="annKey" class="on" title="Players in front of what lies on the grass">🧍</button>
             <button id="annExport" title="Save the video with the annotations as MP4 (clip IN–OUT, or around the annotations)">🎬</button>
             <button id="annClose" title="Close (Esc)">✕</button>
           </div>
           <div id="annPop" class="hidden"></div>
         </div>
-        <div id="annInfo" class="hidden"><div id="annSel" class="hidden small"></div><div id="annHint" class="small"></div></div>
+        <div id="annInfo" class="hidden"><div id="annSel" class="hidden small"></div><div id="annFol" class="hidden small"></div><div id="annHint" class="small"></div></div>
         <div id="textAsk" class="hidden"></div>
       </div>
 
@@ -394,10 +403,12 @@
 <script src="ball.js"></script>
 <script src="editor.js"></script>
 <script src="follow.js"></script>
+<script src="pick.js"></script>
 <script src="shots.js"></script>
 <script src="positions.js"></script>
 <script src="roles.js"></script>
 <script src="annotate.js"></script>
+<script src="annfx.js"></script>
 <script src="annotate3d.js"></script>
 <script src="view3d.js"></script>
 </body>

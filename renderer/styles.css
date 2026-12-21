@@ -272,12 +272,12 @@ button.chip.cutchip { border-color: #8e44ad; }
 #annView.live{pointer-events:auto}
 
 /* annotation palette (3.2): a compact tool panel on the left of the video, hints and the selected annotation below */
-#annBar{position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:7;width:118px;display:flex;flex-direction:column;gap:6px;background:rgba(12,16,22,.94);border:1px solid rgba(255,210,59,.75);border-radius:12px;padding:7px;box-shadow:0 6px 24px rgba(0,0,0,.45);max-height:calc(100% - 16px);overflow-y:auto}
+#annBar{position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:7;width:162px;display:flex;flex-direction:column;gap:6px;background:rgba(12,16,22,.94);border:1px solid rgba(255,210,59,.75);border-radius:12px;padding:7px;box-shadow:0 6px 24px rgba(0,0,0,.45);max-height:calc(100% - 16px);overflow-y:auto}
 #annBar .atitle{font-size:11px;font-weight:700;color:#ffd23b;text-align:center;letter-spacing:.3px;cursor:move;user-select:none;padding:2px 0}
-#annBar .atools{display:grid;grid-template-columns:1fr 1fr;gap:4px}
-#annBar .atools button{display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 2px;border-radius:8px;min-height:40px}
+#annBar .atools{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px}
+#annBar .atools button{display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 1px;border-radius:8px;min-height:38px;min-width:0}
 #annBar .atools button span{font-size:16px;line-height:18px}
-#annBar .atools button i{font-style:normal;font-size:9.5px;color:var(--muted);white-space:nowrap}
+#annBar .atools button i{font-style:normal;font-size:9px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 #annBar .atools button.on{background:#ffd23b;border-color:#ffd23b}
 #annBar .atools button.on i{color:#14110a}
 #annBar .acols{display:grid;grid-template-columns:repeat(6,1fr);gap:3px;justify-items:center}
@@ -292,7 +292,12 @@ button.chip.cutchip { border-color: #8e44ad; }
 #annPop .arow .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #annPop .arow .chip{width:10px;height:10px;border-radius:50%;flex:none}
 #annPop .arow.on{background:rgba(255,210,59,.12)}
-#annInfo{position:absolute;left:136px;bottom:10px;z-index:7;max-width:calc(100% - 150px);display:flex;flex-direction:column;gap:4px;pointer-events:none}
+#annPop label.arow{cursor:pointer}
+#annPop .arow select{max-width:170px}
+#annBar #annKey.on{background:rgba(46,204,113,.25);border-color:#2ecc71}
+#annFol{color:#7fd6ff;pointer-events:auto}
+#annFol.hidden{display:none}
+#annInfo{position:absolute;left:180px;bottom:10px;z-index:7;max-width:calc(100% - 194px);display:flex;flex-direction:column;gap:4px;pointer-events:none}
 #annInfo>div{background:rgba(12,16,22,.9);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:4px 9px;align-self:flex-start}
 #annInfo #annHint{color:#dfe6ee}
 #annInfo #annHint:empty{display:none}

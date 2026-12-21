@@ -1,5 +1,56 @@
 # TACTIQ ANALYST – changelog
 
+## 3.5.0 – drawing like LiveTag.Pro: players picked from AI boxes, tracked on the spot, in front of the graphics
+
+Asked for: the features of LiveTag.Pro (its 57-minute beginner tutorial, watched in full: transcript and ~90
+pictures, closest at 29–47 min – static, hybrid and dynamic drawing, tracking correction, 3D pitch object, tactical
+board), in our own design – above all its tracking for drawings, highlighter, connectors, magnifier, player indicators.
+
+### 👥 Nobody has to be tracked before he can be drawn on (renderer/pick.js, engine `detectFrame`)
+- With an annotation tool chosen (or in tracking mode) and the video paused, the AI puts a thin box on **every person
+  on the pitch in the picture on the screen** – the window sends that picture itself, so the boxes belong to exactly
+  that frame. It looks in 4 overlapping tiles plus once at the whole picture (far players are found much better in a
+  tile; the whole look only adds big players the tiles missed – it tended to put one box round two players). About
+  0.3–0.45 s per picture on the 2-core test machine (1080p, small model); 25–26 people on the Spain v England frames.
+- A solid box = that player is tracked; dashed = not yet. **Click a dashed box: he gets a track there (on his feet,
+  team guessed from the shirt colour) and is followed (🎯) from this picture to the end of the annotation.** You stay
+  on the picture you draw on; several players are followed one after the other; the progress shows under the palette.
+  Test: a ring on an untracked player – track over the whole 4 s annotation, video still at the same picture; a line
+  through three new players – all three followed.
+- Tracking mode: a click on a box sets the chosen player exactly on the feet in it; with nobody chosen (or Alt) the
+  player in the box gets a new track and is followed. The ball is still set where you click.
+- **🎯 fix tracking** (selected annotation): its players' runs are drawn (dim = done, bright = to come, dashed =
+  guessed, orange dots = check); click him where he really is and he is followed again from there.
+
+### 🧍 Players in front of the graphics (keying)
+- What lies on the grass (rings, bands, zones, arrows, cones, the spotlight's pool) is drawn on its own layer and cut
+  away where a player stands – his pixels that are not grass, around every tracked player and every AI box.
+  Test: a zone under a player keeps 60 % of its pixels on his body (keying off: 100 %). 🧍 in the palette turns it off
+  (e.g. a team in green). For saved videos ffmpeg reads the pictures in order for this (about 33 ms a frame on the
+  test machine at 720p; moving a video element to every frame took about 260 ms).
+
+### New annotations (renderer/annfx.js) – on the video, the 2D pitch, in 3D, in saved videos
+- **◎ Ring** – shape (circle, square, diamond, triangle, hexagon), size, second colour, glow, pulse; over the head a
+  ▼ marker, the name, the number or nothing.
+- **🖍 Highlight** – the player's own outline glows (cut out of the picture), a little coloured in.
+- **🔍 Magnifier** – a round glass beside the player shows him close up while he moves (size, zoom, side, name).
+- **⚡ Speed** – live km/h (or m/s, mph) with a bar, and his top speed in the annotation; needs the calibration;
+  a reading above 37 km/h (no footballer runs that fast) means the tracking jumped – it is not shown.
+- **👻 Ghost** – the player, then where he should be: a see-through copy of him there, an arrow from him.
+- **👁 Vision** – the player, then where he looks (a spot or another player): a cone of vision on the grass.
+- **↗ Arrow** – dragged on the pitch: solid, dashed, wavy (dribble) or double; straight or curved; on the grass or in
+  the air (pass, long ball) with its shadow; thin to thick; optional length in metres.
+- **🎥 Zoom** – the whole picture zooms in on a player (1.5–3×), follows him smoothly and zooms out again; with
+  everything drawn on it. Not shown while a tool is chosen (your clicks must land on the real picture).
+- **Lines between players** (Line, Distance, Back line) are a band on the grass with dark-centred rings at the
+  players and the gaps in metres; ⚙ adds a light wall standing on the line.
+- **⚙ style** for the selected annotation; the Spotlight's beam can be turned off.
+- Voice / typed: “highlight four”, “ring seven”, “magnify nine”, “zoom in on nine”, “speed eleven”; a player said by his exact track
+  label (“h1”) is no longer mixed up with others whose label ends in the same number.
+
+### Fixes
+- The follow engine and the picture look share one warm model; looks asked for while following wait their turn.
+
 ## 3.4.0 – tracking that holds: new AI tracker, camera movement, 🎯 follow a player from one click
 
 Reported: the AI misses players, tracks swap players, markers are not on the players, manual tracking is awkward.

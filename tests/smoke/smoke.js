@@ -291,6 +291,32 @@ const step = async (name, fn) => { const t = Date.now(); try { await fn(); } cat
     });
     note('follow', f);
     check('🎯 one click follows the player', f.follow >= 15 && f.snapped && f.last > 4.4, JSON.stringify(f));
+    // 3.5: the AI's boxes on everyone in the picture; a ring for an untracked player = a new track, followed;
+    // players stand in front of what lies on the grass
+    const b = await h.ev(async () => {
+      video.pause(); video.currentTime = 3.0; await new Promise(r => setTimeout(r, 600));
+      TR.settings.followMax = 30; TR.anns = []; annOpen(); annSetTool('ring');
+      const t0 = Date.now(); while (Date.now() - t0 < 60000 && !pickBoxes().length && !PK.err) await new Promise(r => setTimeout(r, 250));
+      const boxes = pickBoxes(), free = boxes.filter(x => !pickTrackOf(x) && x.y > 0.2).sort((p, q) => q.h - p.h)[0];
+      if (!free) return { n: boxes.length, err: PK.err, ms: PK.ms };
+      const r = annView.getBoundingClientRect();
+      return { n: boxes.length, ms: PK.ms, x: r.left + (free.x + free.w / 2) * r.width, y: r.top + (free.y + free.h * 0.6) * r.height, nt: TR.tracks.length };
+    });
+    note('player boxes', { n: b.n, ms: b.ms, err: b.err });
+    check('👥 boxes on the players of the picture', b.n >= 12, JSON.stringify(b));
+    if (b.x != null) {
+      await page.mouse.click(b.x, b.y);
+      await h.waitFor(() => (TR.anns || []).length === 1 && FOL.on, 10000);
+      await h.waitFor(() => !FOL.on && !FQ.list.length, 120000);
+      const r = await h.ev(nt => { const a = TR.anns[0], tk = a && annTrack(a.tracks[0]); return { anns: TR.anns.length, newTrack: TR.tracks.length === nt + 1, covers: !!tk && pickCovers(tk, a.t0, Math.min(3, a.t1 - a.t0 - 0.3)), n: tk ? tk.points.length : 0 }; }, b.nt);
+      check('a ring on an untracked player tracks and follows him', r.anns === 1 && r.newTrack && r.covers, JSON.stringify(r));
+      const k = await h.ev(() => { const a = TR.anns[0], tk = annTrack(a.tracks[0]), t = video.currentTime, p = annPos(tk, t), W = 1280, H = 720;
+        const keep = TR.anns; TR.anns = [{ id: 'kz', type: 'zone', tracks: [], t0: a.t0, t1: a.t1, color: '#3ef0ff', text: '', img: [p.x - 0.05, p.y - 0.12, p.x + 0.05, p.y + 0.02] }];
+        const sum = frame => { const c = document.createElement('canvas'); c.width = W; c.height = H; drawAnnotations(c.getContext('2d'), W, H, t, { frame }); const d = c.getContext('2d').getImageData(Math.round(p.x * W - 6), Math.round(p.y * H - 30), 12, 26).data; let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; return s; };
+        const r = { keyed: sum(video), plain: sum(null) }; TR.anns = keep; return r; });
+      check('players in front of a zone on the grass (keying)', k.keyed < k.plain * 0.85, JSON.stringify(k));
+      await h.shot('09-ring-picked'); await h.ev(() => annClose());
+    }
   });
   await h.close();
   const failed = results.filter(r => !r.ok);

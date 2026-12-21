@@ -425,6 +425,8 @@ function paintTracking(force) {
   const ctx = trackView.getContext('2d');
   ctx.clearRect(0, 0, trackView.width, trackView.height);
   drawTrackingOverlay(ctx, trackView.width, trackView.height, false, t);
+  // 3.5: the AI's boxes on everyone in the picture (click one: that player, or a new track for him)
+  if (TR.on && typeof pickWanted === 'function' && pickWanted() && !annPicksPlayers()) drawPickBoxes(ctx, trackView.width, trackView.height);
   renderTrackBar();
 }
 function renderTrackBar() {
@@ -437,7 +439,7 @@ function renderTrackBar() {
   bar.innerHTML = `<b style="color:var(--ok)">● TRACKING</b>
     <span>${tk ? `<span class="dot" style="background:${esc(trackColor(tk))}"></span>${esc(trackLabel(tk))}` : '<span class="warn">select a player / ball in the Track tab (Tab key)</span>'}</span>
     ${tk ? `<span class="muted small">${p ? (p.kind === 'key' ? '✓ keyframe' : p.kind === 'interp' ? '≈ interpolated' : VIS_NAME[p.vis]) : '— no position here'}</span>` : ''}
-    ${typeof FOL !== 'undefined' && FOL.on ? followBarText() : `<span class="muted small">· click = set position${tk && typeof followWanted === 'function' && followWanted(tk) ? ' & 🎯 follow him' : TR.settings.autoAdvance ? ' & jump ' + TR.settings.step : ''} · Shift+click = choose another player · right-click = delete · Enter/Backspace = step</span>`}
+    ${typeof FOL !== 'undefined' && FOL.on ? followBarText() : `<span class="muted small">· click = set position${tk && typeof followWanted === 'function' && followWanted(tk) ? ' & 🎯 follow him' : TR.settings.autoAdvance ? ' & jump ' + TR.settings.step : ''} · Shift+click = choose another player${typeof pickBoxes === 'function' && pickBoxes().length ? ' · Alt+click a box = new track for him' : ''} · right-click = delete · Enter/Backspace = step</span>`}
     <span class="small ${c ? '' : 'warn'}">${c ? 'pitch ✓' : 'no calibration here'}</span>`;
 }
 
@@ -465,6 +467,7 @@ trackView.addEventListener('mousedown', e => {
   const tk = selTrack();
   const hitSel = tk && video.paused && hitTrack(x, y, r, tk.id);   // while playing every click is a new point
   if (hitSel) { checkpoint(); TR.drag = { tk, moved: false }; return; }
+  if (video.paused && typeof pickTrackingClick === 'function' && pickTrackingClick(e, x, y)) return;
   const hitAny = hitTrack(x, y, r);
   if (hitAny && (e.shiftKey || !tk) && video.paused) { TR.sel = hitAny.tk.id; renderTrackTab(); paintTracking(true); return; }
   if (!tk) { toast('Choose a player or the ball in the Track tab first (or press Tab)', 'bad', 2500); return; }
@@ -504,7 +507,8 @@ function setTracking(on) {
   if (on && !hasVideo()) { toast('Open a video first', 'bad'); return; }
   TR.on = on;
   if (!on && typeof FOL !== 'undefined' && FOL.on) stopFollow(true);
-  if (on) { video.pause(); if (!TR.tracks.length) toast('Tracking mode: add players / ball in the Track tab', 'info', 3000); }
+  if (on) { video.pause(); if (!TR.tracks.length) toast(typeof pickAvailable === 'function' && pickAvailable() ? 'Tracking mode: click a player’s box – he gets a track and is followed (🎯)' : 'Tracking mode: add players / ball in the Track tab', 'info', 3500); }
+  if (typeof pickRefresh === 'function') pickRefresh(true);
   paintTracking(true); renderTrackTab(); renderTrackBar();
   if (typeof paintAnnotations === 'function') paintAnnotations();   // the annotation layer lets the tracking clicks through
 }
@@ -536,7 +540,8 @@ function renderTrackTab() {
     <div class="toolbar"><button id="tkToggle" class="${TR.on ? 'primary' : ''}">${TR.on ? '● Tracking ON' : '○ Tracking OFF'} <kbd>F8</kbd></button>
       <label class="small">Step <select id="tkStep">${['1f', '5f', '10f', '0.5s', '1s', '2s'].map(v => `<option ${s.step === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <label class="small"><input type="checkbox" id="tkAuto" ${s.autoAdvance ? 'checked' : ''}> jump after click</label>
-      ${api.aiFollow ? `<label class="small" title="After you click a player, the AI follows him from there and fills in his track until he is lost, two team-mates overlap, the camera cuts or he leaves the picture. Check where it stopped and click again. Your own keyframes are never changed."><input type="checkbox" id="tkFollowAi" ${s.follow !== false ? 'checked' : ''}> 🎯 click = follow him (AI)</label>` : ''}</div>
+      ${api.aiFollow ? `<label class="small" title="After you click a player, the AI follows him from there and fills in his track until he is lost, two team-mates overlap, the camera cuts or he leaves the picture. Check where it stopped and click again. Your own keyframes are never changed."><input type="checkbox" id="tkFollowAi" ${s.follow !== false ? 'checked' : ''}> 🎯 click = follow him (AI)</label>` : ''}
+      ${api.aiDetect ? `<label class="small" title="When the video stands still, the AI puts a box on every person on the pitch: click a box to set the chosen player there (on his feet), or – with nobody chosen, or Alt – to give that player a new track and follow him. Also when you pick players for annotations."><input type="checkbox" id="tkBoxes" ${s.boxes !== false ? 'checked' : ''}> 👥 boxes on the players</label>` : ''}</div>
     <div class="toolbar small"><label><input type="checkbox" id="tkInterp" ${s.interp ? 'checked' : ''}> interpolate between keyframes</label>
       <label>max gap <input type="number" id="tkGap" value="${esc(s.maxGap)}" min="0.2" max="30" step="0.5" style="width:60px"> s</label>
       <label><input type="checkbox" id="tkLines" ${s.showLines ? 'checked' : ''}> pitch lines</label>
@@ -570,6 +575,7 @@ function renderTrackTab() {
   el.querySelector('#tkStep').onchange = e => { s.step = e.target.value; renderTrackBar(); };
   el.querySelector('#tkAuto').onchange = e => { s.autoAdvance = e.target.checked; renderTrackBar(); };
   const fo = el.querySelector('#tkFollowAi'); if (fo) fo.onchange = e => { s.follow = e.target.checked; markDirty(); renderTrackBar(); };
+  const bx = el.querySelector('#tkBoxes'); if (bx) bx.onchange = e => { s.boxes = e.target.checked; markDirty(); pickRefresh(true); paintTracking(true); if (typeof paintAnnotations === 'function') paintAnnotations(); };
   el.querySelector('#tkInterp').onchange = e => { s.interp = e.target.checked; markDirty(); paintTracking(true); };
   el.querySelector('#tkGap').onchange = e => { s.maxGap = Number(e.target.value) || 3; markDirty(); paintTracking(true); };
   el.querySelector('#tkLines').onchange = e => { s.showLines = e.target.checked; paintTracking(true); };

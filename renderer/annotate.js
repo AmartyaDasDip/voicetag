@@ -5,7 +5,10 @@
    Each annotation lives from t0 to t1 (fades in and out) and is drawn on the video, on the 2D pitch, in the 3D view
    (annotate3d.js) and burnt into an MP4 with 🎬. Click one to select it: recolour, longer / shorter, delete, and
    drag a zone to move it or its corners to resize it.
-   Stored in TR.anns: { id, type, tracks:[ids], team, t0, t1, color, text, zone:[x0,y0,x1,y1], fill } */
+   Stored in TR.anns: { id, type, tracks:[ids], team, t0, t1, color, text, zone:[x0,y0,x1,y1], fill, opt:{…style},
+   pt / pts: points on the pitch { m:[X,Y] } or in the picture { i:[x,y], t } }
+   3.5 (after LiveTag.Pro): players are picked from boxes the AI puts on everyone (pick.js) – a player who is not
+   tracked yet is followed on the spot; players stand in front of what lies on the grass; new kinds (annfx.js). */
 'use strict';
 
 const ANN_TYPES = {
@@ -16,13 +19,23 @@ const ANN_TYPES = {
   chain: { name: 'Line', icon: '〰', picks: 99, hint: 'Click the players of the line one after another, then Enter (or ✓).' },
   zone: { name: 'Zone', icon: '▭', picks: 0, hint: 'Drag a rectangle on the pitch – it stays on the grass when the camera moves.' },
   offside: { name: 'Offside line', icon: '📏', picks: 1, hint: 'Click any player of the DEFENDING team – the line follows their second-last player (needs the pitch calibration).' },
-  backline: { name: 'Back line', icon: '🛡', picks: 1, hint: 'Click any player of a team – its last line (the 4 deepest outfield players) is connected automatically, with its height.' }
+  backline: { name: 'Back line', icon: '🛡', picks: 1, hint: 'Click any player of a team – its last line (the 4 deepest outfield players) is connected automatically, with its height.' },
+  // 3.5
+  ring: { name: 'Ring', icon: '◎', picks: 1, hint: 'Click a player – a ring on the grass and a marker over his head follow him (⚙ shape, colours, name / number).' },
+  glow: { name: 'Highlight', icon: '🖍', picks: 1, hint: 'Click a player – his outline glows while he moves.' },
+  lens: { name: 'Magnifier', icon: '🔍', picks: 1, hint: 'Click a player – a magnifying glass next to him shows him close up while he moves.' },
+  speed: { name: 'Speed', icon: '⚡', picks: 1, hint: 'Click a player – his running speed, live, and his top speed (needs the pitch calibration).' },
+  ghost: { name: 'Ghost', icon: '👻', picks: 1, where: 'Now click where he should be – a see-through copy of him stands there.', hint: 'Click a player, then where he should be: a see-through copy of him and an arrow show the right position.' },
+  vision: { name: 'Vision', icon: '👁', picks: 1, where: 'Now click where he looks – a spot on the pitch or another player.', hint: 'Click a player, then where he looks (a spot or another player): a cone of vision on the grass.' },
+  arrow: { name: 'Arrow', icon: '↗', picks: 0, drag: true, hint: 'Drag on the pitch from where to where – a pass, a run, a movement. Then ⚙: curved, dashed, wavy, in the air.' },
+  zoom: { name: 'Zoom', icon: '🎥', picks: 1, hint: 'Click a player – the picture zooms in on him and follows him, then zooms out again (⚙ how close). Shown while you are not drawing.' }
 };
-const Ann = { on: false, tool: null, color: '#ffd23b', picks: [], drag: null, raf: 0, exporting: null, sel: null, hover: null, hits: [], edit: null, cursor: null };
+const Ann = { on: false, tool: null, color: '#ffd23b', picks: [], drag: null, raf: 0, exporting: null, sel: null, hover: null, hits: [], edit: null, cursor: null, stage: null, fix: null };
 const ANN_SHOW = [];   // run when the palette opens
 const annView = $('#annView');
 const FADE = 0.35;
 const ANN_TEAM_TYPES = new Set(['offside', 'backline']);
+const ANN_FX_TYPES = new Set(['ring', 'glow', 'lens', 'speed', 'ghost', 'vision', 'arrow', 'zoom']);   // 3.5 (annfx.js)
 
 /* ---------------------------------------------------------------- timing */
 // While the video stands still (making or checking annotations) they are shown complete; while it plays, in a
@@ -39,7 +52,7 @@ const annActive = t => (TR.anns || []).filter(a => annAlpha(a, t) > 0);
 const annClock = t => Ann.exporting || !hasVideo() || !video.paused ? t : performance.now() / 1000;
 const annTrack = id => TR.tracks.find(x => x.id === id);
 const annTeamName = a => a.team ? teamName(a.team) : '?';
-const annName = a => a.type === 'zone' ? (a.text || 'Zone') : ANN_TEAM_TYPES.has(a.type) ? `${ANN_TYPES[a.type].name} – ${annTeamName(a)}` : a.tracks.map(id => { const tk = annTrack(id); return tk ? trackLabel(tk) : '?'; }).join(' – ');
+const annName = a => a.type === 'zone' ? (a.text || 'Zone') : a.type === 'arrow' ? (a.text || 'Arrow') : ANN_TEAM_TYPES.has(a.type) ? `${ANN_TYPES[a.type].name} – ${annTeamName(a)}` : a.tracks.map(id => { const tk = annTrack(id); return tk ? trackLabel(tk) : '?'; }).join(' – ');
 
 /* ---------------------------------------------------------------- geometry: image ↔ pitch */
 // a calibration for time t with its inverse (pitch → image); null without calibration
@@ -164,28 +177,47 @@ function annBackLine(a, t) {
 
 /* ---------------------------------------------------------------- drawing on the video */
 // opts.hits (only for the live overlay): clickable areas of each annotation, for selecting and editing
+// opts.frame (3.5): the picture under the annotations (the video, or a frame of it) – players are then cut out of
+// what lies on the grass, and the highlight / magnifier / ghost can show him
+const ANN_PAINT = { zone: 'annZone2d', run: 'annRun2d', link: 'annLinks2d', chain: 'annLinks2d', offside: 'annOffside2d', backline: 'annBack2d',
+  spot: 'annSpot2d', label: 'annTag2d', zoom: 'annZoomNone', ring: 'annRing2d', glow: 'annGlow2d', lens: 'annLens2d', speed: 'annSpeed2d', ghost: 'annGhost2d', vision: 'annVision2d', arrow: 'annArrow2d' };
+const ANN_NEEDS_PLAYER = new Set(['spot', 'label', 'ring', 'glow', 'lens', 'speed', 'ghost', 'vision']);
+function annZoomNone() { /* the zoom is the whole picture (annDrawZoomed) */ }
 function drawAnnotations(ctx, W, H, t, opts = {}) {
   const list = annActive(t); if (!list.length) return 0;
+  // 🎥 zoom (3.5): the picture and everything on it, closer – drawn as a whole on top of the video
+  const zoom = !opts.noZoom && opts.frame && frameW(opts.frame) ? annZoomAt(list, t, W, H) : null;
+  if (zoom) return annDrawZoomed(ctx, W, H, t, opts, zoom);
   const g = annGeo(t), clk = annClock(t), fs = Math.max(11, Math.round(H * 0.026)), lw = Math.max(2, W * 0.0028);
-  const order = { zone: 0, offside: 1, chain: 2, backline: 2, link: 3, run: 4, spot: 5, label: 6 };
-  list.slice().sort((a, b) => order[a.type] - order[b.type]).forEach(a => {
+  const order = { zone: 0, offside: 1, vision: 1.5, chain: 2, backline: 2, link: 3, arrow: 3.5, run: 4, ghost: 4.5, ring: 4.8, spot: 5, speed: 5.5, glow: 5.8, label: 6, lens: 7 };
+  const frame = opts.frame && frameW(opts.frame) ? opts.frame : null;
+  // what lies on the grass goes on its own layer, so the players can be cut out of it (keying); the rest on top
+  const keyed = !!(frame && annKeyOn());
+  const G = keyed ? afxLayer('ground', W, H) : null, T = keyed ? afxLayer('top', W, H) : null;
+  const gx = keyed ? G.getContext('2d') : ctx, tx = keyed ? T.getContext('2d') : ctx;
+  if (keyed) { gx.clearRect(0, 0, W, H); tx.clearRect(0, 0, W, H); }
+  const sel = [];
+  list.slice().sort((a, b) => (order[a.type] || 0) - (order[b.type] || 0)).forEach(a => {
     const al = annAlpha(a, t), col = a.color || '#ffd23b', hit = opts.hits ? { id: a.id, shapes: [] } : null;
-    ctx.save(); ctx.globalAlpha = al; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    [gx, tx].forEach(c => { c.save(); c.globalAlpha = al; c.lineCap = 'round'; c.lineJoin = 'round'; });
     try {
-      const S = { ctx, a, g, W, H, t, clk, col, fs, lw, hit };
-      if (a.type === 'zone') annZone2d(S);
-      else if (a.type === 'run') annRun2d(S);
-      else if (a.type === 'link' || a.type === 'chain') annLinks2d(S);
-      else if (a.type === 'offside') annOffside2d(S);
-      else if (a.type === 'backline') annBack2d(S);
-      else { const tk = annTrack(a.tracks[0]), p = annPos(tk, t); if (p) { S.tk = tk; S.p = p; a.type === 'spot' ? annSpot2d(S) : annTag2d(S); } }
-    } catch (e) { /* one broken annotation must not stop the others */ }
-    ctx.restore();
+      const S = { ctx: tx, gx, a, g, W, H, t, clk, col, fs, lw, hit, frame };
+      const fn = window[ANN_PAINT[a.type]];
+      if (ANN_NEEDS_PLAYER.has(a.type)) { const tk = annTrack(a.tracks[0]), p = annPos(tk, t); if (p) { S.tk = tk; S.p = p; fn(S); } }
+      else if (fn) fn(S);
+    } catch (e) { if (!annDrawAnnotationsWarned) { annDrawAnnotationsWarned = true; console.error('annotation', a.type, e); } }
+    [gx, tx].forEach(c => c.restore());
     if (hit && hit.shapes.length) opts.hits.push(hit);
-    if (opts.sel === a.id && hit) annSelOutline(ctx, hit, W, lw);
+    if (opts.sel === a.id && hit) sel.push(hit);
   });
+  if (keyed) {
+    try { annKeyCut(gx, W, H, t, frame); } catch (e) { /* without keying */ }
+    ctx.drawImage(G, 0, 0); ctx.drawImage(T, 0, 0);
+  }
+  sel.forEach(h => annSelOutline(ctx, h, W, lw));
   return list.length;
 }
+let annDrawAnnotationsWarned = false;
 // the white dashed outline of the selected annotation, with handles on a zone
 function annSelOutline(ctx, hit, W, lw) {
   ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1.5, lw * 0.8); ctx.setLineDash([lw * 3, lw * 2]); ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 4;
@@ -200,33 +232,35 @@ function annSelOutline(ctx, hit, W, lw) {
 }
 // a glowing ground ring in perspective
 function annGroundRing(S, p, R, width, alpha = 1) {
-  const { ctx, g, W, H, col } = S, ring = annRing(g, p, R, W, H); if (!ring) return null;
+  const { gx: ctx, g, W, H, col } = S, ring = annRing(g, p, R, W, H); if (!ring) return null;
   ctx.save(); polyPath(ctx, ring); ctx.globalAlpha *= alpha; ctx.lineWidth = width; ctx.strokeStyle = col; ctx.shadowColor = hexA(col, 0.9); ctx.shadowBlur = width * 2.5; ctx.stroke(); ctx.restore();
   return ring;
 }
 function annSpot2d(S) {
-  const { ctx, a, g, W, H, t, clk, col, fs, lw, p, hit } = S;
+  const { ctx, gx, a, g, W, H, t, clk, col, fs, lw, p, hit } = S;
   const ppm = annScale(g, p, W, H), body = ppm * 1.9, x = p.x * W, y = p.y * H, gr = annGrow(a, t, 0.5);
   const R = 1.15 * (0.6 + 0.4 * gr), ring = annRing(g, p, R, W, H); if (!ring) return;
   // light beam from above, with a few brighter streaks
   const bw = ppm * R * 1.5, top = y - body * 2.8;
+  if (annOpt(a, 'beam')) {
   const lg = ctx.createLinearGradient(0, top, 0, y);
   lg.addColorStop(0, hexA(col, 0)); lg.addColorStop(0.55, hexA(col, 0.15)); lg.addColorStop(1, hexA(col, 0.4));
   ctx.beginPath(); ctx.moveTo(x - bw * 0.5, top); ctx.lineTo(x + bw * 0.5, top); ctx.lineTo(x + bw, y); ctx.lineTo(x - bw, y); ctx.closePath(); ctx.fillStyle = lg; ctx.fill();
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   [-0.55, 0, 0.5].forEach((f, i) => { const s = ctx.createLinearGradient(0, top, 0, y); s.addColorStop(0, hexA(col, 0)); s.addColorStop(1, hexA(col, 0.18 + 0.06 * Math.sin(clk * 2 + i))); ctx.beginPath(); ctx.moveTo(x + f * bw * 0.5, top); ctx.lineTo(x + f * bw, y); ctx.lineWidth = lw * 1.2; ctx.strokeStyle = s; ctx.stroke(); });
   ctx.restore();
+  }
   // pool of light on the grass
-  const rg = ctx.createRadialGradient(x, y, 0, x, y, bw);
+  const rg = gx.createRadialGradient(x, y, 0, x, y, bw);
   rg.addColorStop(0, hexA(col, 0.6)); rg.addColorStop(0.65, hexA(col, 0.25)); rg.addColorStop(1, hexA(col, 0.06));
-  polyPath(ctx, ring); ctx.fillStyle = rg; ctx.fill();
+  polyPath(gx, ring); gx.fillStyle = rg; gx.fill();
   annGroundRing(S, p, R, lw * 1.5);
   // turning dashed outer ring
   const outer = annRing(g, p, R * 1.45, W, H, 48);
-  if (outer) { ctx.save(); polyPath(ctx, outer); ctx.setLineDash([lw * 3, lw * 2.2]); ctx.lineDashOffset = -clk * lw * 14; ctx.lineWidth = lw; ctx.strokeStyle = hexA(col, 0.85); ctx.stroke(); ctx.restore(); }
+  if (outer) { gx.save(); polyPath(gx, outer); gx.setLineDash([lw * 3, lw * 2.2]); gx.lineDashOffset = -clk * lw * 14; gx.lineWidth = lw; gx.strokeStyle = hexA(col, 0.85); gx.stroke(); gx.restore(); }
   for (let k = 0; k < 2; k++) {
     const ph = ((clk * 0.9) + k * 0.5) % 1, rp = annRing(g, p, R * (1 + ph * 1.2), W, H);
-    if (rp) { polyPath(ctx, rp); ctx.lineWidth = lw * (1.2 - ph * 0.8); ctx.strokeStyle = hexA(col, (1 - ph) * 0.7); ctx.stroke(); }
+    if (rp) { polyPath(gx, rp); gx.lineWidth = lw * (1.2 - ph * 0.8); gx.strokeStyle = hexA(col, (1 - ph) * 0.7); gx.stroke(); }
   }
   // a little marker bobbing above the head
   const head = y - body - fs * 0.6 - Math.abs(Math.sin(clk * 3.2)) * fs * 0.45, cs = fs * 0.55;
@@ -234,7 +268,7 @@ function annSpot2d(S) {
   ctx.fillStyle = col; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4; ctx.fill(); ctx.restore();
   let box = null;
   if (a.text) box = annPill(ctx, x, head - cs * 1.1 - fs * 1.1, a.text, col, fs);
-  if (hit) { hit.shapes.push({ k: 'poly', P: ring }); hit.shapes.push({ k: 'rect', x: x - bw * 0.6, y: top + (y - top) * 0.45, w: bw * 1.2, h: (y - top) * 0.55 }); if (box) hit.shapes.push(Object.assign({ k: 'rect' }, box)); }
+  if (hit) { hit.shapes.push({ k: 'poly', P: ring }); hit.shapes.push({ k: 'rect', x: x - bw * 0.6, y: annOpt(a, 'beam') ? top + (y - top) * 0.45 : y - body, w: bw * 1.2, h: annOpt(a, 'beam') ? (y - top) * 0.55 : body }); if (box) hit.shapes.push(Object.assign({ k: 'rect' }, box)); }
 }
 function annTag2d(S) {
   const { ctx, a, g, W, H, t, col, fs, tk, p, hit } = S;
@@ -253,7 +287,7 @@ function annTag2d(S) {
   if (hit) hit.shapes.push({ k: 'rect', x: bx, y: by, w, h: head - by });
 }
 function annRun2d(S) {
-  const { ctx, a, g, W, H, t, clk, col, lw, hit } = S;
+  const { gx: ctx, a, g, W, H, t, clk, col, lw, hit } = S;
   const path = annRunPath(a); if (!path) return;
   // the path is kept on the grass: pitch metres projected with the calibration of THIS frame
   const P = path.map(q => g && q.m ? annImg(g, q.m[0], q.m[1]) : [q.x, q.y]).filter(Boolean).map(q => [q[0] * W, q[1] * H]);
@@ -282,17 +316,19 @@ function annRun2d(S) {
   if (hit) hit.shapes.push({ k: 'poly', P: vis, open: true, line: true });
 }
 function annLinks2d(S) {
-  const { ctx, a, g, W, H, t, clk, col, fs, lw, hit } = S;
+  const { a, W, H, t } = S;
   const nodes = a.tracks.map(id => annPos(annTrack(id), t)).filter(Boolean).map(p => ({ p, x: p.x * W, y: p.y * H }));
   if (nodes.length < 2) return;
   annLines2d(S, nodes, a.type === 'chain' && a.fill, a.type === 'link' ? 'link' : 'chain');
 }
-// lines between players (distance, line, back line): glow, flowing dashes, ground rings, gaps in metres
+// lines between players (distance, line, back line). 3.5: with the calibration a band on the grass (annfx.js);
+// otherwise glow, flowing dashes, ground rings, gaps in metres
 function annLines2d(S, nodes, fill, style) {
-  const { ctx, a, t, clk, col, fs, lw, hit } = S;
+  if (annBand2d(S, nodes, fill, style)) return;
+  const { gx: ctx, a, t, clk, col, fs, lw, hit } = S;
   const gr = annGrow(a, t, 0.6);
   if (fill && nodes.length >= 3) { polyPath(ctx, nodes.map(n => [n.x, n.y])); ctx.fillStyle = hexA(col, 0.17 * gr); ctx.fill(); }
-  nodes.forEach(n => { if (n.p.m) annGroundRing(S, n.p, 0.75, lw * 1.1, 0.9); });
+  if (annOpt(a, 'rings')) nodes.forEach(n => { if (n.p.m) annGroundRing(S, n.p, 0.75, lw * 1.1, 0.9); });
   const pills = [];
   for (let k = 0; k + 1 < nodes.length; k++) {
     const A = nodes[k], B = nodes[k + 1], ex = A.x + (B.x - A.x) * gr, ey = A.y + (B.y - A.y) * gr;
@@ -301,16 +337,16 @@ function annLines2d(S, nodes, fill, style) {
     ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(ex, ey); ctx.lineWidth = lw * 1.9; ctx.strokeStyle = style === 'link' ? hexA(col, 0.45) : col; ctx.stroke(); ctx.restore();
     if (style === 'link') { ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(ex, ey); ctx.setLineDash([lw * 4, lw * 3]); ctx.lineDashOffset = -clk * lw * 18; ctx.lineWidth = lw * 1.9; ctx.strokeStyle = col; ctx.stroke(); ctx.setLineDash([]); }
     const d = A.p.m && B.p.m ? Math.hypot(A.p.m[0] - B.p.m[0], A.p.m[1] - B.p.m[1]) : null;
-    if (d != null && gr > 0.95 && (style === 'link' || nodes.length <= 6)) pills.push([(A.x + B.x) / 2, (A.y + B.y) / 2, (style === 'link' ? '↔ ' : '') + fmtM(d), style === 'link' ? fs : fs * 0.8]);
+    if (d != null && gr > 0.95 && annOpt(a, 'labels') && (style === 'link' || nodes.length <= 6)) pills.push([(A.x + B.x) / 2, (A.y + B.y) / 2, (style === 'link' ? '↔ ' : '') + fmtM(d), style === 'link' ? fs : fs * 0.8]);
     if (hit) hit.shapes.push({ k: 'poly', P: [[A.x, A.y], [B.x, B.y]], open: true, line: true });
   }
   nodes.forEach(n => { ctx.beginPath(); ctx.arc(n.x, n.y, lw * 2.4, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = lw * 0.8; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.stroke(); });
-  pills.forEach(([x, y, s, f]) => { const b = annPill(ctx, x, y, s, col, f); if (hit) hit.shapes.push(Object.assign({ k: 'rect' }, b)); });
+  pills.forEach(([x, y, s, f]) => { const b = annPill(S.ctx, x, y, s, col, f); if (hit) hit.shapes.push(Object.assign({ k: 'rect' }, b)); });
   if (hit && fill && nodes.length >= 3) hit.shapes.push({ k: 'poly', P: nodes.map(n => [n.x, n.y]) });
 }
 function annZoneCorners(a) { const [x0, y0, x1, y1] = a.zone; return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; }
 function annZone2d(S) {
-  const { ctx, a, g, W, H, clk, col, fs, lw, hit } = S;
+  const { gx: ctx, a, g, W, H, clk, col, fs, lw, hit } = S;
   let P = null, C = null;
   if (a.zone && g) {
     const pts = [], cs = annZoneCorners(a);
@@ -337,12 +373,12 @@ function annZone2d(S) {
     ctx.beginPath(); ctx.moveTo(c[0] + (prev[0] - c[0]) * f, c[1] + (prev[1] - c[1]) * f); ctx.lineTo(c[0], c[1]); ctx.lineTo(c[0] + (next[0] - c[0]) * f, c[1] + (next[1] - c[1]) * f); ctx.stroke(); });
   ctx.restore();
   let box = null;
-  if (a.text) box = annPill(ctx, xs.reduce((s, v) => s + v, 0) / xs.length, ys.reduce((s, v) => s + v, 0) / ys.length, a.text, col, fs, false);
+  if (a.text) box = annPill(S.ctx, xs.reduce((s, v) => s + v, 0) / xs.length, ys.reduce((s, v) => s + v, 0) / ys.length, a.text, col, fs, false);
   if (hit) { hit.shapes.push({ k: 'poly', P }); if (box) hit.shapes.push(Object.assign({ k: 'rect' }, box)); hit.handles = C; hit.zone = true; }
 }
 // a band across the pitch at x (perspective), with a light curtain standing on it
 function annOffside2d(S) {
-  const { ctx, a, g, W, H, t, clk, col, fs, lw, hit } = S;
+  const { gx: ctx, a, g, W, H, t, clk, col, fs, lw, hit } = S;
   if (!g) return;
   const o = annOffside(a, t); if (!o) return;
   const { W: PW } = pitchDims(), gr = annGrow(a, t, 0.6), n = 24, ground = [], band = [[], []];
@@ -363,7 +399,7 @@ function annOffside2d(S) {
   const ph = (clk * 0.35) % 1, i = Math.floor(ph * (ground.length - 1));
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; const rg = ctx.createRadialGradient(ground[i][0], ground[i][1], 0, ground[i][0], ground[i][1], lw * 10); rg.addColorStop(0, hexA(col, 0.7)); rg.addColorStop(1, hexA(col, 0)); ctx.fillStyle = rg; ctx.fillRect(ground[i][0] - lw * 10, ground[i][1] - lw * 10, lw * 20, lw * 20); ctx.restore();
   const end = ground[ground.length - 1];
-  const box = annPill(ctx, end[0], end[1] - fs * 1.4, a.text || (o.approx ? 'Offside line (no GK)' : 'Offside line'), col, fs * 0.9);
+  const box = annPill(S.ctx, end[0], end[1] - fs * 1.4, a.text || (o.approx ? 'Offside line (no GK)' : 'Offside line'), col, fs * 0.9);
   if (hit) { hit.shapes.push({ k: 'poly', P: band[0].concat(band[1].slice().reverse()) }); hit.shapes.push(Object.assign({ k: 'rect' }, box)); }
 }
 function annBack2d(S) {
@@ -391,6 +427,7 @@ function annSvg(t) {
   };
   list.forEach(a => {
     const al = annAlpha(a, t).toFixed(2), col = esc(a.color || '#ffd23b');
+    if (ANN_FX_TYPES.has(a.type)) { s += annSvgFx(a, t, al, col); return; }
     if (a.type === 'zone' && a.zone) {
       const [x0, y0, x1, y1] = a.zone;
       s += `<g opacity="${al}"><rect x="${Math.min(x0, x1)}" y="${Math.min(y0, y1)}" width="${Math.abs(x1 - x0)}" height="${Math.abs(y1 - y0)}" fill="${col}" fill-opacity=".2" stroke="${col}" stroke-width=".4" stroke-dasharray="1.4 .9"/>${a.text ? `<text x="${(x0 + x1) / 2}" y="${(y0 + y1) / 2 + 0.7}" font-size="2.2" text-anchor="middle" fill="#fff" font-weight="700">${esc(a.text)}</text>` : ''}</g>`;
@@ -442,18 +479,50 @@ function paintAnnotations() {
   annView.classList.toggle('hidden', !any);
   if (!any) return;
   // palette open but tracking mode on and no tool chosen: the clicks belong to the tracking layer underneath
-  annView.classList.toggle('live', Ann.on && !(typeof TR !== 'undefined' && TR.on && !Ann.tool));
+  annView.classList.toggle('live', Ann.on && !(typeof TR !== 'undefined' && TR.on && !Ann.tool && !Ann.fix));
   annPlace();
   const ctx = annView.getContext('2d'), W = annView.width, H = annView.height; ctx.clearRect(0, 0, W, H);
   Ann.hits = [];
-  drawAnnotations(ctx, W, H, t, { hits: Ann.hits, sel: Ann.sel });
+  drawAnnotations(ctx, W, H, t, { hits: Ann.hits, sel: Ann.sel, frame: video.readyState >= 2 ? video : null });
   if (!Ann.on) return;
   const fs = Math.max(11, Math.round(H * 0.022));
+  // 3.5: where the players of the selected annotation run (check the tracking), the boxes on everyone
+  const selA = Ann.sel && annById(Ann.sel), fixA = Ann.fix && annById(Ann.fix.id);
+  if (fixA || (selA && !Ann.tool && video.paused)) { const a = fixA || selA; annTrails(ctx, W, H, t, Ann.fix && Ann.fix.tk ? [Ann.fix.tk] : a.tracks || [], [a.t0, a.t1]); }
+  if (typeof pickWanted === 'function' && pickWanted()) drawPickBoxes(ctx, W, H, { picked: Ann.picks.concat(Ann.stage ? Ann.stage.tracks : []) });
   // authoring: the player under the mouse, the players picked so far and the zone being dragged
   const ring = (id, label, dashed) => { const p = annPos(annTrack(id), t); if (!p) return; ctx.save(); ctx.strokeStyle = Ann.color; ctx.lineWidth = 3; if (dashed) ctx.setLineDash([5, 4]); ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 4; ctx.beginPath(); ctx.arc(p.x * W, p.y * H - W * 0.006, Math.max(14, W / 70), 0, Math.PI * 2); ctx.stroke(); ctx.restore(); if (label) annPill(ctx, p.x * W, p.y * H - Math.max(30, W / 36), label, Ann.color, fs, !dashed); };
   if (Ann.tool && Ann.tool !== 'zone' && Ann.hover && !Ann.picks.includes(Ann.hover)) { const tk = annTrack(Ann.hover); if (tk) ring(Ann.hover, (ANN_TEAM_TYPES.has(Ann.tool) ? teamName(tk.team) + ' · ' : '') + trackLabel(tk), false); }
   Ann.picks.forEach((id, i) => ring(id, String(i + 1), true));
-  if (Ann.drag) { const d = Ann.drag; ctx.save(); ctx.strokeStyle = Ann.color; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.fillStyle = hexA(Ann.color, 0.12); ctx.fillRect(d.x0 * W, d.y0 * H, (d.x1 - d.x0) * W, (d.y1 - d.y0) * H); ctx.strokeRect(d.x0 * W, d.y0 * H, (d.x1 - d.x0) * W, (d.y1 - d.y0) * H); ctx.restore(); }
+  if (Ann.stage) Ann.stage.tracks.forEach(id => ring(id, '✓', true));
+  // the spot being chosen (ghost / vision): a line from the player to the mouse
+  if (Ann.stage && Ann.stage.where && Ann.cursorPt) { const p = annPos(annTrack(Ann.stage.tracks[0]), t); if (p) { ctx.save(); ctx.strokeStyle = Ann.color; ctx.lineWidth = 2.5; ctx.setLineDash([7, 5]); ctx.beginPath(); ctx.moveTo(p.x * W, p.y * H); ctx.lineTo(Ann.cursorPt[0] * W, Ann.cursorPt[1] * H); ctx.stroke(); ctx.setLineDash([]); ctx.beginPath(); ctx.arc(Ann.cursorPt[0] * W, Ann.cursorPt[1] * H, Math.max(8, W / 140), 0, Math.PI * 2); ctx.stroke(); ctx.restore(); } }
+  if (Ann.drag && Ann.drag.type === 'arrow') { const d = Ann.drag; ctx.save(); ctx.strokeStyle = Ann.color; ctx.lineWidth = Math.max(3, W / 400); ctx.setLineDash([8, 5]); ctx.beginPath(); ctx.moveTo(d.x0 * W, d.y0 * H); ctx.lineTo(d.x1 * W, d.y1 * H); ctx.stroke(); ctx.setLineDash([]); annArrowHead(ctx, d.x0 * W, d.y0 * H, d.x1 * W, d.y1 * H, Math.max(14, W / 70), Ann.color); ctx.restore(); }
+  else if (Ann.drag) { const d = Ann.drag; ctx.save(); ctx.strokeStyle = Ann.color; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.fillStyle = hexA(Ann.color, 0.12); ctx.fillRect(d.x0 * W, d.y0 * H, (d.x1 - d.x0) * W, (d.y1 - d.y0) * H); ctx.strokeRect(d.x0 * W, d.y0 * H, (d.x1 - d.x0) * W, (d.y1 - d.y0) * H); ctx.restore(); }
+}
+// the run of players over a time span, moved into this picture's camera position: past dim, still to come bright,
+// guessed stretches dashed, small dots every half second (3.5: to check and fix the tracking)
+function annTrails(ctx, W, H, t, ids, span) {
+  const ct = TR.camera && TR.camera.length ? camAt(t) : null, lw = Math.max(1.5, W / 900);
+  ids.forEach(id => {
+    const tk = annTrack(id); if (!tk) return;
+    const col = trackColor(tk), pts = [];
+    for (let s = span[0]; s <= span[1] + 1e-6; s += 0.08) {
+      const q = posAt(tk, s); if (!q || q.kind === 'status' || q.x == null) { pts.push(null); continue; }
+      let x = q.x, y = q.y;
+      if (ct) { const cs = camAt(s); if (cs && cs.seg === ct.seg) [x, y] = camMove(x, y, cs, ct); else { pts.push(null); continue; } }
+      pts.push({ s, x: x * W, y: y * H, est: isEstimate(q), check: !!q.check });
+    }
+    ctx.save(); ctx.lineCap = 'round';
+    for (let k = 1; k < pts.length; k++) {
+      const A = pts[k - 1], B = pts[k]; if (!A || !B) continue;
+      ctx.globalAlpha = B.s <= t ? 0.45 : 0.95; ctx.setLineDash(A.est || B.est ? [4, 4] : []);
+      ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.lineWidth = lw * 3.2; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.stroke(); ctx.lineWidth = lw * 1.6; ctx.strokeStyle = col; ctx.stroke();
+    }
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+    pts.forEach(q => { if (!q || Math.abs(q.s / 0.5 - Math.round(q.s / 0.5)) > 0.08) return; ctx.beginPath(); ctx.arc(q.x, q.y, lw * (q.check ? 3.2 : 2), 0, Math.PI * 2); ctx.fillStyle = q.check ? '#f5b041' : col; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = '#000'; ctx.stroke(); });
+    ctx.restore();
+  });
 }
 // keep the effects moving while the video is paused
 function annLoop() {
@@ -468,13 +537,14 @@ function annKick() { if (!Ann.raf) Ann.raf = requestAnimationFrame(annLoop); }
 
 /* ---------------------------------------------------------------- authoring */
 function annSetTool(tool) {
-  Ann.tool = Ann.tool === tool ? null : tool; Ann.picks = []; Ann.drag = null;
+  Ann.tool = Ann.tool === tool ? null : tool; Ann.picks = []; Ann.drag = null; Ann.stage = null; Ann.fix = null; Ann.cursorPt = null;
   if (Ann.tool) annSelect(null);
   $$('#annBar [data-ann]').forEach(b => b.classList.toggle('on', b.dataset.ann === Ann.tool));
   $('#annDone').classList.toggle('hidden', Ann.tool !== 'chain');
   annView.classList.toggle('edit', !!Ann.tool);
-  $('#annHint').textContent = Ann.tool ? ANN_TYPES[Ann.tool].hint : 'Choose what to add, then click the players on the video (or in the 3D view) – or say / type it: “spotlight 9”, “distance 9 and 4”, “offside line away”. Click an annotation to select it: colour, longer / shorter, delete – drag a zone or its corners.';
+  $('#annHint').textContent = Ann.tool ? ANN_TYPES[Ann.tool].hint + (ANN_TYPES[Ann.tool].picks > 0 ? ' A player without a track (dashed box) is tracked from here when you click him.' : '') : 'Choose what to add, then click the players on the video (or in the 3D view) – or say / type it: “spotlight 9”, “highlight 4”, “distance 9 and 4”, “offside line away”. Click an annotation to select it: colour, ⚙ style, 🎯 fix tracking, longer / shorter, delete – drag a zone or its corners.';
   if (Ann.tool && hasVideo()) video.pause();
+  if (typeof pickRefresh === 'function') pickRefresh(true);
   paintAnnotations(); if (typeof V3 !== 'undefined') V3.dirty = true;
 }
 function annOpen() {
@@ -485,7 +555,7 @@ function annOpen() {
   annSetTool(null); annCount(); paintAnnotations(); annKick();
   ANN_SHOW.forEach(f => f());
 }
-function annClose() { Ann.on = false; Ann.tool = null; Ann.picks = []; Ann.drag = null; Ann.hover = null; annSelect(null); $('#annBar').classList.add('hidden'); $('#annInfo').classList.add('hidden'); $('#annPop').classList.add('hidden'); $('#btnAnn').classList.remove('on'); annView.classList.remove('edit', 'live'); paintAnnotations(); }
+function annClose() { Ann.on = false; Ann.tool = null; Ann.picks = []; Ann.drag = null; Ann.hover = null; Ann.stage = null; Ann.fix = null; annSelect(null); $('#annBar').classList.add('hidden'); $('#annInfo').classList.add('hidden'); $('#annPop').classList.add('hidden'); $('#btnAnn').classList.remove('on'); annView.classList.remove('edit', 'live'); paintAnnotations(); }
 function annCount() { $('#annN').textContent = (TR.anns || []).length; }
 function annEnd(t0) {
   const v = $('#annDur').value;
@@ -515,13 +585,98 @@ async function annPickTrack(tk) {
   }
   if (Ann.picks.includes(tk.id)) { Ann.picks = Ann.picks.filter(id => id !== tk.id); paintAnnotations(); return true; }
   Ann.picks.push(tk.id); paintAnnotations(); if (typeof V3 !== 'undefined') V3.dirty = true;
+  annEnsureFollow(tk);
   if (Ann.picks.length >= T.picks) {
     const tracks = Ann.picks.slice(); Ann.picks = [];
+    // ghost / vision: now the spot (or the player he looks at)
+    if (T.where) { Ann.stage = { tracks, where: true }; $('#annHint').textContent = T.where; paintAnnotations(); return true; }
     let text = '';
     if (Ann.tool === 'label') { text = await Dlg.ask('Name tag', 'Text on the tag (leave as it is for the player’s name):', trackLabel(tk)); if (text == null) { paintAnnotations(); return true; } if (text === trackLabel(tk)) text = ''; }
     annAdd({ type: Ann.tool, tracks, text });
   } else $('#annHint').textContent = `${T.hint}  (${Ann.picks.length} picked)`;
   return true;
+}
+// 3.5: a player picked for a drawing is followed from here when his track does not reach to its end yet
+function annEnsureFollow(tk, dur) {
+  if (typeof pickEnsureFollowed !== 'function' || !tk || tk.kind === 'ball') return false;
+  const t0 = video.currentTime;
+  return pickEnsureFollowed(tk, t0, dur != null ? dur : annEnd(t0) - t0, 'ann');
+}
+// the player under the mouse: his AI box first (a player without a track gets one), otherwise the nearest marker
+function annPlayerAt(e, create = true) {
+  const m = annMouse(e), t = video.currentTime;
+  const bi = typeof pickBoxAt === 'function' ? pickBoxAt(m.x, m.y) : -1;
+  if (bi >= 0) {
+    const b = pickBoxes()[bi]; let tk = pickTrackOf(b, t);
+    if (!tk && create) {
+      checkpoint(); tk = pickNewTrack(b, t); autosave(); if (typeof renderTrackTab === 'function') renderTrackTab();
+      toast(`👥 ${trackLabel(tk)} (${teamName(tk.team)}) is tracked from here – a new track`, 'ok', 2400);
+    }
+    if (tk) return tk;
+  }
+  return annHit(e).tk;
+}
+// the second click of a ghost (where he should be) or a vision cone (where he looks: a spot or a player)
+async function annWhereClick(e) {
+  const st = Ann.stage, m = annMouse(e), t = video.currentTime, type = Ann.tool;
+  let target = null;
+  if (type === 'vision') { const tk2 = annPlayerAt(e, true); if (tk2 && tk2.id !== st.tracks[0]) target = tk2; }
+  Ann.stage = null; Ann.cursorPt = null;
+  if (target) { annEnsureFollow(target); annAdd({ type, tracks: [st.tracks[0], target.id], text: '' }); }
+  else annAdd({ type, tracks: st.tracks.slice(), pt: annStorePoint(m.x, m.y, t), text: '' });
+  $('#annHint').textContent = ANN_TYPES[type].hint;
+}
+/* 🎯 fix tracking (3.5): the selected annotation's player is somewhere else – click where he really is; he is set
+   there and followed again from that picture to the end of the annotation */
+function annFixStart(a, tkId) {
+  if (!a || !(a.tracks || []).length) return;
+  const one = tkId || (a.tracks.length === 1 ? a.tracks[0] : null);
+  Ann.fix = { id: a.id, tk: one }; Ann.tool = null; Ann.picks = []; Ann.stage = null;
+  $$('#annBar [data-ann]').forEach(b => b.classList.remove('on'));
+  if (hasVideo()) video.pause();
+  annView.classList.add('edit');
+  annFixHint();
+  if (typeof pickRefresh === 'function') pickRefresh(true);
+  paintAnnotations();
+}
+function annFixHint() {
+  const f = Ann.fix; if (!f) return;
+  const tk = f.tk && annTrack(f.tk);
+  $('#annHint').textContent = tk ? `🎯 Go to the picture where ${trackLabel(tk)} is wrong and click him where he really is (his box) – he is followed again from there to the end of the annotation. The line shows where he runs. Esc = cancel.`
+    : '🎯 Click the player whose tracking is wrong (his marker or box). Esc = cancel.';
+}
+function annFixClick(e) {
+  const f = Ann.fix, a = annById(f.id); if (!a) { Ann.fix = null; annSetTool(null); return; }
+  const m = annMouse(e), t = video.currentTime;
+  if (!f.tk) {
+    const bi = typeof pickBoxAt === 'function' ? pickBoxAt(m.x, m.y) : -1, inBox = bi >= 0 ? pickTrackOf(pickBoxes()[bi], t) : null;
+    const tk = inBox && a.tracks.includes(inBox.id) ? inBox : annHit(e).tk;
+    if (tk && a.tracks.includes(tk.id)) { f.tk = tk.id; annFixHint(); paintAnnotations(); }
+    else toast('Click one of the players of this annotation', 'bad', 2000);
+    return;
+  }
+  const tk = annTrack(f.tk); if (!tk) { Ann.fix = null; annSetTool(null); return; }
+  const bi = typeof pickBoxAt === 'function' ? pickBoxAt(m.x, m.y) : -1;
+  let x = m.x, y = m.y;
+  if (bi >= 0) [x, y] = pickFeet(pickBoxes()[bi]);
+  checkpoint();
+  setPoint(tk, t, { x, y, src: 'manual', vis: 'v' });
+  autosave(); if (typeof paintTracking === 'function') paintTracking(true);
+  Ann.fix = null; annView.classList.remove('edit');
+  const end = Math.max(a.t1, t + 0.5);
+  if (followWanted(tk) && end > t + 0.1) queueFollow(tk, t, x, y, { maxSec: end - t + 0.4, stay: true, why: 'fix' });
+  toast(`🎯 ${trackLabel(tk)} set here at ${fmtTime(t)}${followWanted(tk) ? ' – followed again up to ' + fmtTime(end) : ''}`, 'ok', 2800);
+  $('#annHint').textContent = ANN_TYPES[a.type].hint;
+  annChanged();
+}
+// the progress of the players being followed for the drawings (shown under the palette)
+function annFollowShow() {
+  const el = $('#annFol'); if (!el) return;
+  const r = typeof FOL !== 'undefined' ? FOL.on : null, wait = typeof FQ !== 'undefined' ? FQ.list.length : 0;
+  const on = Ann.on && (!!(r && r.why) || wait > 0);
+  el.classList.toggle('hidden', !on);
+  if (on) el.innerHTML = r && r.why ? `🎯 tracking <b>${esc(trackLabel(r.tk))}</b> · ${Math.max(0, r.last - r.t0).toFixed(1)} of ${r.maxSec.toFixed(1)} s${wait ? ` · ${wait} more waiting` : ''} <button class="small" id="annFolStop">Stop</button>` : `🎯 ${wait} player${wait > 1 ? 's' : ''} waiting to be tracked…`;
+  paintAnnotations();
 }
 // a zone dragged as a box (pitch metres, or picture coordinates without calibration)
 async function annAddZone(box, img) {
@@ -575,6 +730,8 @@ function annSelBar() {
     <button class="small" id="annSelStart" title="Let it start at the current moment">⇤ start here</button><button class="small" id="annSelEnd" title="Let it end at the current moment">end here ⇥</button>
     <button class="small" id="annSelShort" title="Shorter (−1 s)">−1 s</button><button class="small" id="annSelLong" title="Longer (+1 s)">+1 s</button>
     ${a.type !== 'run' ? `<button class="small" id="annSelText" title="Text">✎ text</button>` : ''}
+    ${ANN_OPTS[a.type] ? `<button class="small" id="annSelStyle" title="Style: shape, lines, rings, wall, zoom …">⚙ style</button>` : ''}
+    ${(a.tracks || []).length && !ANN_TEAM_TYPES.has(a.type) ? `<button class="small" id="annSelFix" title="The player is followed wrongly: click where he really is – he is followed again from there (the line shows where he runs)">🎯 fix tracking</button>` : ''}
     <button class="small danger" id="annSelDel" title="Delete (Delete key)">🗑</button><button class="small" id="annSelX" title="Deselect (Esc)">✕</button>
     <span class="muted small">· click a colour to recolour it</span>`;
   const len = d => { checkpoint(); a.t1 = Math.max(a.t0 + 0.5, Math.round((a.t1 + d) * 1000) / 1000); annChanged(); };
@@ -585,6 +742,8 @@ function annSelBar() {
   box.querySelector('#annSelLong').onclick = () => len(1);
   box.querySelector('#annSelDel').onclick = () => annDelete(a.id);
   box.querySelector('#annSelX').onclick = () => annSelect(null);
+  const sb = box.querySelector('#annSelStyle'); if (sb) sb.onclick = () => { const pop = $('#annPop'); if (!pop.classList.contains('hidden') && pop.dataset.for === a.id + 'style') { pop.classList.add('hidden'); return; } annStylePop(a); pop.dataset.for = a.id + 'style'; };
+  const fb = box.querySelector('#annSelFix'); if (fb) fb.onclick = () => annFixStart(a);
   const tb = box.querySelector('#annSelText'); if (tb) tb.onclick = async () => { const v = await Dlg.ask('Text', 'Text shown with this annotation (empty = default):', a.text || ''); if (v == null) return; checkpoint(); a.text = v.trim(); annChanged(); };
 }
 function annDelete(id) {
@@ -625,8 +784,14 @@ function annZoneDragMove(e) {
 annView.addEventListener('mousedown', async e => {
   if (!Ann.on || e.button !== 0) return;
   e.preventDefault();
-  if (Ann.tool === 'zone') { const h = annHit(e); Ann.drag = { x0: h.x, y0: h.y, x1: h.x, y1: h.y }; return; }
-  if (Ann.tool) { const h = annHit(e); if (!h.tk) { toast('Click a tracked player (their marker on the video)', 'bad', 1800); return; } annPickTrack(h.tk); return; }
+  if (Ann.fix) { annFixClick(e); return; }
+  if (Ann.stage && Ann.stage.where) { annWhereClick(e); return; }
+  if (Ann.tool === 'zone' || Ann.tool === 'arrow') { const h = annMouse(e); Ann.drag = { x0: h.x, y0: h.y, x1: h.x, y1: h.y, type: Ann.tool }; return; }
+  if (Ann.tool) {
+    const tk = annPlayerAt(e, !ANN_TEAM_TYPES.has(Ann.tool));
+    if (!tk) { toast(typeof pickBoxes === 'function' && pickBoxes().length ? 'Click a player – his box or his marker' : 'Click a tracked player (their marker on the video)', 'bad', 1800); return; }
+    annPickTrack(tk); return;
+  }
   // no tool: the corner handles of the selected zone first (they sit on its edge), then select / drag an annotation
   if (Ann.sel) {
     const a = annById(Ann.sel), h = Ann.hits.find(x => x.id === Ann.sel), m = annMouse(e);
@@ -641,8 +806,15 @@ annView.addEventListener('mousedown', async e => {
 annView.addEventListener('mousemove', e => {
   if (!Ann.on || Ann.drag || Ann.edit) return;
   let cur = 'default';
-  if (Ann.tool && Ann.tool !== 'zone') { const h = annHit(e), id = h.tk ? h.tk.id : null; if (id !== Ann.hover) { Ann.hover = id; paintAnnotations(); } cur = id ? 'pointer' : 'crosshair'; }
-  else if (Ann.tool === 'zone') cur = 'crosshair';
+  if (Ann.stage && Ann.stage.where) { const m = annMouse(e); Ann.cursorPt = [m.x, m.y]; if (typeof pickHover === 'function' && Ann.tool === 'vision') pickHover(e, annView); paintAnnotations(); cur = 'crosshair'; }
+  else if (Ann.fix || (Ann.tool && Ann.tool !== 'zone' && Ann.tool !== 'arrow')) {
+    const boxHov = typeof pickHover === 'function' && pickBoxes().length ? pickHover(e, annView) : false;
+    const b = PK.hover >= 0 ? pickBoxes()[PK.hover] : null, btk = b ? pickTrackOf(b) : null;
+    const h = btk ? { tk: btk } : annHit(e), id = h.tk ? h.tk.id : null;
+    if (id !== Ann.hover || boxHov) { Ann.hover = id; paintAnnotations(); }
+    cur = id || b ? 'pointer' : 'crosshair';
+  }
+  else if (Ann.tool === 'zone' || Ann.tool === 'arrow') cur = 'crosshair';
   else if (Ann.sel && (() => { const a = annById(Ann.sel), h = Ann.hits.find(x => x.id === Ann.sel), m = annMouse(e); return a && a.type === 'zone' && h && (h.handles || []).some(([x, y]) => Math.hypot(x - m.px, y - m.py) < Math.max(10, annView.width / 110)); })()) cur = 'nwse-resize';
   else { const hit = annHitAnn(e); if (hit) { const a = annById(hit.h.id), corner = a && a.type === 'zone' && Ann.sel === a.id && (hit.h.handles || []).some(([x, y]) => Math.hypot(x - hit.m.px, y - hit.m.py) < Math.max(10, annView.width / 110)); cur = corner ? 'nwse-resize' : a && a.type === 'zone' && Ann.sel === a.id ? 'move' : 'pointer'; } }
   if (Ann.cursor !== cur) { annView.style.cursor = cur; Ann.cursor = cur; }
@@ -659,6 +831,13 @@ window.addEventListener('mouseup', async () => {
   if (Ann.edit) { const d = Ann.edit; Ann.edit = null; if (d.moved) annChanged(); return; }
   if (!Ann.drag) return;
   const d = Ann.drag; Ann.drag = null;
+  if (d.type === 'arrow') {
+    const r = annView.getBoundingClientRect();
+    if (Math.hypot((d.x1 - d.x0) * r.width, (d.y1 - d.y0) * r.height) < 12) { toast('Drag from where to where (press, move, let go)', 'info', 1800); paintAnnotations(); return; }
+    const t = video.currentTime;
+    annAdd({ type: 'arrow', tracks: [], pts: [annStorePoint(d.x0, d.y0, t), annStorePoint(d.x1, d.y1, t)], text: '' });
+    return;
+  }
   if (Math.abs(d.x1 - d.x0) < 0.01 || Math.abs(d.y1 - d.y0) < 0.01) { paintAnnotations(); return; }
   const t = video.currentTime, c = [[d.x0, d.y0], [d.x1, d.y1], [d.x1, d.y0], [d.x0, d.y1]].map(([x, y]) => toPitch(t, x, y));
   if (c.every(Boolean)) await annAddZone(annPitchBox(c.map(q => q[0]), c.map(q => q[1])));
@@ -740,19 +919,21 @@ async function annRender(t0, t1, opt) {
   bar.innerHTML = '<b>🎬 Saving the video with annotations…</b><div class="aibar"><div style="width:0%"></div></div><div class="small muted" id="aeTxt"></div><button class="small danger">Cancel</button>';
   $('#videoWrap').appendChild(bar); bar.querySelector('button').onclick = () => { job.cancel = true; };
   const realNow = video.currentTime;
-  let res = null;
+  let res = null, frames = null;
   try {
+    frames = await annFrameSource(t0, t1, fps, ww, hh);
     for (let k = 0; k < n && !job.cancel; k++) {
       const t = t0 + k / fps;
       ctx.clearRect(0, 0, ww, hh);
       if (opt.tags) drawTrackingOverlay(ctx, ww, hh, true, t);
-      drawAnnotations(ctx, ww, hh, t);
+      drawAnnotations(ctx, ww, hh, t, { frame: await frames.frame(k) });
       const blob = await new Promise(rs => c.toBlob(rs, 'image/png'));
       if (!(await api.v3dFrame(new Uint8Array(await blob.arrayBuffer())))) { job.cancel = true; break; }
       if (k % 4 === 0) { bar.querySelector('.aibar div').style.width = Math.round(k / n * 100) + '%'; bar.querySelector('#aeTxt').textContent = `${k} / ${n} frames`; }
     }
     res = await api.v3dEnd({ cancel: job.cancel });
   } catch (e) { await api.v3dEnd({ cancel: true }); res = { ok: false, error: String(e && e.message || e) }; }
+  if (frames) await frames.close();
   Ann.exporting = null; bar.remove(); video.currentTime = realNow;
   if (res && res.ok) toast('🎬 Saved: ' + res.file.split(/[\\/]/).pop(), 'ok', 4500);
   else if (res && res.cancelled) toast('Video cancelled', 'bad');
@@ -777,10 +958,16 @@ function annRetarget(fromId, toId, fromT = -Infinity) {
 }
 
 /* ---------------------------------------------------------------- voice and typed commands (3.3) */
-// "spotlight nine", "spotlight away ten", "name tag seven", "run arrow eleven", "distance nine and four",
+// "spotlight nine", "spotlight away ten", "highlight four", "ring seven", "magnify nine", "zoom in on nine", "speed eleven",
+// "name tag seven", "run arrow eleven", "distance nine and four",
 // "offside line away", "back line home", "next annotation", "previous annotation", "delete annotation"
 const ANN_SAY = [
-  { re: /^(?:spotlight|spot light|highlight)\s+(.+)$/, type: 'spot' },
+  { re: /^(?:spotlight|spot light)\s+(.+)$/, type: 'spot' },
+  { re: /^(?:highlight|glow)\s+(.+)$/, type: 'glow' },
+  { re: /^ring\s+(.+)$/, type: 'ring' },
+  { re: /^(?:magnify|magnifier|magnifying glass)(?: on)?\s+(.+)$/, type: 'lens' },
+  { re: /^zoom(?: in)?(?: on)?\s+(.+)$/, type: 'zoom' },
+  { re: /^speed(?: of)?\s+(.+)$/, type: 'speed' },
   { re: /^(?:name tag|nametag)\s+(.+)$/, type: 'label' },
   { re: /^run(?: arrow)?\s+(.+)$/, type: 'run' },
   { re: /^distance(?: between)?\s+(.+?)\s+(?:and|to|with)\s+(.+)$/, type: 'link' },
@@ -811,7 +998,9 @@ function annTrackFromText(text, t = video.currentTime) {
   }
   // tracks without a squad player: by their label ("Home 9", "H9") or shirt number
   const num = wordsToNum(s);
-  const byLabel = TR.tracks.filter(k => here(k) && (!team || k.team === team) && !k.playerId && (annNorm(trackLabel(k)) === s || (num && new RegExp('(^|\\D)' + num + '$').test(String(k.label || '')))));
+  // the exact label first ("h1"), then the number at the end of a label ("one" → H1, A1 …)
+  const exact = TR.tracks.filter(k => here(k) && (!team || k.team === team) && !k.playerId && annNorm(trackLabel(k)) === s);
+  const byLabel = exact.length ? exact : TR.tracks.filter(k => here(k) && (!team || k.team === team) && !k.playerId && (num && new RegExp('(^|\\D)' + num + '$').test(String(k.label || ''))));
   if (byLabel.length === 1) return { tk: byLabel[0] };
   if (byLabel.length > 1) return { err: `More than one track matches “${text}” – say the team (home / away)` };
   return { err: named ? `${playerLabel(named)} has no track at ${fmtTime(t)}` : `No tracked player matches “${text}”` };
@@ -851,11 +1040,12 @@ function annCommand(text, at) {
   if (type === 'link' && picks[0].tk === picks[1].tk) return { ok: false, msg: 'Two different players, please' };
   if (!Ann.on) annOpen();
   goTo();
+  picks.forEach(x => annEnsureFollow(x.tk));
   const a = annAdd({ type, tracks: picks.map(x => x.tk.id), text: '' });
   annSelect(a.id);
   return { ok: true, msg: `${T.icon} ${T.name}: ${annName(a)}` };
 }
-const ANN_GRAMMAR = ['spotlight', 'highlight', 'name', 'tag', 'run', 'arrow', 'distance', 'between', 'and', 'to', 'offside', 'line', 'back', 'four', 'defensive',
+const ANN_GRAMMAR = ['spotlight', 'highlight', 'glow', 'ring', 'magnify', 'magnifier', 'magnifying', 'glass', 'zoom', 'in', 'on', 'speed', 'of', 'name', 'tag', 'run', 'arrow', 'distance', 'between', 'and', 'to', 'offside', 'line', 'back', 'four', 'defensive',
   'home', 'away', 'opposition', 'next', 'previous', 'last', 'annotation', 'delete', 'remove', 'this', 'that', 'selected'];
 
 /* ---------------------------------------------------------------- annotation layers for the clip / playlist export (3.3) */
@@ -874,16 +1064,18 @@ async function annOverlayFile(t0, t1, w, h, onFrame, job) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const ctx = c.getContext('2d'), was = Ann.exporting;
   Ann.exporting = job || { cancel: false };
+  const frames = await annFrameSource(t0, t1, fps, w, h);
   try {
     for (let k = 0; k < n; k++) {
       if (job && job.cancel) { await api.v3dEnd({ cancel: true }); return null; }
       ctx.clearRect(0, 0, w, h);
-      drawAnnotations(ctx, w, h, t0 + k / fps);
+      const t = t0 + k / fps;
+      drawAnnotations(ctx, w, h, t, { frame: await frames.frame(k) });
       const blob = await new Promise(rs => c.toBlob(rs, 'image/png'));
       if (!(await api.v3dFrame(new Uint8Array(await blob.arrayBuffer())))) break;
       if (onFrame && (k % 3 === 0 || k === n - 1)) onFrame(k + 1, n);
     }
-  } catch (e) { await api.v3dEnd({ cancel: true }); throw e; } finally { Ann.exporting = was; }
+  } catch (e) { await api.v3dEnd({ cancel: true }); throw e; } finally { Ann.exporting = was; await frames.close(); }
   const r = await api.v3dEnd({});
   if (!r || !r.ok) throw new Error((r && r.error) || 'the annotation layer failed');
   return { path: r.file, t0, t1: t0 + n / fps };
@@ -910,6 +1102,10 @@ $('#annClose').onclick = annClose;
 $('#annDone').onclick = annFinishChain;
 $('#annList').onclick = annListPop;
 $('#annExport').onclick = annExport;
+document.addEventListener('click', e => { if (e.target && e.target.id === 'annFolStop') stopFollow(); });
+$('#annKey').onclick = () => { TR.settings.annKey = TR.settings.annKey === false; markDirty(); annKeyBtn(); paintAnnotations(); };
+function annKeyBtn() { const b = $('#annKey'); if (b) { b.classList.toggle('on', TR.settings.annKey !== false); b.title = TR.settings.annKey !== false ? 'Players in front of the lines, rings and zones on the grass: ON (click to turn off – e.g. when a team plays in green)' : 'Players in front of what lies on the grass: OFF (click to turn on)'; } }
+ANN_SHOW.push(annKeyBtn);
 $('#annPrev').onclick = () => annStep(-1);
 $('#annNext').onclick = () => annStep(1);
 $$('#annBar [data-ann]').forEach(b => b.onclick = () => annSetTool(b.dataset.ann));
@@ -920,7 +1116,7 @@ HOOKS.key.push(e => {
   if (!Ann.on || e.ctrlKey || e.altKey || e.metaKey) return false;
   if (e.key === 'Enter' && Ann.tool === 'chain') { e.preventDefault(); annFinishChain(); return true; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && Ann.sel && !Ann.tool && !TR.on) { e.preventDefault(); annDelete(Ann.sel); return true; }
-  if (e.key === 'Escape') { if (Ann.tool) annSetTool(null); else if (Ann.sel) annSelect(null); else annClose(); return true; }
+  if (e.key === 'Escape') { if (Ann.fix) { Ann.fix = null; annView.classList.remove('edit'); $('#annHint').textContent = ''; annSetTool(null); } else if (Ann.stage) { Ann.stage = null; Ann.cursorPt = null; $('#annHint').textContent = ANN_TYPES[Ann.tool].hint; paintAnnotations(); } else if (Ann.tool) annSetTool(null); else if (Ann.sel) annSelect(null); else annClose(); return true; }
   return false;
 });
 video.addEventListener('pause', annKick);

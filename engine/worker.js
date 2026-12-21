@@ -304,14 +304,21 @@ async function scan(o, progress) {
    better), the camera movement taken out, his kit and his motion telling him apart from team-mates – until he is
    lost, two players of the same kit overlap and it is not clear which is which, the camera cuts, he leaves the
    picture, or the next keyframe the analyst set himself is reached. The analyst checks and clicks again there. */
-let followCancelled = false, followSession = null;
+let followCancelled = false, followSession = null, followSessionP = null, runQ = Promise.resolve();
+// one warm model for FOLLOW and the picture look (3.5); a look asked for while following waits for the running step
+async function warmSession(ort, o) {
+  if (followSession && followSession.model === o.model && followSession.prefer === o.prefer) return followSession;
+  if (!followSessionP || followSessionP.model !== o.model || followSessionP.prefer !== o.prefer) {
+    const p = createSession(ort, o.model, o.prefer).then(s => (followSession = { session: s.session, provider: s.provider, model: o.model, prefer: o.prefer }));
+    followSessionP = Object.assign(p, { model: o.model, prefer: o.prefer });
+    p.catch(() => { followSessionP = null; });
+  }
+  return followSessionP;
+}
+const runModel = (session, feeds) => (runQ = runQ.then(() => session.run(feeds), () => session.run(feeds)));
 async function follow(o, emit) {
   const ort = require('onnxruntime-node');
-  if (!followSession || followSession.model !== o.model || followSession.prefer !== o.prefer) {
-    const s = await createSession(ort, o.model, o.prefer);
-    followSession = { session: s.session, provider: s.provider, model: o.model, prefer: o.prefer };
-  }
-  const { session } = followSession;
+  const { session } = await warmSession(ort, o);
   const fps = o.fps || 25, stride = Math.max(1, o.stride || 2), perSec = fps / stride;
   // read at the video's own size (up to 1920 wide): the window around the player is cut from it. The window is
   // shown to the model a third bigger than it is (small players are found better); the small 640 x 384 model
@@ -328,7 +335,7 @@ async function follow(o, emit) {
   const look = async (big, cx, cy) => {
     const zx = Math.max(0, Math.min(rw - cw, cx - cw / 2)), zy = Math.max(0, Math.min(rh - ch, cy - ch / 2));
     resample(big, rw, rh, zx, zy, cw, ch, MW, MH, tensor, true, MW, MH);
-    const out = (await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', tensor, [1, 3, MH, MW]) }))[session.outputNames[0]];
+    const out = (await runModel(session, { [session.inputNames[0]]: new ort.Tensor('float32', tensor, [1, 3, MH, MW]) }))[session.outputNames[0]];
     const f = cw / MW;
     return decode(out, out.dims[2], { personConf: 0.15, ballConf: 2 }).people
       .map(d => ({ box: [zx + d.box[0] * f, zy + d.box[1] * f, d.box[2] * f, d.box[3] * f], conf: d.conf }))
@@ -415,12 +422,65 @@ async function follow(o, emit) {
     last: pts.length ? pts[pts.length - 1].t : null, camera: camK, provider: followSession.provider, frames: k };
 }
 
+/* ---------------------------------------------------------------- PLAYERS ON ONE PICTURE (3.5)
+   For drawing (and tracking by hand) the analyst sees a box on every person on the pitch in the picture that is on
+   the screen – the window sends that picture itself, so the boxes belong to exactly that frame. It is looked at in
+   overlapping tiles (small players far away are found much better) plus once as a whole (players close to the
+   camera, bigger than a tile's overlap). Shares the warm model of FOLLOW. */
+async function detectFrame(o) {
+  const ort = require('onnxruntime-node');
+  const { session } = await warmSession(ort, o), t0 = Date.now();
+  const MW = o.inW || IN_W, MH = o.inH || IN_H, w = o.w, h = o.h, src = o.pixels;
+  // the window sends RGBA (a canvas); the model helpers read RGB
+  const rgb = Buffer.alloc(w * h * 3);
+  for (let i = 0, j = 0; i < w * h * 4; i += 4, j += 3) { rgb[j] = src[i]; rgb[j + 1] = src[i + 1]; rgb[j + 2] = src[i + 2]; }
+  const tensor = new Float32Array(3 * MW * MH), tiles = [];
+  // tiles a little more than half the picture wide (the model's shape), side by side and above each other
+  if (w > MW * 1.2) {
+    let cw = Math.round(w * 0.56), ch = Math.round(cw * MH / MW);
+    if (ch > h) { ch = h; cw = Math.round(ch * MW / MH); }
+    const nx = Math.max(1, Math.ceil((w - cw) / (cw * 0.8)) + 1), ny = Math.max(1, Math.ceil((h - ch) / (ch * 0.8)) + 1);
+    for (let iy = 0; iy < ny; iy++) for (let ix = 0; ix < nx; ix++)
+      tiles.push([nx > 1 ? Math.round((w - cw) * ix / (nx - 1)) : 0, ny > 1 ? Math.round((h - ch) * iy / (ny - 1)) : 0, Math.min(cw, w), Math.min(ch, h), true]);
+  }
+  tiles.push([0, 0, w, h, false]);
+  let all = [];
+  const whole = [];
+  for (const [zx, zy, cw, ch, cut] of tiles) {
+    resample(rgb, w, h, zx, zy, cw, ch, MW, MH, tensor, true, MW, MH);
+    const out = (await runModel(session, { [session.inputNames[0]]: new ort.Tensor('float32', tensor, [1, 3, MH, MW]) }))[session.outputNames[0]];
+    const fx = cw / MW, fy = ch / MH;
+    decode(out, out.dims[2], { personConf: 0.2, ballConf: 2 }).people.forEach(d => {
+      const box = [zx + d.box[0] * fx, zy + d.box[1] * fy, d.box[2] * fx, d.box[3] * fy];
+      // a person cut by the edge of a tile (not of the picture) is whole in another tile or in the full look
+      if (cut && ((box[0] < zx + 2 && zx > 0) || (box[1] < zy + 2 && zy > 0) || (box[0] + box[2] > zx + cw - 2 && zx + cw < w) || (box[1] + box[3] > zy + ch - 2 && zy + ch < h))) return;
+      (cut ? all : whole).push({ box, conf: d.conf });
+    });
+  }
+  // the whole picture at low resolution often puts one box round two players standing close: its boxes are only
+  // added where the closer looks found nobody (big players near the camera, cut by every tile)
+  const ovl = (a, b) => { const x1 = Math.max(a[0], b[0]), y1 = Math.max(a[1], b[1]), x2 = Math.min(a[0] + a[2], b[0] + b[2]), y2 = Math.min(a[1] + a[3], b[1] + b[3]); return Math.max(0, x2 - x1) * Math.max(0, y2 - y1); };
+  if (tiles.length > 1) whole.forEach(d => { if (!all.some(e => ovl(d.box, e.box) > 0.3 * e.box[2] * e.box[3])) all.push(d); });
+  else all = whole;
+  all = nms(all, 0.45).filter(d => d.box[3] >= 10 && grassAround(rgb, w, h, d.box) >= 0.2);
+  // a box that holds two others (two players in one box) goes
+  all = all.filter(d => all.filter(e => e !== d && ovl(d.box, e.box) > 0.75 * e.box[2] * e.box[3]).length < 2);
+  return { ok: true, w, h, ms: Date.now() - t0, tiles: tiles.length, provider: followSession.provider,
+    boxes: all.map(d => { const k = kitOf(rgb, w, h, d.box);
+      return { x: d.box[0] / w, y: d.box[1] / h, w: d.box[2] / w, h: d.box[3] / h, conf: Math.round(d.conf * 100) / 100, shirt: k ? k.shirt.map(Math.round) : null }; }) };
+}
+
 // Electron background process
 if (process.parentPort) {
   process.parentPort.on('message', async e => {
     const m = e.data || {};
     if (m.cmd === 'cancel') { cancelled = true; return; }
     if (m.cmd === 'fcancel') { followCancelled = true; return; }
+    if (m.cmd === 'detect') {
+      try { const r = await detectFrame(m.opts); process.parentPort.postMessage({ type: 'ddone', id: m.id, result: r }); }
+      catch (err) { process.parentPort.postMessage({ type: 'ddone', id: m.id, result: { ok: false, error: String(err && err.message || err) } }); }
+      return;
+    }
     if (m.cmd === 'follow') {
       followCancelled = false;
       try { const r = await follow(m.opts, x => process.parentPort.postMessage(x)); process.parentPort.postMessage({ type: 'fdone', result: r }); }
@@ -448,7 +508,14 @@ if (process.parentPort) {
   try { execFileSync(ff, ['-hide_banner', '-i', video]); } catch (e) { info = String(e.stderr || ''); }
   const wh = /, (\d{2,5})x(\d{2,5})[ ,\[]/.exec(info), fpsm = /([\d.]+) fps/.exec(info), dm = /Duration: (\d+):(\d+):([\d.]+)/.exec(info);
   const dur = duration ? Number(duration) : (dm ? Number(dm[1]) * 3600 + Number(dm[2]) * 60 + Number(dm[3]) : 10);
-  if (process.env.FOLLOW) {   // FOLLOW=x,y (feet, fractions of the frame) [STOPAT=t]
+  if (process.env.DETECT) {   // DETECT=1: the boxes on the picture at <start> (as the window asks for them)
+    const W = Math.min(Number(wh[1]), 1920) & ~1, H = Math.round(W * Number(wh[2]) / Number(wh[1]) / 2) * 2;
+    const raw = execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-ss', String(start), '-i', video, '-frames:v', '1', '-vf', `scale=${W}:${H}`, '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'], { maxBuffer: 64 << 20 });
+    const small = /_640/.test(model);
+    detectFrame({ pixels: raw, w: W, h: H, model, inW: small ? 640 : 1280, inH: small ? 384 : 736 })
+      .then(r => { fs.writeFileSync(out, JSON.stringify(r)); console.error(`${r.boxes.length} people in ${r.ms} ms (${r.tiles} looks, ${r.provider})`); })
+      .catch(e => { console.error('FAILED', e); process.exit(1); });
+  } else if (process.env.FOLLOW) {   // FOLLOW=x,y (feet, fractions of the frame) [STOPAT=t]
     const [fx, fy] = process.env.FOLLOW.split(',').map(Number);
     follow({ ffmpeg: ff, video, t: Number(start), x: fx, y: fy, maxSec: dur, inW: /_640/.test(model) ? 640 : 1280, inH: /_640/.test(model) ? 384 : 736, srcW: Number(wh[1]), srcH: Number(wh[2]), fps: Number(fpsm[1]), model, stride: Number(stride), stopAt: process.env.STOPAT ? Number(process.env.STOPAT) : null },
       m => { if (m.type === 'fpoints') process.stderr.write(`\r${m.points[m.points.length - 1].t.toFixed(2)} s   `); })
@@ -466,4 +533,4 @@ if (process.parentPort) {
     .catch(e => { console.error('FAILED', e); process.exit(1); });
 }
 
-module.exports = { analyse, scan, follow, shotType };
+module.exports = { analyse, scan, follow, detectFrame, shotType };

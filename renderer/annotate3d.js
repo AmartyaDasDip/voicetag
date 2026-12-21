@@ -90,7 +90,14 @@ function a3Label(col, size = 0.032, dark = true) {
 const a3W = m => v3W(m[0], m[1]);
 
 /* ---------------------------------------------------------------- one annotation = one cached object */
-function a3Key(a) { return [a.type, a.color, (a.tracks || []).join(','), a.text || '', a.fill ? 1 : 0, a.team || '', (a.zone || []).join(','), a.t0, a.t1].join('|'); }
+function a3Key(a) { return [a.type, a.color, (a.tracks || []).join(','), a.text || '', a.fill ? 1 : 0, a.team || '', (a.zone || []).join(','), a.t0, a.t1, JSON.stringify(a.opt || {}), JSON.stringify(a.pt || null)].join('|'); }
+// a flat ring of a shape around (0, 0) (3.5): outer and inner outline of annShapePts, in the plane a3Flat lays down
+function a3ShapeRing(shape, R, inner) {
+  const T = V3.T, o = annShapePts([0, 0], R, shape), i = annShapePts([0, 0], R * inner, shape);
+  const sh = new T.Shape(); o.forEach(([x, y], k) => k ? sh.lineTo(x, -y) : sh.moveTo(x, -y)); sh.closePath();
+  const hole = new T.Shape(); i.slice().reverse().forEach(([x, y], k) => k ? hole.lineTo(x, -y) : hole.moveTo(x, -y)); hole.closePath(); sh.holes.push(hole);
+  return new T.ShapeGeometry(sh);
+}
 function a3Build(a) {
   const T = V3.T, X = a3Textures(), col = a.color || '#ffd23b', g = new T.Group(), o = { a, g, key: a3Key(a), parts: {}, mats: [] };
   const M = (opts) => { const m = a3Mat(col, opts); o.mats.push(m); return m; };
@@ -142,6 +149,32 @@ function a3Build(a) {
     add('wall', new T.Mesh(a3Curtain(corners, 1.6, true), M({ map: X.wall, blending: T.AdditiveBlending, opacity: 0.75 })));
     corners.forEach(([x, z], i) => { const p = add('post' + i, new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 2.2, 8), M({}))); p.position.set(x, 1.1, z); });
     if (a.text) { o.label = a3Label(col, 0.042, false); o.label.set(a.text, col); o.label.sp.position.set((ax + bx) / 2, 2.2, (az + bz) / 2); g.add(o.label.sp); }
+  } else if (a.type === 'ring' || a.type === 'glow' || a.type === 'speed' || a.type === 'lens') {
+    // 3.5: a ring of its shape on the grass; a glow pool (highlight), a marker over the head (ring), the speed reading
+    const shape = a.type === 'ring' ? annOpt(a, 'shape') : 'circle', R = a.type === 'ring' ? 0.95 * annOpt(a, 'size') : 0.8;
+    add('ring', a3Flat(a3ShapeRing(shape, R, 0.78), M({ ground: true }), 0.05));
+    if (a.type === 'ring') add('inner', a3Flat(a3ShapeRing(shape, R * 0.7, 0.9), M({ ground: true, color: annOpt(a, 'col2') || '#ffffff' }), 0.05));
+    if (a.type === 'glow' || a.type === 'ring') add('pool', a3Flat(new T.CircleGeometry(R * 1.5, 40), M({ map: X.glow, blending: T.AdditiveBlending, ground: true, opacity: a.type === 'glow' ? 0.9 : 0.45 }), 0.04));
+    if (a.type === 'lens') { const dr = X.dring.clone(); dr.needsUpdate = true; o.tex = [dr]; add('dring', a3Flat(new T.RingGeometry(1.1, 1.3, 48), M({ map: dr, ground: true }), 0.05)); }
+    if (a.type === 'ring' && annOpt(a, 'pointer') !== 'none') {
+      if (annOpt(a, 'pointer') === 'arrow') { const mk = add('marker', new T.Mesh(new T.ConeGeometry(0.32, 0.62, 4), M({ transparent: false }))); mk.rotation.x = Math.PI; mk.material.depthWrite = true; }
+      else { o.label = a3Label(col, 0.032); g.add(o.label.sp); }
+    }
+    if (a.type === 'speed') { o.label = a3Label(col, 0.034); g.add(o.label.sp); }
+  } else if (a.type === 'ghost') {
+    add('line', new T.Mesh(new T.BufferGeometry(), M({ ground: true, map: X.dash })));
+    add('ring', a3Flat(new T.RingGeometry(0.6, 0.8, 40), M({ ground: true }), 0.05));
+    const fig = add('fig', new T.Mesh(new T.CapsuleGeometry(0.28, 1.15, 4, 12), M({ opacity: 0.45 }))); fig.position.y = 0.88;
+    if (a.text) { o.label = a3Label(col, 0.03); o.label.set(a.text, col); g.add(o.label.sp); }
+  } else if (a.type === 'vision') {
+    add('cone', new T.Mesh(new T.BufferGeometry(), M({ ground: true, opacity: 0.38 })));
+    add('edge', new T.Mesh(new T.BufferGeometry(), M({ ground: true })));
+  } else if (a.type === 'arrow') {
+    add('path', new T.Mesh(new T.BufferGeometry(), M({})));
+    add('shadow', new T.Mesh(new T.BufferGeometry(), M({ ground: true, opacity: 0.3, color: '#000000' })));
+    const sh = new T.Shape(); sh.moveTo(0.95, 0); sh.lineTo(-0.55, 0.8); sh.lineTo(-0.2, 0); sh.lineTo(-0.55, -0.8); sh.closePath();
+    add('head', a3Flat(new T.ShapeGeometry(sh), M({ ground: true }), 0.07));
+    if (a.text) { o.label = a3Label(col, 0.03); o.label.set(a.text, col); g.add(o.label.sp); }
   } else if (a.type === 'offside') {
     add('line', new T.Mesh(new T.BufferGeometry(), M({ ground: true })));
     add('band', new T.Mesh(new T.BufferGeometry(), M({ opacity: 0.35, ground: true })));
@@ -272,6 +305,49 @@ function a3Update(o, a, t, clk, al, spot) {
     P.wall.material.userData.base = 0.6 + 0.15 * Math.sin(clk * 2.5);
     return;
   }
+  if (a.type === 'ring' || a.type === 'glow' || a.type === 'speed' || a.type === 'lens') {
+    const p = a3Pos(a.tracks[0], t); if (!p) { o.g.visible = false; return; }
+    const [x, z] = a3W(p.m), gr = annGrow(a, t, 0.45); o.g.position.set(x, 0, z);
+    P.ring.scale.setScalar(0.55 + 0.45 * gr); if (P.inner) P.inner.scale.setScalar(0.55 + 0.45 * gr);
+    if (P.pool) P.pool.material.userData.base = (a.type === 'glow' ? 0.75 : 0.35) + 0.15 * Math.sin(clk * 3);
+    if (P.dring) P.dring.rotation.z = clk * 0.8;
+    if (P.marker) { P.marker.position.y = 2.75 + Math.abs(Math.sin(clk * 3)) * 0.35; P.marker.rotation.y = clk * 2; }
+    if (a.type === 'ring' && o.label) { o.label.set(annOpt(a, 'pointer') === 'number' ? trackShort(annTrack(a.tracks[0])) : a.text || trackLabel(annTrack(a.tracks[0])), col); o.label.sp.position.set(0, 2.7, 0); }
+    if (a.type === 'glow') spot.set(a.tracks[0], { col, k: 0.6 * al });
+    if (a.type === 'speed') { const v = annSpeedAt(annTrack(a.tracks[0]), t); o.label.set(v == null ? '…' : annSpeedTxt(v, annOpt(a, 'unit')), col); o.label.sp.position.set(0, 2.8, 0); }
+    return;
+  }
+  if (a.type === 'ghost') {
+    const p = a3Pos(a.tracks[0], t), q = a.pt && a.pt.m; if (!p || !q) { o.g.visible = false; return; }
+    const A = a3W(p.m), B = a3W(q), gr = annGrow(a, t, 0.6), E = [A[0] + (B[0] - A[0]) * gr, A[1] + (B[1] - A[1]) * gr];
+    a3SetGeo(P.line, a3Ribbon([A, E], 0.16, 0.06, 1.2)); P.line.material.map.offset.x = -clk;
+    P.ring.position.set(B[0], 0.05, B[1]); P.fig.position.set(B[0], 0.88, B[1]); P.fig.material.userData.base = 0.45 * gr;
+    if (o.label) o.label.sp.position.set(B[0], 2.4, B[1]);
+    return;
+  }
+  if (a.type === 'vision') {
+    const p = a3Pos(a.tracks[0], t), q = annVisionTarget(a, t, annGeo(t)); if (!p || !q || !q.m) { o.g.visible = false; return; }
+    const half = (annOpt(a, 'angle') || 36) / 2 * Math.PI / 180, dx = q.m[0] - p.m[0], dy = q.m[1] - p.m[1], len = (annOpt(a, 'len') || Math.max(8, Math.hypot(dx, dy) * 1.05)) * annGrow(a, t, 0.6), an = Math.atan2(dy, dx);
+    const pts = [p.m]; for (let k = 0; k <= 16; k++) { const b = an - half + 2 * half * k / 16; pts.push([p.m[0] + Math.cos(b) * len, p.m[1] + Math.sin(b) * len]); }
+    const W3 = pts.map(a3W), sh = new T.Shape(); W3.forEach(([x, z], i) => i ? sh.lineTo(x, -z) : sh.moveTo(x, -z));
+    const fg = new T.ShapeGeometry(sh); fg.rotateX(-Math.PI / 2); fg.translate(0, 0.04, 0); a3SetGeo(P.cone, fg);
+    a3SetGeo(P.edge, a3Ribbon(W3, 0.12, 0.05, 1, true));
+    return;
+  }
+  if (a.type === 'arrow') {
+    const ar = annArrowPts(a, t, annGeo(t)); if (!ar || !ar.useM) { o.g.visible = false; return; }
+    const gr = annGrow(a, t, 0.7), vis = ar.pts.filter(q => q.s <= gr + 1e-6); if (vis.length < 2) { o.g.visible = false; return; }
+    const W3 = vis.map(q => a3W(q.v)), lift = Number(annOpt(a, 'lift')) || 0, wid = 0.3 * (annOpt(a, 'width') || 1);
+    if (lift > 0) {
+      const curve = new T.CatmullRomCurve3(vis.map((q, i) => new T.Vector3(W3[i][0], 0.12 + 4 * lift * q.s * (1 - q.s), W3[i][1])));
+      a3SetGeo(P.path, new T.TubeGeometry(curve, 48, wid * 0.4, 8)); a3SetGeo(P.shadow, a3Ribbon(W3, wid, 0.04)); P.shadow.visible = true;
+    } else { a3SetGeo(P.path, a3Ribbon(W3, wid, 0.06)); P.shadow.visible = false; }
+    const e = W3[W3.length - 1]; let b = W3[Math.max(0, W3.length - 2)];
+    for (let k = W3.length - 2; k >= 0; k--) { b = W3[k]; if (Math.hypot(e[0] - b[0], e[1] - b[1]) > 0.8) break; }
+    P.head.position.set(e[0], 0.07, e[1]); P.head.rotation.z = Math.atan2(-(e[1] - b[1]), e[0] - b[0]); P.head.scale.setScalar(annOpt(a, 'width') || 1);
+    if (o.label) { const m = W3[Math.floor(W3.length / 2)]; o.label.sp.position.set(m[0], 1.4 + lift, m[1]); }
+    return;
+  }
   if (a.type === 'offside') {
     const off = annOffside(a, t); if (!off) { o.g.visible = false; return; }
     const { W } = pitchDims(), gr = annGrow(a, t, 0.6), [x] = a3W([off.x, 0]), z0 = -W / 2, z1 = z0 + W * gr;
@@ -290,6 +366,8 @@ function annWorldBox(t) {
     if (a.type === 'offside') { const o = annOffside(a, t); if (o) { const [x] = a3W([o.x, 0]); pts.push([x, -10], [x, 10]); } return; }
     if (a.type === 'backline') { const b = annBackLine(a, t); if (b) b.nodes.forEach(n => pts.push(a3W(n.p.m))); return; }
     if (a.type === 'run') { const p = annRunPath(a); if (p) p.filter(q => q.m).forEach(q => pts.push(a3W(q.m))); return; }
+    if (a.type === 'arrow') { (a.pts || []).forEach(q => { if (q && q.m) pts.push(a3W(q.m)); }); return; }
+    if (a.pt && a.pt.m) pts.push(a3W(a.pt.m));
     a.tracks.forEach(id => { const p = a3Pos(id, t); if (p) pts.push(a3W(p.m)); });
   });
   if (!pts.length) return null;
@@ -325,13 +403,21 @@ function annotate3dPointer(type, e, cv) {
     let ann = null; if (!tk && Ann.on && !Ann.tool) ann = a3PickAnn(e, cv);
     if (id !== (A3.hover && A3.hover.id) || ann !== A3.hoverAnn) { A3.hover = tk ? { id, x: e.clientX, y: e.clientY } : null; A3.hoverAnn = ann; V3.dirty = true; }
     if (A3.hover) { A3.hover.x = e.clientX; A3.hover.y = e.clientY; V3.dirty = true; }
-    if (Ann.on && Ann.tool && Ann.tool !== 'zone') { Ann.hover = id; }
-    cv.style.cursor = Ann.on && Ann.tool === 'zone' ? 'crosshair' : tk || ann ? 'pointer' : 'grab';
+    if (Ann.on && Ann.tool && Ann.tool !== 'zone' && Ann.tool !== 'arrow') { Ann.hover = id; }
+    cv.style.cursor = Ann.on && (Ann.tool === 'zone' || Ann.tool === 'arrow' || (Ann.stage && Ann.stage.where)) ? 'crosshair' : tk || ann ? 'pointer' : 'grab';
     return false;
   }
   if (type === 'down') {
     if (e.button !== 0) return false;
-    if (Ann.on && Ann.tool === 'zone') { const g = a3Ground(a3Ray(e, cv)); if (!g) return false; A3.zoneDrag = { a: g, b: g.clone() }; return true; }
+    if (Ann.on && (Ann.tool === 'zone' || Ann.tool === 'arrow')) { const g = a3Ground(a3Ray(e, cv)); if (!g) return false; A3.zoneDrag = { a: g, b: g.clone(), arrow: Ann.tool === 'arrow' }; return true; }
+    // 3.5: the second click of a ghost / vision cone: a spot on the grass (or, for the vision cone, a player)
+    if (Ann.on && Ann.stage && Ann.stage.where) {
+      const tk2 = Ann.tool === 'vision' ? a3PickTrack(e, cv) : null, { L, W } = pitchDims();
+      const st = Ann.stage, type = Ann.tool; Ann.stage = null;
+      if (tk2 && tk2.id !== st.tracks[0]) annAdd({ type, tracks: [st.tracks[0], tk2.id], text: '' });
+      else { const g = a3Ground(a3Ray(e, cv)); if (!g) { Ann.stage = st; return true; } annAdd({ type, tracks: st.tracks.slice(), pt: { m: [Math.round((g.x + L / 2) * 100) / 100, Math.round((g.z + W / 2) * 100) / 100] }, text: '' }); }
+      $('#annHint').textContent = ANN_TYPES[type].hint; V3.dirty = true; return true;
+    }
     if (Ann.on && Ann.tool) { const tk = a3PickTrack(e, cv); if (tk) { annPickTrack(tk); V3.dirty = true; return true; } toast('Click a player figure', 'bad', 1500); return true; }
     return false;
   }
@@ -339,7 +425,8 @@ function annotate3dPointer(type, e, cv) {
   if (type === 'up' && A3.zoneDrag) {
     const d = A3.zoneDrag; A3.zoneDrag = null; const { L, W } = pitchDims();
     const xs = [d.a.x, d.b.x].map(v => v + L / 2), ys = [d.a.z, d.b.z].map(v => v + W / 2);
-    if (Math.abs(xs[0] - xs[1]) > 1 && Math.abs(ys[0] - ys[1]) > 1) annAddZone(annPitchBox(xs, ys));
+    if (d.arrow) { if (Math.hypot(xs[0] - xs[1], ys[0] - ys[1]) > 1.5) annAdd({ type: 'arrow', tracks: [], pts: [{ m: [xs[0], ys[0]].map(v => Math.round(v * 100) / 100) }, { m: [xs[1], ys[1]].map(v => Math.round(v * 100) / 100) }], text: '' }); }
+    else if (Math.abs(xs[0] - xs[1]) > 1 && Math.abs(ys[0] - ys[1]) > 1) annAddZone(annPitchBox(xs, ys));
     V3.dirty = true; return true;
   }
   // a click (no drag): select an annotation, or the player
@@ -357,7 +444,8 @@ function annotate3dHud(x, w, h) {
   if (A3.zoneDrag) {
     const T = V3.T, pr = v => { const q = v.clone().project(V3.camera); return [(q.x + 1) / 2 * w, (1 - q.y) / 2 * h]; };
     const a = A3.zoneDrag.a, b = A3.zoneDrag.b, C = [new T.Vector3(a.x, 0, a.z), new T.Vector3(b.x, 0, a.z), new T.Vector3(b.x, 0, b.z), new T.Vector3(a.x, 0, b.z)].map(pr);
-    x.save(); x.beginPath(); C.forEach(([px, py], i) => i ? x.lineTo(px, py) : x.moveTo(px, py)); x.closePath(); x.fillStyle = hexA(Ann.color, 0.2); x.fill(); x.setLineDash([8, 5]); x.lineWidth = 2; x.strokeStyle = Ann.color; x.stroke(); x.restore();
+    if (A3.zoneDrag.arrow) { const P = [C[0], C[2]]; x.save(); x.setLineDash([8, 5]); x.lineWidth = 3; x.strokeStyle = Ann.color; x.beginPath(); x.moveTo(P[0][0], P[0][1]); x.lineTo(P[1][0], P[1][1]); x.stroke(); x.setLineDash([]); annArrowHead(x, P[0][0], P[0][1], P[1][0], P[1][1], 16, Ann.color); x.restore(); }
+    else { x.save(); x.beginPath(); C.forEach(([px, py], i) => i ? x.lineTo(px, py) : x.moveTo(px, py)); x.closePath(); x.fillStyle = hexA(Ann.color, 0.2); x.fill(); x.setLineDash([8, 5]); x.lineWidth = 2; x.strokeStyle = Ann.color; x.stroke(); x.restore(); }
   }
   if (A3.hover) {
     const tk = annTrack(A3.hover.id); if (!tk) return;
