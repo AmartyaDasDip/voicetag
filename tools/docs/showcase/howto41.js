@@ -30,8 +30,8 @@ const LINES = [
     async c => { await c.fresh(); await c.tool('chain'); await c.boxes(); for (const id of c.P.line) await c.clickPlayer(id, 7); await c.keycap('Enter', true); await c.play(2.2); }),
   L('Distance: click two players. It shows how far apart they are, live, in metres.', 'Distance: দুজন প্লেয়ারে ক্লিক করুন – তাদের মাঝের দূরত্ব মিটারে লাইভ দেখায়।',
     async c => { await c.fresh(); await c.tool('link'); await c.boxes(); for (const id of c.P.dist) await c.clickPlayer(id, 7); await c.play(1.8); }),
-  L('Zone: drag on the pitch. It stays on the grass when the camera moves. More shapes are under the tools.', 'Zone: মাঠে টেনে আঁকুন – ক্যামেরা নড়লেও জোন মাঠেই থাকে। আরো শেপ টুলের নিচে আছে।',
-    async c => { await c.fresh(); await c.tool('zone'); await c.dragPitch(c.P.zone[0], c.P.zone[1]); await c.play(2.0); await c.hl('#annBar .ashapes', 18); }),
+  L('Zone: drag on the pitch, then type a name or a number for it. It stays on the grass when the camera moves, and more shapes are under the tools.', 'Zone: মাঠে টেনে আঁকুন, তারপর একটা নাম বা নম্বর লিখুন – ক্যামেরা নড়লেও জোন মাঠেই থাকে, আরো শেপ টুলের নিচে আছে।',
+    async c => { await c.fresh(); await c.tool('zone'); await c.dragPitch(c.P.zone[0], c.P.zone[1]); await c.zoom('wide'); await c.dialogType('1'); await c.zoom('pic'); await c.play(2.0); await c.hl('#annBar .ashapes', 18); }),
   L('Arrow: drag from where to where, for a pass or a run. The gear button makes it curved, dashed or in the air.', 'Arrow: যেখান থেকে যেখানে টেনে আঁকুন – পাস বা রান। ⚙ দিয়ে বাঁকা, ড্যাশ বা হাওয়ায় করা যায়।',
     async c => { await c.fresh(); await c.tool('arrow'); await c.dragPitch(c.P.arrow[0], c.P.arrow[1]); await c.play(1.8); }),
   L('Offside: click any player of the defending team. The line follows their last defender.', 'Offside: ডিফেন্ড করা দলের যেকোনো প্লেয়ারে ক্লিক করুন – লাইনটা তাদের শেষ ডিফেন্ডারকে ফলো করে।',
@@ -43,7 +43,7 @@ const LINES = [
   L('Use several graphics together. They play with the video, and the export saves them into your clips.', 'কয়েকটা গ্রাফিক্স একসাথে ব্যবহার করুন – ভিডিওর সাথে চলে, আর এক্সপোর্ট করলে ক্লিপে সেভ হয়।',
     async c => { await c.zoom('pic'); await c.restore(['ring', 'chain', 'zone', 'arrow', 'caption']); await c.play(3.2); }),
   L('For a tactic board, press Board. Draw a run, press Plus Step, and press play to animate it.', 'ট্যাকটিক বোর্ডের জন্য Board চাপুন – একটা রান আঁকুন, “＋ Step” চাপুন, তারপর ▶ – অ্যানিমেশন হয়ে যাবে।',
-    async c => { await c.fresh(); await c.zoom('full'); await c.clickSel('#annBoard'); await c.boardIn(); await c.boardRun(); }, { say: 'For a tactic board, press Board. Draw a run, press plus step, and press play to animate it.' }),
+    async c => { await c.fresh(); await c.zoom('full'); await c.ev(() => { BRD.raf = -1; }); await c.clickSel('#annBoard'); await c.boardIn(); await c.boardRun(); }, { say: 'For a tactic board, press Board. Draw a run, press plus step, and press play to animate it.' }),
   L('Back to video brings you back into the picture.', '“Back to video” আবার ভিডিওতে ফিরিয়ে আনে।',
     async c => { await c.boardBack(); }),
   L("That's how the graphics work. Enjoy your analysis.", 'এই হলো গ্রাফিক্স বানানোর নিয়ম। ভালো বিশ্লেষণ হোক!', async c => { c.crop('full'); await c.card('TACTIQ ANALYST 4.1', 'Enjoy your analysis', 'ভালো বিশ্লেষণ হোক!'); await c.hold(FPS); })
@@ -63,7 +63,8 @@ const BN_FONT = fs.readFileSync(path.join(REPO, 'tools', 'docs', 'tutorial-long'
 
 (async () => {
   fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(path.join(OUT, 's'), { recursive: true });
-  const h = await launch({ args: ['--force-device-scale-factor=' + DPR] }); const page = h.page, ev = h.ev, wait = h.wait;
+  // a fresh profile every time (a run that was stopped would leave the app's "did not close properly" question)
+  const h = await launch({ userData: path.join(OUT, 'profile'), args: ['--force-device-scale-factor=' + DPR] }); const page = h.page, ev = h.ev, wait = h.wait;
   const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
   const film = { frames: [], lines: [] };
   try {
@@ -117,7 +118,7 @@ const BN_FONT = fs.readFileSync(path.join(REPO, 'tools', 'docs', 'tutorial-long'
     const snap = async () => { await shot(); push(); };
     let cx = 800, cy = 450;
     const ctx = {
-      P: null,
+      P: null, ev,
       crop(name) { crop = name; cropBox = CROPS[name].slice(); },
       async zoom(name, n = 12) { const A = cropBox.slice(), B = CROPS[name]; crop = name; if (!last) await shot(); for (let i = 1; i <= n; i++) { const k = i / n, e = k * k * (3 - 2 * k); cropBox = A.map((v, j) => v + (B[j] - v) * e); push(); } cropBox = B.slice(); },
       async hold(n) { if (!last) await shot(); else await shot(); push(n); },
@@ -161,10 +162,10 @@ const BN_FONT = fs.readFileSync(path.join(REPO, 'tools', 'docs', 'tutorial-long'
       async esc() { await page.keyboard.press('Escape'); await wait(200); await ctx.hold(4); },
       // the video plays (frame by frame, the graphics with their animation as in a saved video)
       async play(sec) {
-        await ev(() => { annSetTool(null); Ann.exporting = { film: true }; });
+        await ev(() => { annSetTool(null); Ann.exporting = { film: true }; $('#annBar').classList.add('dim'); $('#annInfo').classList.add('dim'); });
         const n = Math.round(sec * FPS);
         for (let i = 0; i <= n; i++) { await ev(async t => { video.currentTime = t; await new Promise(r => { const f = () => { video.removeEventListener('seeked', f); r(); }; video.addEventListener('seeked', f); setTimeout(r, 4000); }); paintAnnotations(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }, T0 + i / FPS); await snap(); }
-        await ev(() => { Ann.exporting = null; });
+        await ev(() => { Ann.exporting = null; $('#annBar').classList.remove('dim'); $('#annInfo').classList.remove('dim'); });
       },
       // a new graphic: back to the moment, the last one kept for later (shown together at the end), palette open
       saved: {},
@@ -179,8 +180,8 @@ const BN_FONT = fs.readFileSync(path.join(REPO, 'tools', 'docs', 'tutorial-long'
       // the board: its loop stopped, one 1/25 s step a frame
       async brd(n) { for (let i = 0; i < n; i++) { const on = await ev(dt => { if (!BRD.on) return false; brdTick(dt); if (!BRD.on) return false; brdRender(); brdHud(); return true; }, 1 / FPS); await snap(); if (!on) return; } },
       async boardIn() {
-        await h.waitFor(() => BRD.on && BRD.morph, 60000);
-        await ev(() => { cancelAnimationFrame(BRD.raf); BRD.raf = -1; BRD.morph.t = 0; V3.gl.setPixelRatio(1); V3.gl.setSize(BRD.sw, BRD.sh, false); v3ComposerSize(); });
+        if (!(await h.waitFor(() => BRD.on && BRD.morph, 90000))) throw new Error('the board did not open');
+        await ev(() => { if (BRD.raf > 0) cancelAnimationFrame(BRD.raf); BRD.raf = -1; BRD.morph.t = 0; V3.gl.setPixelRatio(1); V3.gl.setSize(BRD.sw, BRD.sh, false); v3ComposerSize(); });
         await ctx.brd(Math.round(FPS * 2.4)); await ctx.brd(8);
       },
       async boardRun() {
@@ -203,7 +204,8 @@ const BN_FONT = fs.readFileSync(path.join(REPO, 'tools', 'docs', 'tutorial-long'
       const ps = TR.tracks.filter(k => k.kind === 'player').map(k => { const p = annPos(k, t); return p && p.m ? { id: k.id, team: k.team, x: p.x, y: p.y, m: p.m } : null; }).filter(p => p && p.y > 0.3 && p.y < 0.85 && p.x > 0.2 && p.x < 0.85).sort((a, b) => a.x - b.x);
       const home = ps.filter(p => p.team === 'Home'), away = ps.filter(p => p.team === 'Away'), q = (a, i) => a[Math.min(a.length - 1, i)] || ps[i];
       const mid = q(home, Math.floor(home.length / 2)) || ps[3];
-      return { ring: mid.id, spot: q(home, 1).id, tag: q(home, Math.max(0, home.length - 2)).id, line: away.slice(0, 4).map(p => p.id), dist: [q(home, 0).id, q(home, 2).id], off: q(away, 0).id,
+      const G = annGround(t, annView.width, annView.height), offs = ['Home', 'Away'].map(team => { const p = ps.find(p => p.team === team); if (!p) return null; const o = annOffside({ type: 'offside', team, tracks: [p.id] }, t); const sx = o && g2s(G, o.x, 34); return sx ? { id: p.id, x: sx[0] / annView.width } : null; }).filter(o => o && o.x > 0.25 && o.x < 0.95).sort((a, b) => b.x - a.x);
+      return { ring: mid.id, spot: q(home, 1).id, tag: q(home, Math.max(0, home.length - 2)).id, line: away.slice(0, 4).map(p => p.id), dist: [q(home, 0).id, q(home, 2).id], off: (offs[0] || { id: q(away, 0).id }).id,
         zone: [[Math.round(mid.m[0]) + 3, Math.round(mid.m[1]) - 9], [Math.round(mid.m[0]) + 16, Math.round(mid.m[1]) + 4]], arrow: [[q(home, 0).m[0], q(home, 0).m[1]], [q(home, 0).m[0] + 15, q(home, 0).m[1] - 8]], n: ps.length };
     }, T0);
     log('players', JSON.stringify(ctx.P));

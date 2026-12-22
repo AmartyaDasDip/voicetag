@@ -17,6 +17,7 @@ for i, fr in enumerate(m['frames']):
     name = os.path.join(dst, '%05d.jpg' % i)
     if key in done: os.symlink(done[key], name); continue
     im = Image.open(fr['f'])
+    D = im.width / W   # the screenshots' own scale (the device scale asked for may not apply)
     x, y, w, h = fr['c']
     view = im.crop((round(x * D), round(y * D), round((x + w) * D), round((y + h) * D))).resize((W, H - BAND), Image.LANCZOS)
     band = im.crop((0, round((H - BAND) * D), round(W * D), round(H * D))).resize((W, BAND), Image.LANCZOS)

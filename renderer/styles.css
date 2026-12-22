@@ -279,6 +279,9 @@ button.chip.cutchip { border-color: #8e44ad; }
 
 /* annotation palette (3.2): a compact tool panel on the left of the video, hints and the selected annotation below */
 #annBar{position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:7;width:162px;display:flex;flex-direction:column;gap:6px;background:rgba(12,16,22,.94);border:1px solid rgba(255,210,59,.75);border-radius:12px;padding:7px;box-shadow:0 6px 24px rgba(0,0,0,.45);max-height:calc(100% - 16px);overflow-y:auto}
+#annBar.dim{opacity:.16;transition:opacity .35s}
+#annBar.dim:hover{opacity:1}
+#annInfo.dim{opacity:0;transition:opacity .35s}
 #annBar .atitle{font-size:11px;font-weight:700;color:#ffd23b;text-align:center;letter-spacing:.3px;cursor:move;user-select:none;padding:2px 0}
 #annBar .atools{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px}
 #annBar .atools button{display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 1px;border-radius:8px;min-height:38px;min-width:0}

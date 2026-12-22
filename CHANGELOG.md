@@ -1,5 +1,11 @@
 # TACTIQ ANALYST – changelog
 
+## 4.1.1 – the palette steps aside while the video plays
+
+- While the video plays, the ✨ palette fades (and its hint line is hidden), so the graphics under it – a caption
+  bar, a line or zone on the left of the picture – can be seen; it comes back under the mouse and when the video
+  stops. Found while making the how-to film of the graphics.
+
 ## 4.1.0 – the graphics as broadcast plates, the spotlight as a tall narrow column
 
 Asked for: the graphics are better since 4.0 (the glass look) but still far from Tactic Pro – improve them a lot more;

@@ -963,6 +963,7 @@ function renderHelp() {
     <ul class="small">
       <li><b>The graphics on the video as broadcast plates</b> (after RT's Tactic Pro): rings, lines, arrows and zone edges lie on the grass as thin glossy plates – a soft shadow, a visible edge, a sheen and a crisp outline; bigger rings with a turning ring of segments; chunky arrows with big heads; distances painted bigger; a zone's number stands big on the grass; a clearer offside wall.</li>
       <li><b>🔦 Spotlight</b>: a narrow column of light from the grass to the top of the picture (also in 3D and as ◎ Highlight on the tactic board).</li>
+      <li>While the video plays the ✨ palette fades, so nothing it covers is hidden – it comes back under the mouse and when the video stops (4.1.1).</li>
     </ul>
     <h3>✨ New in 4.0</h3>
     <ul class="small">

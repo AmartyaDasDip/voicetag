@@ -1231,5 +1231,9 @@ HOOKS.key.push(e => {
   return false;
 });
 video.addEventListener('pause', annKick);
+// 4.1: while the video plays the palette fades, so the graphics under it (a caption bar, a line on the left) can be
+// seen; it comes back on the mouse and when the video stops
+video.addEventListener('play', () => { $('#annBar').classList.add('dim'); $('#annInfo').classList.add('dim'); });
+video.addEventListener('pause', () => { $('#annBar').classList.remove('dim'); $('#annInfo').classList.remove('dim'); });
 video.addEventListener('seeked', () => { paintAnnotations(); annKick(); });
 window.addEventListener('resize', () => paintAnnotations());
