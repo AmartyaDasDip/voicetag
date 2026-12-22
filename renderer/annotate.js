@@ -31,7 +31,9 @@ const ANN_TYPES = {
   zoom: { name: 'Zoom', icon: '🎥', picks: 1, hint: 'Click a player – the picture zooms in on him and follows him, then zooms out again (⚙ how close). Shown while you are not drawing.' },
   // 3.6
   shape: { name: 'Team shape', icon: '⬚', picks: 1, hint: 'Click any player of a team – its outfield block is shaded, with its length and width in metres (needs the pitch calibration).' },
-  caption: { name: 'Caption', icon: '🅃', picks: 0, hint: 'Click on the video – a caption bar (lower third) with your text; “Title | smaller line” gives two lines.' }
+  caption: { name: 'Caption', icon: '🅃', picks: 0, hint: 'Click on the video – a caption bar (lower third) with your text; “Title | smaller line” gives two lines.' },
+  // 4.0 (board.js): a tactic board at this moment of the video
+  board: { name: 'Tactic board', icon: '📋', picks: 0, hint: 'A tactic board at this moment – 📋 Board opens it.' }
 };
 const Ann = { on: false, tool: null, color: '#ffd23b', picks: [], drag: null, raf: 0, exporting: null, sel: null, hover: null, hits: [], edit: null, cursor: null, stage: null, fix: null, zshape: 'rect', zpts: null };
 const ANN_SHOW = [];   // run when the palette opens
@@ -57,7 +59,7 @@ const annTrack = id => TR.tracks.find(x => x.id === id);
 // the icon of an annotation (a zone shows its shape)
 const annIcon = a => a.type === 'zone' ? ANN_ZSHAPES[annZShape(a)].icon : ANN_TYPES[a.type].icon;
 const annTeamName = a => a.team ? teamName(a.team) : '?';
-const annName = a => a.type === 'zone' ? (a.text || (annZShape(a) === 'rect' ? 'Zone' : ANN_ZSHAPES[annZShape(a)].name + ' zone')) : a.type === 'arrow' ? (a.text || 'Arrow') : a.type === 'caption' ? String(a.text || 'Caption').split('|')[0].trim() : ANN_TEAM_TYPES.has(a.type) ? `${ANN_TYPES[a.type].name} – ${annTeamName(a)}` : a.tracks.map(id => { const tk = annTrack(id); return tk ? trackLabel(tk) : '?'; }).join(' – ');
+const annName = a => a.type === 'board' ? (a.board && a.board.name || 'Tactic board') : a.type === 'zone' ? (a.text || (annZShape(a) === 'rect' ? 'Zone' : ANN_ZSHAPES[annZShape(a)].name + ' zone')) : a.type === 'arrow' ? (a.text || 'Arrow') : a.type === 'caption' ? String(a.text || 'Caption').split('|')[0].trim() : ANN_TEAM_TYPES.has(a.type) ? `${ANN_TYPES[a.type].name} – ${annTeamName(a)}` : a.tracks.map(id => { const tk = annTrack(id); return tk ? trackLabel(tk) : '?'; }).join(' – ');
 
 /* ---------------------------------------------------------------- geometry: image ↔ pitch */
 // a calibration for time t with its inverse (pitch → image); null without calibration
@@ -165,7 +167,7 @@ function annBackLine(a, t) {
 // highlight / magnifier / ghost show him
 const ANN_PAINT = { zone: 'apZoneP', run: 'apRunP', link: 'apLinksP', chain: 'apLinksP', offside: 'apOffsideP', backline: 'apBackP',
   spot: 'apSpotP', label: 'apTagP', zoom: 'annZoomNone', ring: 'apRingP', glow: 'apGlowP', lens: 'apLensP', speed: 'apSpeedP', ghost: 'apGhostP', vision: 'apVisionP', arrow: 'apArrowP',
-  shape: 'apShapeP', caption: 'apCaptionP' };
+  shape: 'apShapeP', caption: 'apCaptionP', board: 'apBoardP' };
 const ANN_NEEDS_PLAYER = new Set(['spot', 'label', 'ring', 'glow', 'lens', 'speed', 'ghost', 'vision']);
 function annZoomNone() { /* the zoom is the whole picture (annDrawZoomed) */ }
 function drawAnnotations(ctx, W, H, t, opts = {}) {
@@ -318,11 +320,11 @@ function annSvg(t) {
     let rim = '', band = '', txt = '', ring = '';
     for (let k = 0; k + 1 < pts.length; k++) {
       const A = pts[k], B = pts[k + 1], d = Math.hypot(A[0] - B[0], A[1] - B[1]), c = `x1="${A[0].toFixed(2)}" y1="${A[1].toFixed(2)}" x2="${B[0].toFixed(2)}" y2="${B[1].toFixed(2)}"`;
-      rim += `<line ${c} stroke="#000" stroke-opacity=".5" stroke-width=".95" stroke-linecap="round"/>`;
-      band += `<line ${c} stroke="${col}" stroke-width=".6" stroke-linecap="round" ${dash ? 'stroke-dasharray="1.3 .8"' : ''}/>`;
+      rim += `<line ${c} stroke="${col}" stroke-opacity=".22" stroke-width="1.7" stroke-linecap="round"/>`;
+      band += `<line ${c} stroke="${col}" stroke-width=".6" stroke-linecap="round" ${dash ? 'stroke-dasharray="1.3 .8"' : ''}/><line ${c} stroke="#ffffff" stroke-opacity=".75" stroke-width=".16" stroke-linecap="round" ${dash ? 'stroke-dasharray="1.3 .8"' : ''}/>`;
       if (labels) txt += `<text x="${((A[0] + B[0]) / 2).toFixed(2)}" y="${((A[1] + B[1]) / 2 - 1).toFixed(2)}" font-size="2.2" text-anchor="middle" fill="#fff" font-weight="700" stroke="#000" stroke-width=".45" paint-order="stroke">${fmtM(d)}</text>`;
     }
-    if (rings) pts.forEach(m => { ring += `<circle cx="${m[0].toFixed(2)}" cy="${m[1].toFixed(2)}" r="1.25" fill="${col}" fill-opacity=".22" stroke="#000" stroke-opacity=".5" stroke-width=".7"/><circle cx="${m[0].toFixed(2)}" cy="${m[1].toFixed(2)}" r="1.25" fill="none" stroke="${col}" stroke-width=".4"/>`; });
+    if (rings) pts.forEach(m => { ring += `<circle cx="${m[0].toFixed(2)}" cy="${m[1].toFixed(2)}" r="2.6" fill="${col}" fill-opacity=".14"/><circle cx="${m[0].toFixed(2)}" cy="${m[1].toFixed(2)}" r="2.4" fill="none" stroke="${col}" stroke-width=".42"/>`; });
     return rim + band + ring + txt;
   };
   list.forEach(a => {
@@ -334,7 +336,7 @@ function annSvg(t) {
       const pts = Z.P.map(q => q[0].toFixed(2) + ',' + q[1].toFixed(2)).join(' '), C = annPolyCentre(Z.P), area = annOpt(a, 'area'), edge = annOpt(a, 'edge'), pid = 'zp' + String(a.id).replace(/[^\w-]/g, '');
       const pat = area === 'hatch' || area === 'grid' ? `<defs><pattern id="${pid}" width="1.6" height="1.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width=".55" height="1.6" fill="${col}" fill-opacity=".75"/>${area === 'grid' ? '<rect width="1.6" height=".18" fill="' + col + '" fill-opacity=".75"/>' : ''}</pattern></defs>` : '';
       s += `<g opacity="${al}">${pat}<polygon points="${pts}" fill="${col}" fill-opacity="${area === 'flat' ? 0.38 : area === 'none' ? 0 : 0.14}"/>${pat ? `<polygon points="${pts}" fill="url(#${pid})"/>` : ''}`
-        + (edge !== 'none' ? `<polygon points="${pts}" fill="none" stroke="#000" stroke-opacity=".5" stroke-width=".8" stroke-linejoin="round"/><polygon points="${pts}" fill="none" stroke="${col}" stroke-width=".45" stroke-linejoin="round" ${edge === 'dashed' ? 'stroke-dasharray="1.6 1"' : ''}/>` : '')
+        + (edge !== 'none' ? `<polygon points="${pts}" fill="none" stroke="${col}" stroke-opacity=".25" stroke-width="1.4" stroke-linejoin="round"/><polygon points="${pts}" fill="none" stroke="${col}" stroke-width=".45" stroke-linejoin="round" ${edge === 'dashed' ? 'stroke-dasharray="1.6 1"' : ''}/>` : '')
         + (a.text ? `<text x="${C[0].toFixed(2)}" y="${(C[1] + 0.85).toFixed(2)}" font-size="2.5" text-anchor="middle" fill="#fff" font-weight="700" stroke="#000" stroke-width=".4" paint-order="stroke">${esc(a.text)}</text>` : '') + '</g>';
       return;
     }
@@ -461,9 +463,10 @@ function annOpen() {
   if (!Ann.on && typeof Voice !== 'undefined') setTimeout(() => Voice.refreshVocabulary(), 0);   // + the words of the new kinds
   Ann.on = true; $('#annBar').classList.remove('hidden'); $('#annInfo').classList.remove('hidden'); $('#btnAnn').classList.add('on'); annView.classList.add('live');
   annSetTool(null); annCount(); paintAnnotations(); annKick();
+  if (typeof paintTracking === 'function') paintTracking(true);
   ANN_SHOW.forEach(f => f());
 }
-function annClose() { if (Ann.on && typeof Voice !== 'undefined') setTimeout(() => Voice.refreshVocabulary(), 0); Ann.on = false; Ann.tool = null; Ann.picks = []; Ann.drag = null; Ann.hover = null; Ann.stage = null; Ann.fix = null; annSelect(null); $('#annBar').classList.add('hidden'); $('#annInfo').classList.add('hidden'); $('#annPop').classList.add('hidden'); $('#btnAnn').classList.remove('on'); annView.classList.remove('edit', 'live'); paintAnnotations(); }
+function annClose() { if (Ann.on && typeof Voice !== 'undefined') setTimeout(() => Voice.refreshVocabulary(), 0); Ann.on = false; Ann.tool = null; Ann.picks = []; Ann.drag = null; Ann.hover = null; Ann.stage = null; Ann.fix = null; annSelect(null); $('#annBar').classList.add('hidden'); $('#annInfo').classList.add('hidden'); $('#annPop').classList.add('hidden'); $('#btnAnn').classList.remove('on'); annView.classList.remove('edit', 'live'); paintAnnotations(); if (typeof paintTracking === 'function') paintTracking(true); }
 function annCount() { $('#annN').textContent = (TR.anns || []).length; }
 function annEnd(t0) {
   const v = $('#annDur').value;
@@ -725,7 +728,8 @@ function annSelBar() {
   box.innerHTML = `<span class="chip" style="background:${esc(a.color)}"></span><b>${annIcon(a)} ${esc(annName(a))}</b><span class="muted">${fmtTime(a.t0)}–${fmtTime(a.t1)}</span>
     <button class="small" id="annSelStart" title="Let it start at the current moment">⇤ start here</button><button class="small" id="annSelEnd" title="Let it end at the current moment">end here ⇥</button>
     <button class="small" id="annSelShort" title="Shorter (−1 s)">−1 s</button><button class="small" id="annSelLong" title="Longer (+1 s)">+1 s</button>
-    ${a.type !== 'run' ? `<button class="small" id="annSelText" title="Text">✎ text</button>` : ''}
+    ${a.type === 'board' ? `<button class="small primary" id="annSelBoard" title="Open this tactic board">📋 Open board</button>` : ''}
+    ${a.type !== 'run' && a.type !== 'board' ? `<button class="small" id="annSelText" title="Text">✎ text</button>` : ''}
     ${ANN_OPTS[a.type] ? `<button class="small" id="annSelStyle" title="Style: shape, lines, rings, wall, zoom …">⚙ style</button>` : ''}
     ${(a.tracks || []).length && !ANN_TEAM_TYPES.has(a.type) ? `<button class="small" id="annSelFix" title="The player is followed wrongly: click where he really is – he is followed again from there (the line shows where he runs)">🎯 fix tracking</button>` : ''}
     <button class="small danger" id="annSelDel" title="Delete (Delete key)">🗑</button><button class="small" id="annSelX" title="Deselect (Esc)">✕</button>
@@ -740,6 +744,7 @@ function annSelBar() {
   box.querySelector('#annSelX').onclick = () => annSelect(null);
   const sb = box.querySelector('#annSelStyle'); if (sb) sb.onclick = () => { const pop = $('#annPop'); if (!pop.classList.contains('hidden') && pop.dataset.for === a.id + 'style') { pop.classList.add('hidden'); return; } annStylePop(a); pop.dataset.for = a.id + 'style'; };
   const fb = box.querySelector('#annSelFix'); if (fb) fb.onclick = () => annFixStart(a);
+  const ob = box.querySelector('#annSelBoard'); if (ob) ob.onclick = () => { if (typeof brdOpen === 'function') brdOpen(a); };
   const tb = box.querySelector('#annSelText'); if (tb) tb.onclick = async () => { const v = await Dlg.ask('Text', 'Text shown with this annotation (empty = default):', a.text || ''); if (v == null) return; checkpoint(); a.text = v.trim(); annChanged(); };
 }
 function annDelete(id) {
@@ -882,7 +887,7 @@ function annListPop() {
   // the palette was moved to the right: the list opens on its left side
   const pw = pop.getBoundingClientRect().width; if (br.right + 8 + pw > window.innerWidth - 4) pop.style.left = Math.round(Math.max(4, br.left - 8 - pw)) + 'px';
   const find = id => (TR.anns || []).find(a => a.id === id);
-  pop.querySelectorAll('[data-ajump]').forEach(b => b.onclick = () => { const a = find(b.dataset.ajump); if (a) { video.pause(); video.currentTime = Math.min(a.t1, a.t0 + 0.6); annSelect(a.id); } });
+  pop.querySelectorAll('[data-ajump]').forEach(b => b.onclick = () => { const a = find(b.dataset.ajump); if (!a) return; if (a.type === 'board' && typeof brdOpen === 'function') { pop.classList.add('hidden'); video.pause(); video.currentTime = a.t0; brdOpen(a); return; } video.pause(); video.currentTime = Math.min(a.t1, a.t0 + 0.6); annSelect(a.id); });
   const len = (id, d) => { const a = find(id); if (!a) return; checkpoint(); a.t1 = Math.max(a.t0 + 0.5, Math.round((a.t1 + d) * 1000) / 1000); annChanged(); pop.classList.add('hidden'); annListPop(); };
   pop.querySelectorAll('[data-alen]').forEach(b => b.onclick = () => len(b.dataset.alen, 1));
   pop.querySelectorAll('[data-ashort]').forEach(b => b.onclick = () => len(b.dataset.ashort, -1));

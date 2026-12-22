@@ -607,8 +607,8 @@ function followProcess() {
     if (m && m.type === 'ddone') { const d = detectWait.get(m.id); if (d) { detectWait.delete(m.id); d(m.result); } return; }
     if (!m || !followBusy) return;
     const b = followBusy;
-    if (m.type === 'fpoints' || m.type === 'fprogress') { try { b.sender.send('ai-follow', m); } catch (e) { /* window closed */ } }
-    else if (m.type === 'fdone') { followBusy = null; b.resolve(m.result); }
+    if (m.type === 'fpoints' || m.type === 'fprogress' || m.type === 'mpoints' || m.type === 'mprogress') { try { b.sender.send('ai-follow', m); } catch (e) { /* window closed */ } }
+    else if (m.type === 'fdone' || m.type === 'mdone') { followBusy = null; b.resolve(m.result); }
   });
   followProc.on('exit', code => { followProc = null; detectWait.forEach(d => d({ ok: false, error: 'The AI engine stopped (code ' + code + ').' })); detectWait.clear(); if (followBusy) { const b = followBusy; followBusy = null; b.resolve({ ok: false, error: 'The AI engine stopped (code ' + code + '). ' + err.slice(-300) }); } });
   return followProc;
@@ -634,6 +634,31 @@ ipcMain.handle('ai-follow', async (e, o) => {
   });
   followIdleTimer();
   if (res && res.ok === false && res.error) logLine('error', 'ai', 'follow failed: ' + res.error);
+  return res;
+});
+// 4.0: follow the chosen players (2 – 12) in one pass over the video
+ipcMain.handle('ai-follow-many', async (e, o) => {
+  if (followBusy) return { ok: false, error: 'The AI is already following a player – wait until it has finished.' };
+  const ff = ffmpegPath();
+  if (!ff) return { ok: false, error: 'Video tools (ffmpeg) are missing.' };
+  if (!o || !o.video || !allowedMedia.has(path.resolve(o.video))) return { ok: false, error: 'Open the video first.' };
+  const seeds = (Array.isArray(o.seeds) ? o.seeds : []).slice(0, 12).map(s => ({ id: String(s.id), x: Number(s.x), y: Number(s.y) })).filter(s => s.x >= 0 && s.x <= 1 && s.y >= 0 && s.y <= 1);
+  if (!seeds.length) return { ok: false, error: 'No players chosen.' };
+  const { model, inW, inH } = followModel();
+  if (!model) return { ok: false, error: 'The AI model files are missing from this installation.' };
+  const pr = await exporter.probe(ff, o.video);
+  if (!pr.width || !pr.height) return { ok: false, error: 'Could not read the video size.' };
+  clearTimeout(followIdle);
+  let proc;
+  try { proc = followProcess(); } catch (er) { return { ok: false, error: 'Could not start the AI engine: ' + er.message }; }
+  const res = await new Promise(resolve => {
+    followBusy = { sender: e.sender, resolve };
+    proc.postMessage({ cmd: 'followMany', opts: { ffmpeg: ff, video: o.video, t: Math.max(0, Number(o.t) || 0), seeds,
+      maxSec: Math.max(1, Math.min(600, Number(o.maxSec) || 30)), srcW: pr.width, srcH: pr.height, fps: pr.fps || 25,
+      model, inW, inH, stride: Math.max(1, Math.min(4, Number(o.stride) || 2)), prefer: o.cpuOnly ? 'cpu' : 'auto' } });
+  });
+  followIdleTimer();
+  if (res && res.ok === false && res.error) logLine('error', 'ai', 'follow-many failed: ' + res.error);
   return res;
 });
 // 3.5: the pictures of the video, one after another, for saving annotated videos (players in front of the graphics,

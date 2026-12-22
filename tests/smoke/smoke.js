@@ -226,6 +226,27 @@ const step = async (name, fn) => { const t = Date.now(); try { await fn(); } cat
       await h.ev(() => { PL.excluded = new Set(); renderPlaylist(); });
     }
   });
+  await step('tactic board (4.0)', async () => {
+    // from a moment of the video into the board (3D engine), a second step, the board as an MP4, back to the video
+    await h.ev(() => { video.pause(); video.currentTime = 5; document.activeElement && document.activeElement.blur(); }); await h.wait(400);
+    await page.click('#btnBoard');
+    const ok = await h.waitFor(() => BRD.on && !BRD.morph, 60000);
+    const info = await h.ev(() => ({ people: BRD.b ? BRD.b.people.length : 0, steps: BRD.b ? BRD.b.steps.length : 0, failed: V3.failed, composer: !!V3.composer, light: V3.lightNow }));
+    check('tactic board opens (4.0)', ok && info.people >= 2 && !info.failed, JSON.stringify(info));
+    await h.shot('06-board');
+    await h.ev(() => { const s = BRD.b.steps[0], b = s.pos.ball || [52.5, 34]; s.items.push({ id: 'sm', k: 'arrow', style: 'pass', pts: [b, [b[0] + 15, b[1] - 8]], ctrl: null, who: 'ball', s0: 0, s1: 0, col: '#ffffff' }); brdSave(); brdAddStep(); });
+    const f = path.join(OUT, 'board.mp4'); await h.save(f);
+    const pr = h.ev(() => brdExport()); await h.wait(800);
+    await page.selectOption('#bxRes', '1280x720'); await page.click('#dlgFoot .primary');
+    await h.waitFor(() => !BRD.exporting, 300000); await pr;
+    const d = fs.existsSync(f) ? probe(f) : 0;
+    check('tactic board saved as MP4 (4.0)', d > 2, d + ' s');
+    await page.click('#brdBack');
+    const back = await h.waitFor(() => !BRD.on, 30000);
+    check('back to the video from the board (4.0)', back && await h.ev(() => document.querySelector('#p3canvas').parentElement.id === 'p3wrap'));
+    // the board stays in the project as an annotation; taken out again so later steps play the video undisturbed
+    await h.ev(() => { TR.anns = (TR.anns || []).filter(a => a.type !== 'board'); annChanged(); });
+  });
   await step('memory', async () => {
     const mb = await h.app.evaluate(({ app }) => Math.round(app.getAppMetrics().reduce((s, p) => s + p.memory.workingSetSize, 0) / 1024));
     note('memory (all processes)', mb + ' MB'); check('memory use fits an 8 GB PC', mb < 2500, mb + ' MB');

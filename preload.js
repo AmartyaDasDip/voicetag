@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('api', {
   aiScan: o => ipcRenderer.invoke('ai-analyse', Object.assign({}, o, { scan: true })),
   aiCancel: () => ipcRenderer.invoke('ai-cancel'),
   aiFollow: o => ipcRenderer.invoke('ai-follow', o),
+  aiFollowMany: o => ipcRenderer.invoke('ai-follow-many', o),
   aiFollowCancel: () => ipcRenderer.invoke('ai-follow-cancel'),
   aiDetect: o => ipcRenderer.invoke('ai-detect', o),
   framesOpen: o => ipcRenderer.invoke('frames-open', o),

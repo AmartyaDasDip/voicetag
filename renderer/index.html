@@ -63,6 +63,8 @@
         <canvas id="trackView" class="hidden"></canvas>
         <canvas id="annView" class="hidden"></canvas>
         <canvas id="drawView" class="hidden"></canvas>
+        <canvas id="chooseView" class="hidden"></canvas>
+        <div id="chooseBar" class="hidden"></div>
         <div id="pitch2d" class="hidden"><div class="p2head"><b>2D</b><span class="spacer"></span>
           <select id="p2size" class="small"><option value="s">S</option><option value="m" selected>M</option><option value="l">L</option></select>
           <select id="p2show" class="small" title="Which tracks to show"><option value="all">all</option><option value="Home">home</option><option value="Away">away</option><option value="ball">ball</option><option value="sel">selected</option></select>
@@ -80,6 +82,33 @@
             <select id="p3rSpeed" class="small" title="Speed"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1">1×</option><option value="2">2×</option></select>
             <label class="small"><input type="checkbox" id="p3rLoop"> loop</label><button class="small" id="p3rBack" title="Back to following the video (Esc)">↩ video</button></div>
           <div id="p3info" class="muted small" style="margin-top:3px"></div></div>
+        <div id="board" class="hidden">
+          <div id="brdStage"><canvas id="brdHud"></canvas></div>
+          <div class="bbar btop">
+            <span class="btitle">📋 TACTIC BOARD</span><input id="brdName" class="small" title="Name of this board" maxlength="60">
+            <span class="bgroup" id="brdViews"><button data-bview="tactical" title="3D – from high on the side">3D</button><button data-bview="top" title="2D – the board seen from above">2D</button><button data-bview="tv" title="TV camera angle">TV</button><button data-bview="goalL" title="Behind the left goal">◧</button><button data-bview="goalR" title="Behind the right goal">◨</button></span>
+            <button class="small" id="brdForm" title="Put a team into a formation">⚑ Formation</button>
+            <button class="small" id="brdUndo" title="Undo (Ctrl+Z)">↶</button><button class="small" id="brdRedo" title="Redo (Ctrl+Y)">↷</button>
+            <label class="small" title="When the video plays past this moment it stops, shows the board and carries on"><input type="checkbox" id="brdStop"> stop the video here</label>
+            <button class="small" id="brdVideo" title="Save the board animation as an MP4 video">🎬 MP4</button>
+            <span class="spacer"></span>
+            <button id="brdBack" class="primary" title="Back to the video (Esc) – the camera flies back into the picture">◀ Back to video</button>
+          </div>
+          <div class="bbar bleft"><div id="brdTools"></div><div id="brdCols"></div>
+            <div id="brdTeam" class="hidden"><button data-bteam="Home">Home</button><button data-bteam="Away">Away</button><button data-bteam="ref">Ref</button></div></div>
+          <div class="bbar bbottom">
+            <button id="brdRestart" title="Play from the first step">⏮</button><button id="brdPlay" class="primary" title="Play / pause (Space)">▶</button><button id="brdLoop" title="Loop">⟲</button>
+            <select id="brdSpeed" class="small" title="Speed"><option value="0.5">½×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option></select>
+            <div id="brdSteps"></div>
+            <label class="small" title="Seconds the players take to get into this step">move <input id="brdDur" type="number" min="0.3" max="8" step="0.1"> s</label>
+            <label class="small" title="Seconds this step stays before the next move">hold <input id="brdHold" type="number" min="0" max="10" step="0.1"> s</label>
+            <button class="small danger" id="brdDelStep" title="Delete this step">🗑 step</button>
+            <span id="brdHint" class="small muted"></span>
+          </div>
+          <div id="brdSel" class="bbar hidden small"></div>
+          <button id="brdSkip" class="hidden" title="Back to the video">Skip ▶|</button>
+          <div id="brdExp" class="hidden"><div id="brdExpTxt">Saving the board as a video …</div><button class="small" id="brdExpCancel">Cancel</button></div>
+        </div>
         <div id="trackBar" class="hidden"></div>
         <div id="drop">
           <div class="big">🎬</div>
@@ -164,7 +193,8 @@
             <button id="annDone" class="hidden primary" title="Finish the line (Enter)">✓ Done</button>
             <button id="annPrev" title="Previous annotation (paused, selected) – step through them like slides">⏮</button>
             <button id="annNext" title="Next annotation (paused, selected)">⏭</button>
-            <button id="annList" title="Annotations in this video">📋 <span id="annN">0</span></button>
+            <button id="annBoard" class="abig" title="Tactic board from this moment: draw and animate on a 3D / 2D board, then back to the video">📋 Board</button>
+            <button id="annList" title="Annotations in this video">☰ <span id="annN">0</span></button>
             <button id="annKey" class="on" title="Players in front of what lies on the grass">🧍</button>
             <button id="annExport" title="Save the video with the annotations as MP4 (clip IN–OUT, or around the annotations)">🎬</button>
             <button id="annClose" title="Close (Esc)">✕</button>
@@ -197,6 +227,7 @@
         <button id="btnFull" title="Full screen">⛶</button>
         <button id="btn2D" title="2D pitch view of tracked players">🗺 2D</button>
         <button id="btn3D" title="3D view of the tracked players – follow the video, replay a moment from any camera, save as video">🧊 3D</button>
+        <button id="btnBoard" title="Tactic board from this moment: the picture turns into the board with the players where they stand – move them, draw, animate in steps, then back to the video">📋 Board</button>
         <span class="sep"></span>
         <button class="small" id="btnClipIn" title="Clip IN at current time ( [ )">[ In</button>
         <button class="small" id="btnClipOut" title="Clip OUT at current time ( ] )">Out ]</button>
@@ -424,7 +455,10 @@
 <script src="annfx.js"></script>
 <script src="annrender.js"></script>
 <script src="annpaint.js"></script>
+<script src="stage3d.js"></script>
 <script src="annotate3d.js"></script>
 <script src="view3d.js"></script>
+<script src="board.js"></script>
+<script src="chosen.js"></script>
 </body>
 </html>

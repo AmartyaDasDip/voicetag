@@ -271,8 +271,14 @@ function arBegin(W, H, t, frame) {
   const K = afxLayer('arKeyed', W, H), T = afxLayer('arTop', W, H);
   const kx = K.getContext('2d'), tx = T.getContext('2d');
   [kx, tx].forEach(c => { c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, W, H); });
-  const R = { W, H, t, G, frame: frame && frameW(frame) ? frame : null, K, T, kx, tx, drawn: [], keyAll: false, focus: null };
+  const R = { W, H, t, G, frame: frame && frameW(frame) ? frame : null, K, T, kx, tx, drawn: [], keyAll: false, focus: null, dims: [] };
   R.g = new GroundCtx(R, kx);
+  // 4.0: the light of the graphics – what is bright is painted again into a half-size layer that is blurred and
+  // added over the picture (players stay in front of it, as of everything on the grass)
+  const gw = Math.max(2, Math.ceil(W / 2)), gh = Math.max(2, Math.ceil(H / 2)), GL = afxLayer('arGlow', gw, gh), gx = GL.getContext('2d');
+  gx.setTransform(1, 0, 0, 1, 0, 0); gx.globalAlpha = 1; gx.globalCompositeOperation = 'source-over'; gx.filter = 'none'; gx.clearRect(0, 0, gw, gh);
+  R.GL = GL; R.glowUsed = false;
+  R.gg = new GroundCtx({ W: gw, H: gh, t, G: Object.assign({}, G, { W: G.W / 2, Hh: G.Hh / 2 }), drawn: [] }, gx);
   return R;
 }
 // 3.8: a top-down picture of part of the pitch for the 3D view (G maps metres to it). Only what lies on the grass is
@@ -282,7 +288,7 @@ function arBeginTop(G, canvas, t) {
   const T = afxLayer('arTopScrap', 4, 4), tx = T.getContext('2d');
   [kx, tx].forEach(c => { c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; });
   kx.clearRect(0, 0, W, H);
-  const R = { W, H, t, G, frame: null, K: canvas, T, kx, tx, drawn: [], keyAll: false, focus: null, top: true };
+  const R = { W, H, t, G, frame: null, K: canvas, T, kx, tx, drawn: [], keyAll: false, focus: null, top: true, dims: [] };
   R.g = new GroundCtx(R, kx);
   return R;
 }
@@ -300,6 +306,8 @@ function arGround(R, bounds, draw, opt = {}) {
   }
   const sc = gScale(R.G, cx, cy) || gScale(R.G, bounds[0], bounds[3]) || 20;
   g.ppm = sc; g.px = 1 / sc; g.M = [1, 0, 0, 1, 0, 0]; g.st = []; g.sub = [];
+  g.glow = null;
+  if (R.gg && !opt.focus && !R.top) { const gg = R.gg; gg.ppm = sc / 2; gg.px = 2 / sc; gg.M = [1, 0, 0, 1, 0, 0]; gg.st = []; gg.sub = []; g.glow = gg; }
   const tp = performance.now();
   g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
   try { draw(g); } finally { g.restore(); }
@@ -361,6 +369,22 @@ function arFinish(R, ctx) {
     fx.globalCompositeOperation = 'destination-out'; fx.drawImage(R.focus.c, 0, 0); fx.globalCompositeOperation = 'source-over';
     ctx.drawImage(F, 0, 0);
   }
+  // 4.0: a spotlight darkens the rest of the picture (soft, oval round the player)
+  if (R.dims.length && !R.top) {
+    const D = afxLayer('arDim', R.W, R.H), dx = D.getContext('2d'), a = Math.max(...R.dims.map(d => d.a));
+    dx.setTransform(1, 0, 0, 1, 0, 0); dx.globalCompositeOperation = 'source-over'; dx.globalAlpha = 1; dx.clearRect(0, 0, R.W, R.H);
+    dx.fillStyle = `rgba(4,8,14,${(0.46 * a).toFixed(3)})`; dx.fillRect(0, 0, R.W, R.H);
+    dx.globalCompositeOperation = 'destination-out';
+    R.dims.forEach(d => { dx.save(); dx.translate(d.x, d.y); dx.scale(1, d.ry / d.rx); const rg = dx.createRadialGradient(0, 0, d.rx * 0.45, 0, 0, d.rx); rg.addColorStop(0, `rgba(0,0,0,${d.a})`); rg.addColorStop(1, 'rgba(0,0,0,0)'); dx.fillStyle = rg; dx.beginPath(); dx.arc(0, 0, d.rx, 0, Math.PI * 2); dx.fill(); dx.restore(); });
+    dx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(D, 0, 0);
+  }
+  if (R.glowUsed && R.GL) {
+    const B = afxLayer('arGlowB', R.GL.width, R.GL.height), bx = B.getContext('2d'), r = Math.max(2, R.W / 300);
+    bx.setTransform(1, 0, 0, 1, 0, 0); bx.globalCompositeOperation = 'source-over'; bx.globalAlpha = 1; bx.clearRect(0, 0, B.width, B.height);
+    bx.filter = `blur(${r.toFixed(1)}px)`; bx.drawImage(R.GL, 0, 0); bx.filter = `blur(${(r * 3).toFixed(1)}px)`; bx.globalAlpha = 0.8; bx.drawImage(R.GL, 0, 0); bx.filter = 'none'; bx.globalAlpha = 1;
+    R.kx.save(); R.kx.setTransform(1, 0, 0, 1, 0, 0); R.kx.globalAlpha = 1; R.kx.globalCompositeOperation = 'lighter'; R.kx.drawImage(B, 0, 0, R.W, R.H); R.kx.restore();
+  }
   try { arKey(R); } catch (e) { /* without keying */ }
   ctx.drawImage(R.K, 0, 0);
   ctx.drawImage(R.T, 0, 0);
@@ -389,13 +413,26 @@ function gBand(pts, w, taper = 0) {
   return left.concat(right.reverse());
 }
 const gPath = (g, P, close = true) => { g.beginPath(); P.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (close) g.closePath(); };
-// a solid band with a thin dark edge and a soft shadow on the grass (the RT "Line 3D" look); slab = a darker side
+// 4.0: light that lies on the grass – a soft bed (so it reads on bright grass), a faint halo, the coloured band, a
+// bright core and its glow. o.flat: the 3.6 look (solid band, dark edge, slab)
+const lite = (col, k = 0.62) => shade(col, k);
+function apGlowDraw(g, fn) { const gg = g && g.glow; if (!gg) return; gg.c.save(); gg.c.globalAlpha = g.c.globalAlpha; try { fn(gg); } finally { gg.c.restore(); } g.R.glowUsed = true; }
 function gRibbon(g, pts, w, col, o = {}) {
   const P = gBand(pts, w, o.taper || 0); if (!P) return;
-  if (o.shadow !== false) { g.save(); g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = clamp(w * 0.6 / g.px, 1, 24); gPath(g, P); g.fillStyle = 'rgba(0,0,0,0.28)'; g.fill(); g.restore(); }
-  if (o.slab && o.toward) { const [tx, ty] = o.toward, d = w * 0.2; gPath(g, P.map(([x, y]) => [x + tx * d, y + ty * d])); g.fillStyle = shade(col, -0.45); g.fill(); }
-  gPath(g, P); g.fillStyle = col; g.fill();
-  if (o.edge !== false) { g.lineWidth = Math.max(g.px * 1.1, w * 0.06); g.strokeStyle = o.edgeCol || 'rgba(0,0,0,0.5)'; g.stroke(); }
+  if (o.flat) {
+    if (o.shadow !== false) { g.save(); g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = clamp(w * 0.6 / g.px, 1, 24); gPath(g, P); g.fillStyle = 'rgba(0,0,0,0.28)'; g.fill(); g.restore(); }
+    if (o.slab && o.toward) { const [tx, ty] = o.toward, d = w * 0.2; gPath(g, P.map(([x, y]) => [x + tx * d, y + ty * d])); g.fillStyle = shade(col, -0.45); g.fill(); }
+    gPath(g, P); g.fillStyle = col; g.fill();
+    if (o.edge !== false) { g.lineWidth = Math.max(g.px * 1.1, w * 0.06); g.strokeStyle = o.edgeCol || 'rgba(0,0,0,0.5)'; g.stroke(); }
+    return;
+  }
+  const tp = o.taper || 0, grad = o.grad;      // grad: [from, to] ground points – fainter at `from`
+  const style = (a0, a1, c) => { if (!grad) return hexA(c, a1); const lg = g.createLinearGradient(grad[0][0], grad[0][1], grad[1][0], grad[1][1]); lg.addColorStop(0, hexA(c, a0)); lg.addColorStop(1, hexA(c, a1)); return lg; };
+  if (o.shadow !== false) { gPath(g, gBand(pts, w * 1.75, tp)); g.fillStyle = style(0.02, 0.2, '#000000'); g.fill(); }
+  gPath(g, gBand(pts, w * 2.5, tp)); g.fillStyle = style(0.02, o.halo != null ? o.halo : 0.15, col); g.fill();
+  gPath(g, P); g.fillStyle = style(0.18, o.alpha != null ? o.alpha : 0.96, col); g.fill();
+  if (w / g.px > 3) { gPath(g, gBand(pts, w * 0.3, tp)); g.fillStyle = style(0.05, 0.9, lite(col)); g.fill(); }
+  if (o.glow !== false) apGlowDraw(g, gg => { gPath(gg, P); gg.fillStyle = style(0.1, 0.85, col); gg.fill(); });
 }
 // text painted on the grass, upright for the camera (or along `dir`), centred at X, Y; size = letter height (ground units)
 function gText(g, G, X, Y, text, size, col, o = {}) {
@@ -431,12 +468,20 @@ function gText(g, G, X, Y, text, size, col, o = {}) {
   g.restore();
   return { h: size, rx, ry, ux, uy };
 }
-// a flat arrow head (triangle) at the end of a path direction, on the grass
+// an arrow head on the grass: long and sharp with a notch, bright inside, glowing (o.flat: the 3.6 look)
 function gHead(g, tip, dir, len, width, col, o = {}) {
   const [dx, dy] = dir, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, nx = -uy, ny = ux;
-  const P = [[tip[0], tip[1]], [tip[0] - ux * len + nx * width / 2, tip[1] - uy * len + ny * width / 2], [tip[0] - ux * len * 0.84, tip[1] - uy * len * 0.84], [tip[0] - ux * len - nx * width / 2, tip[1] - uy * len - ny * width / 2]];
-  if (o.shadow !== false) { g.save(); g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = clamp(width * 0.3 / g.px, 1, 24); gPath(g, P); g.fillStyle = 'rgba(0,0,0,0.28)'; g.fill(); g.restore(); }
-  gPath(g, P); g.fillStyle = col; g.fill(); g.lineWidth = Math.max(g.px * 1.1, width * 0.035); g.strokeStyle = o.edgeCol || 'rgba(0,0,0,0.5)'; g.stroke();
+  const P = [[tip[0], tip[1]], [tip[0] - ux * len + nx * width / 2, tip[1] - uy * len + ny * width / 2], [tip[0] - ux * len * 0.78, tip[1] - uy * len * 0.78], [tip[0] - ux * len - nx * width / 2, tip[1] - uy * len - ny * width / 2]];
+  if (o.flat) {
+    if (o.shadow !== false) { g.save(); g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = clamp(width * 0.3 / g.px, 1, 24); gPath(g, P); g.fillStyle = 'rgba(0,0,0,0.28)'; g.fill(); g.restore(); }
+    gPath(g, P); g.fillStyle = col; g.fill(); g.lineWidth = Math.max(g.px * 1.1, width * 0.035); g.strokeStyle = o.edgeCol || 'rgba(0,0,0,0.5)'; g.stroke();
+    return;
+  }
+  const cx = (P[0][0] + P[1][0] + P[3][0]) / 3, cy = (P[0][1] + P[1][1] + P[3][1]) / 3, sc = (k) => P.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]);
+  if (o.shadow !== false) { gPath(g, sc(1.22)); g.fillStyle = 'rgba(0,0,0,0.2)'; g.fill(); }
+  gPath(g, P); g.fillStyle = col; g.fill();
+  const I = sc(0.5); gPath(g, I); g.fillStyle = hexA(lite(col), 0.9); g.fill();
+  apGlowDraw(g, gg => { gPath(gg, sc(1.1)); gg.fillStyle = col; gg.fill(); });
 }
 // picture-space polygon of ground points (for clicking)
 const gHit = (G, pts) => { const P = pts.map(q => g2s(G, q[0], q[1])); return P.every(Boolean) ? P : null; };

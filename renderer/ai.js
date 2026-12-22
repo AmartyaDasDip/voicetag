@@ -24,9 +24,11 @@ function renderAiBox() {
     return;
   }
   box.innerHTML = `<div class="toolbar"><button class="small primary" id="aiRun" title="Detect and follow every player automatically">🤖 Auto-detect players (AI)</button>
+    <button class="small" id="aiChoose" title="Click the 2–8 players you want on the picture – the AI tracks only them (faster, no clutter)">🎯 Track chosen players (AI)</button>
     ${nAi ? `<button class="small" id="aiLow" title="Jump to the next AI position the engine was unsure about">⚠ Next unsure point</button><button class="small danger" id="aiClear">Remove ${nAi} AI tracks</button>` : ''}
     ${AI.last ? `<button class="small" id="aiAgain" title="Import the last analysis again with different team choices">↺ Re-import last run</button>` : ''}</div>`;
   box.querySelector('#aiRun').onclick = aiStartDialog;
+  box.querySelector('#aiChoose').onclick = () => { if (typeof chooseStart === 'function') chooseStart(); };
   const c = box.querySelector('#aiClear'); if (c) c.onclick = aiClearTracks;
   const l = box.querySelector('#aiLow'); if (l) l.onclick = aiNextLow;
   const a = box.querySelector('#aiAgain'); if (a) a.onclick = () => aiResultDialog(AI.last.result, AI.last.opts);
@@ -48,6 +50,9 @@ async function aiStartDialog() {
         <div class="toolbar" style="margin-top:6px"><button class="small primary" id="aiCalNow">📐 Calibrate the pitch now</button></div></div>`}
     <p class="small muted">The AI finds every person on the pitch, follows them from frame to frame and splits them into two teams by shirt colour.
       The results become normal tracks you can correct, name and use in the 2D view, heat maps and exports. Works best on the wide (tactical / main) camera.</p>
+    <h4>Who</h4>
+    <label class="blk"><input type="radio" name="aiWho" value="all" checked> Every player on the pitch</label>
+    <label class="blk"><input type="radio" name="aiWho" value="chosen"> Only the players I choose – click 2–8 of them on the picture next (faster, only what you need)</label>
     <h4>What to analyse</h4>
     <label class="blk"><input type="radio" name="aiRange" value="next" checked> From here (${fmtTime(now)}) for <input type="number" id="aiSecs" value="30" min="2" max="3600" style="width:70px"> seconds</label>
     ${hasIO ? `<label class="blk"><input type="radio" name="aiRange" value="io"> The clip IN–OUT marks (${fmtTime(clipIO.in)} – ${fmtTime(clipIO.out)})</label>` : '<p class="small muted">Tip: set clip IN <kbd>[</kbd> and OUT <kbd>]</kbd> to analyse exactly one phase.</p>'}
@@ -65,6 +70,7 @@ async function aiStartDialog() {
   const pr = Dlg.open('🤖 Auto-detect players', html, [{ label: 'Cancel' }, { label: 'Start', primary: true, value: 'go', onClick: () => {
     const b = $('#dlgBody'), mode = b.querySelector('input[name=aiRange]:checked').value;
     let start = now, d = Number(b.querySelector('#aiSecs').value) || 30;
+    if ((b.querySelector('input[name=aiWho]:checked') || {}).value === 'chosen') { opts = { chosen: true, dur: mode === 'io' && clipIO.in != null ? 'out' : mode === 'all' ? Math.max(1, dur - now) : d }; return; }
     if (mode === 'io') { start = clipIO.in; d = clipIO.out - clipIO.in; }
     if (mode === 'all') { start = 0; d = dur; }
     d = Math.min(d, Math.max(0.5, dur - start));
@@ -74,6 +80,7 @@ async function aiStartDialog() {
   if (cb) cb.onclick = () => { $('#dlgX').click(); setTimeout(() => openCalibration(null), 300); toast('Click the pitch landmarks you can see – then start 🤖 Auto-detect players again', 'info', 6000); };
   const r = await pr;
   if (r !== 'go' || !opts) return;
+  if (opts.chosen) { if (opts.dur === 'out' && clipIO.in != null) video.currentTime = clipIO.in; chooseStart({ dur: opts.dur }); return; }
   aiRun(opts);
 }
 

@@ -313,3 +313,55 @@ button.chip.cutchip { border-color: #8e44ad; }
 #annSel{display:flex;gap:6px;align-items:center;flex-wrap:wrap;pointer-events:auto;border-color:rgba(255,210,59,.6)!important}
 #annSel.hidden{display:none}
 #annSel .chip{width:12px;height:12px;border-radius:50%;display:inline-block}
+/* 4.0: 📋 tactic board – over the video, the stage lies exactly on the picture */
+#board{position:absolute;inset:0;z-index:12;background:#03060b;font-family:"TQ Barlow","Segoe UI",sans-serif}
+#board.morph{background:transparent}
+#board.morph .bbar,#board.morph #brdSel{opacity:0;pointer-events:none}
+#brdStage{position:absolute;overflow:hidden}
+#brdStage canvas{position:absolute;left:0;top:0;display:block}
+#brdHud{pointer-events:none}
+#board .bbar{position:absolute;z-index:2;display:flex;align-items:center;gap:6px;background:linear-gradient(180deg,rgba(24,32,46,.93),rgba(9,12,18,.95));border:1px solid rgba(62,240,255,.28);border-radius:10px;padding:5px 7px;box-shadow:0 8px 28px rgba(0,0,0,.5);transition:opacity .25s}
+#board .bbar button{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.12)}
+#board .bbar button:hover{border-color:#3ef0ff}
+#board .bbar button.on{background:#3ef0ff;border-color:#3ef0ff;color:#03121a}
+#board .bbar button.primary{background:#3ef0ff;border-color:#3ef0ff;color:#03121a}
+#board .btop{left:8px;right:8px;top:8px;flex-wrap:wrap}
+#board .btitle{font:700 15px "TQ Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:1.5px;color:#3ef0ff;padding:0 4px}
+#brdName{width:150px;background:rgba(0,0,0,.35)}
+#board .bgroup{display:flex;gap:2px;background:rgba(0,0,0,.3);border-radius:7px;padding:2px}
+#board .bgroup button{padding:2px 9px;font-size:12px;border-radius:5px}
+#board .bleft{left:8px;top:58px;flex-direction:column;align-items:stretch;width:74px;padding:6px;max-height:calc(100% - 130px);overflow-y:auto}
+#brdTools{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+#brdTools button{display:flex;flex-direction:column;align-items:center;padding:4px 0;min-width:0;border-radius:8px;gap:0}
+#brdTools button span{font-size:16px;line-height:18px}
+#brdTools button i{font-style:normal;font-size:9px;color:#9fb0c4}
+#brdTools button.on i{color:#03121a}
+#brdCols{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;justify-items:center;margin-top:4px}
+#brdCols .sw{width:14px;height:14px;padding:0;border-radius:50%;border:2px solid rgba(255,255,255,.25)}
+#brdCols .sw.on{border-color:#fff;box-shadow:0 0 0 2px #3ef0ff}
+#brdTeam{display:flex;flex-direction:column;gap:3px;margin-top:4px}
+#brdTeam button{padding:2px 0;font-size:11px}
+#board .bbottom{left:90px;right:8px;bottom:8px;flex-wrap:wrap}
+#brdSteps{display:flex;gap:3px;align-items:center;flex-wrap:wrap}
+#brdSteps .bstep{min-width:30px;padding:3px 8px;font:700 13px "TQ Barlow Condensed","Arial Narrow",sans-serif}
+#brdSteps .bstep.add{color:#3ef0ff}
+#brdDur,#brdHold{width:52px;background:rgba(0,0,0,.35)}
+#brdHint{flex:1;min-width:160px;text-align:right}
+#brdSel{left:50%;transform:translateX(-50%);top:58px;gap:8px}
+#brdSkip{position:absolute;right:14px;bottom:14px;z-index:3;background:rgba(9,12,18,.85);border-color:rgba(62,240,255,.5)}
+#board.present #brdSkip{display:block!important}
+#board.present .bbar{display:none}
+#brdExp{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(3,6,11,.82);color:#e6ebf1;font-size:15px}
+#annBar .aact .abig{grid-column:1 / -1}
+#btnBoard{color:#3ef0ff}
+/* 4.0: 2D pitch tokens */
+.pitchsvg.pro .p2num{font-family:"TQ Barlow Condensed","Arial Narrow",sans-serif;font-weight:700}
+#pitch2d{background:linear-gradient(180deg,#161e2c,#090c12);border-color:rgba(62,240,255,.25)}
+/* 4.0: 🎯 choosing the players the AI tracks */
+#chooseView{position:absolute;z-index:9;cursor:default}
+#chooseBar{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:11;display:flex;align-items:center;gap:7px;flex-wrap:wrap;max-width:calc(100% - 20px);background:linear-gradient(180deg,rgba(24,32,46,.95),rgba(9,12,18,.96));border:1px solid rgba(62,240,255,.35);border-radius:10px;padding:6px 10px;box-shadow:0 8px 28px rgba(0,0,0,.5)}
+#chooseBar .chtitle{font:700 14px "TQ Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:1.2px;color:#3ef0ff}
+#chooseBar .chchip{display:inline-flex;align-items:center;gap:5px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:1px 9px 1px 3px;font-size:12px}
+#chooseBar .chchip b{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#3ef0ff;color:#03121a;font:700 12px "TQ Barlow Condensed",sans-serif}
+#chooseBar .chchip i{font-style:normal;color:var(--muted)}
+#chooseBar .chchip.warn i{color:var(--warn)}

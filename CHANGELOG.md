@@ -1,5 +1,68 @@
 # TACTIQ ANALYST – changelog
 
+## 4.0.0 – the tactic board, the new broadcast look, AI tracking of chosen players
+
+Asked for: graphics that look like a TV broadcast – the 3D, the 2D and the graphics on the video were "childish";
+a tactic board to go to from the video (animations, dynamic diagrams) and back; AI tracking of only 3 or 4 chosen
+players instead of everyone.
+
+### 📋 Tactic board
+- 📋 Board (under the video, and in the ✨ palette) at any moment: the picture turns into the 3D stadium. With a pitch
+  calibration the camera flies out of the TV picture itself – the TV camera is worked out from the calibration (lens,
+  place and turn, checked against it), so the virtual pitch lines and players lie exactly on the picture before the
+  flight. The tracked players (and the ball, referee) stand where they were; without tracking both teams start in a
+  formation (the squad's starters when the match sheet has them).
+- Tools: move (drag players, the ball, the ends and the bend of arrows, zones), pass, run (dashed), dribble (wavy),
+  rectangle / circle / free area zones, a line through players, the distance between two players (metres), highlight
+  (ring and column of light), text, add a player (Home / Away / referee), delete; seven colours; ⚑ formations
+  (4-3-3, 4-4-2, 4-2-3-1, 3-5-2, 3-4-3, 5-3-2) per team; undo / redo.
+- Steps: ＋ Step makes the next step – whoever has an arrow goes to its end (the ball to the end of the pass). ▶ plays
+  the board: the players run along their arrows (figures with a run cycle), the ball follows the pass with a hop, the
+  arrows draw themselves, drawings of a step fade out as the next move starts ("keep on next steps" keeps one). Move
+  and hold times per step, ½× – 1.5×, loop.
+- Views: 3D (frames everyone the steps use), 2D (from above, with tokens and numbers), TV, behind either goal;
+  right-drag turns, wheel zooms.
+- ◀ Back to video (Esc) flies back into the picture and fades into the video. The board is saved with the project
+  as an annotation at its moment (📋 in the annotation list, “Open board” when selected); with “stop the video here”
+  the playing video stops there, plays the board and carries on (Skip ▶| to cut it short). 🎬 MP4 saves the board.
+
+### ✨ The new broadcast look on the video
+- A light layer: what is bright is painted again into a half-size layer, blurred twice and added over the picture
+  (players stay in front of it). Rings: a soft pool, a dark bed so they read on bright grass, the coloured band with a
+  bright core, turning arcs and a slow pulse (halo, two colours, thin, target, disc). Lines and bands: halo, colour,
+  core, glow. Arrows taper and fade in from their tail, with a sharp notched head; a pass in the air is an arc of light
+  with its shadow and a landing ring. Zones: glass (clear in the middle, the colour gathering at the edge; dots on
+  request), a line of light round them, bright corner marks on rectangles, the zone's name in a tag above it.
+  Walls and the offside wall are curtains of light (strong at the grass) with a light scan; the spotlight darkens the
+  rest of the picture. Name tags: dark glass, the number in a colour block, the name in capitals, a leader with a dot.
+  Labels and the lower third in the same style. The 3.6 looks (stripes, grid, flat) stay as choices.
+- Tracking markers: a thin ring of light and a small number chip; hidden while the ✨ palette is open.
+
+### 🧊 3D: a stadium at night
+- Mowed pitch with fine blades, sharp painted lines, LED boards with the team names, stands with a crowd, floodlight
+  towers, sky and fog; physically based light (studio light, key light with soft shadows), neutral tone mapping, glow
+  on what is bright. The stand a camera stands in is left out.
+- Players are figures in their kits (shirt, contrasting shorts, socks, boots, the number on the back; keepers and
+  referees in their own colours) that run with the speed of the tracking data and turn to where they run (or to the
+  ball). Broadcast name chips, a light ring and column on the selected player, a real ball, a score bug.
+- Light quality (8 GB PCs): fewer details, no shadows, no glow.
+
+### 🗺 2D pitch
+- Mowed pitch with a soft light, tokens in the team colour with a white rim and the number, trails that fade out,
+  the selected player glowing; the annotations' 2D versions without dark rims.
+
+### 🎯 AI tracking of chosen players
+- Track tab → 🎯 Track chosen players (AI), or “Only the players I choose” in 🤖 Auto-detect: click 2–8 players on
+  the picture (the AI's boxes), choose how long (10 s – 5 min or to OUT), ▶ Track. The engine follows all of them in
+  one pass (engine/worker.js followMany: frames read once, one detector look per player or per group standing close,
+  camera movement taken out, every detection given to one player only). A lost player stops on his own, the others go
+  on; progress per player in the bar; points are normal followed points (correct, re-follow, name them as usual).
+
+### Other
+- three.js bundle rebuilt with bloom, the studio light, rounded boxes and geometry merging (tools/three-entry.js).
+- Tests: new local E2E t23 (board, chosen players, looks); the Windows smoke test opens a board, saves it as MP4 and
+  comes back.
+
 ## 3.8.0 – the 3D view with the broadcast look, zones drawn in 3D, annotations by voice, the manuals back
 
 Asked for: the new look in 3D (and triangles, polygons and free zones drawn there), the User Guide brought up to date,

@@ -363,24 +363,28 @@ function drawTrackingOverlay(ctx, W, H, forExport, tAt) {
     ctx.save();
     if (isEstimate(p)) { ctx.globalAlpha = 0.65; ctx.setLineDash([4, 3]); }
     else if (p.src === 'ai' && p.conf != null && p.conf < 0.4) { ctx.globalAlpha = 0.7; ctx.setLineDash([2, 2]); }
+    // 4.0: a clean marker – a thin ring of light at the feet and a small chip with the number, in the team colour
+    const chip = (lbl, bg, fg, ty) => {
+      const fs = Math.round(r * 1.05); ctx.font = `700 ${fs}px "TQ Barlow Condensed", "Arial Narrow", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const w = Math.max(fs * 1.3, ctx.measureText(lbl).width + fs * 0.7), h = fs * 1.3;
+      ctx.setLineDash([]); ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = fs * 0.4;
+      roundRect(ctx, x - w / 2, ty - h / 2, w, h, fs * 0.22); ctx.fillStyle = bg; ctx.fill(); ctx.shadowColor = 'transparent';
+      ctx.fillStyle = fg; ctx.fillText(lbl, x, ty + fs * 0.05);
+    };
     if (tk.kind === 'ball') {
-      ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.stroke();
+      ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = r * 0.5;
+      ctx.beginPath(); ctx.arc(x, y, r * 0.5, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.shadowColor = 'transparent'; ctx.lineWidth = Math.max(1.5, r * 0.18); ctx.strokeStyle = col; ctx.stroke();
     } else if (tk.kind !== 'player') {
-      // officials and other people: a small diamond and a plain tag – never the players' team ellipse
+      // officials and other people: a small diamond and a plain tag – never the players' team ring
       const off = tk.kind === 'ref', d = r * 0.7;
       ctx.beginPath(); ctx.moveTo(x, y - d * 0.55); ctx.lineTo(x + d, y); ctx.lineTo(x, y + d * 0.55); ctx.lineTo(x - d, y); ctx.closePath();
-      ctx.fillStyle = off ? '#111' : 'rgba(120,120,120,.6)'; ctx.fill(); ctx.lineWidth = sel ? 3 : 1.8; ctx.strokeStyle = off ? '#f4d03f' : '#ddd'; ctx.stroke();
-      ctx.setLineDash([]); const lbl = trackShort(tk), fs = Math.round(r * 0.95);
-      ctx.font = `700 ${fs}px Segoe UI, Arial`; ctx.textAlign = 'center';
-      const w = ctx.measureText(lbl).width + fs * 0.6, ty = y - r * 1.9;
-      ctx.fillStyle = off ? '#f4d03f' : 'rgba(60,60,60,.85)'; ctx.fillRect(x - w / 2, ty - fs * 0.85, w, fs * 1.15);
-      ctx.fillStyle = off ? '#111' : '#eee'; ctx.fillText(lbl, x, ty);
+      ctx.fillStyle = off ? 'rgba(17,17,17,.8)' : 'rgba(120,120,120,.5)'; ctx.fill(); ctx.lineWidth = sel ? 3 : 1.6; ctx.strokeStyle = off ? '#f4d03f' : '#ddd'; ctx.stroke();
+      chip(trackShort(tk), off ? 'rgba(244,208,63,.95)' : 'rgba(60,60,60,.85)', off ? '#111' : '#eee', y - r * 1.9);
     } else {
-      ctx.beginPath(); ctx.ellipse(x, y, r * 1.25, r * 0.55, 0, 0, Math.PI * 2); ctx.lineWidth = sel ? 4 : 2.5; ctx.strokeStyle = col; ctx.stroke();
-      if (p.kind === 'key' && p.src === 'manual') { ctx.globalAlpha = 0.25; ctx.fillStyle = col; ctx.fill(); ctx.globalAlpha = 1; }
-      ctx.setLineDash([]); ctx.font = `700 ${Math.round(r * 1.25)}px Segoe UI, Arial`; ctx.textAlign = 'center';
-      const lbl = trackShort(tk);
-      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(lbl, x, y - r * 0.9); ctx.fillStyle = '#fff'; ctx.fillText(lbl, x, y - r * 0.9);
+      ctx.beginPath(); ctx.ellipse(x, y, r * 1.2, r * 0.5, 0, 0, Math.PI * 2);
+      ctx.lineWidth = sel ? 3.5 : 2; ctx.strokeStyle = col; ctx.shadowColor = col; ctx.shadowBlur = r * 0.6; ctx.stroke(); ctx.shadowColor = 'transparent';
+      ctx.globalAlpha *= p.kind === 'key' && p.src === 'manual' ? 0.32 : 0.16; ctx.fillStyle = col; ctx.fill(); ctx.globalAlpha = isEstimate(p) ? 0.65 : 1;
+      chip(trackShort(tk), hexA(col, 0.92), luma(col) > 0.62 ? '#0d1320' : '#ffffff', y - r * 1.45);
     }
     if (sel) { ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(x, y, r * 1.9, 0, Math.PI * 2); ctx.strokeStyle = '#2ecc71'; ctx.lineWidth = 2; ctx.stroke(); }
     // corrected AI point: show where the AI had it (hollow magenta ring + line)
@@ -414,7 +418,7 @@ if (video.requestVideoFrameCallback) {
   video.requestVideoFrameCallback(onFrame);
 }
 function paintTracking(force) {
-  const show = (TR.on || TR.settings.overlay) && hasVideo();
+  const show = (TR.on || (TR.settings.overlay && !(typeof Ann !== 'undefined' && Ann.on) && !(typeof BRD !== 'undefined' && BRD.on))) && hasVideo();
   trackView.classList.toggle('hidden', !show);
   trackView.style.pointerEvents = TR.on ? '' : 'none';   // view-only overlay when tracking mode is off
   if (!show) return;
@@ -662,6 +666,20 @@ function landmarks() {
     ['Centre circle – far', L / 2, cy - 9.15], ['Centre circle – near', L / 2, cy + 9.15], ['Centre circle – left', L / 2 - 9.15, cy], ['Centre circle – right', L / 2 + 9.15, cy]]);
   return list.map(([name, X, Y], i) => ({ id: 'lm' + i, name, X: Math.round(X * 100) / 100, Y: Math.round(Y * 100) / 100 }));
 }
+// 4.0: the 2D pitch of the 2D view – mowed stripes, fine lines, a soft light in the middle, the spots
+function pitchSvgPro(L, W, inner, defs = '') {
+  const segs = pitchSegments(L, W).map(([a, b]) => `M${a[0].toFixed(2)},${a[1].toFixed(2)}L${b[0].toFixed(2)},${b[1].toFixed(2)}`).join('');
+  const n = 18, bw = L / n; let bands = '';
+  for (let i = 0; i < n; i += 2) bands += `<rect x="${(i * bw).toFixed(2)}" y="0" width="${bw.toFixed(2)}" height="${W}" fill="#ffffff" opacity=".045"/>`;
+  return `<svg class="pitchsvg pro" viewBox="-3 -3 ${L + 6} ${W + 6}" xmlns="http://www.w3.org/2000/svg"><defs>
+    <radialGradient id="p2light" cx=".5" cy=".45" r=".75"><stop offset="0" stop-color="#3b8a45"/><stop offset="1" stop-color="#1e5a2a"/></radialGradient>
+    <radialGradient id="p2glow"><stop offset="0" stop-color="#7fe8ff" stop-opacity=".7"/><stop offset="1" stop-color="#7fe8ff" stop-opacity="0"/></radialGradient>${defs}</defs>
+    <rect x="-3" y="-3" width="${L + 6}" height="${W + 6}" rx="1.2" fill="#123d1c"/><rect x="-1.5" y="-1.5" width="${L + 3}" height="${W + 3}" fill="url(#p2light)"/>${bands}
+    <path d="${segs}" fill="none" stroke="#ffffff" stroke-opacity=".82" stroke-width=".24" stroke-linecap="round"/>
+    ${[[L / 2, W / 2], [11, W / 2], [L - 11, W / 2]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".32" fill="#fff" opacity=".85"/>`).join('')}
+    <rect x="-1.6" y="${W / 2 - 3.66}" width="1.6" height="7.32" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width=".22"/><rect x="${L}" y="${W / 2 - 3.66}" width="1.6" height="7.32" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width=".22"/>
+    ${inner || ''}</svg>`;
+}
 function pitchSvgFull(L, W, inner, cls) {
   const segs = pitchSegments(L, W).map(([a, b]) => `M${a[0].toFixed(2)},${a[1].toFixed(2)}L${b[0].toFixed(2)},${b[1].toFixed(2)}`).join('');
   return `<svg class="pitchsvg ${cls || ''}" viewBox="-2 -2 ${L + 4} ${W + 4}" xmlns="http://www.w3.org/2000/svg"><rect class="grass" x="-2" y="-2" width="${L + 4}" height="${W + 4}"/><path class="ln" d="${segs}"/>${inner || ''}</svg>`;
@@ -748,6 +766,7 @@ function render2D(force) {
   const { L, W } = pitchDims();
   const c = calAt(t);
   let inner = '', shown = 0, total = 0;
+  const p2defs = new Map();
   const trails = $('#p2trails').checked, trailSec = Number(TR.settings.trail) || 6, show = $('#p2show') ? $('#p2show').value : 'all';
   TR.tracks.forEach(tk => {
     if (!tk.points.length || !trackDrawn(tk)) return;
@@ -756,8 +775,13 @@ function render2D(force) {
     if (trails) {
       const pts = [];
       for (let s = Math.max(0, t - trailSec); s <= t + 1e-6; s += 0.2) { const p = posAt(tk, s); if (p && p.kind !== 'status') { const m = toPitch(s, p.x, p.y); if (m) pts.push(m); else pts.push(null); } else pts.push(null); }
-      let d = '', pen = false; pts.forEach(m => { if (!m) { pen = false; return; } d += (pen ? 'L' : 'M') + m[0].toFixed(2) + ',' + m[1].toFixed(2); pen = true; });
-      if (d) inner += `<path d="${d}" fill="none" stroke="${esc(trackColor(tk))}" stroke-width="${tk.kind === 'ball' ? 0.35 : 0.5}" opacity=".55"/>`;
+      // 4.0: the trail fades out towards its start (pieces of growing strength), round ends
+      const parts = 6, per = Math.max(1, Math.ceil(pts.length / parts)), tc = esc(tk.kind === 'ball' ? '#ffffff' : trackColor(tk));
+      for (let k = 0; k < parts; k++) {
+        let d = '', pen = false;
+        pts.slice(k * per, Math.min(pts.length, (k + 1) * per + 1)).forEach(m => { if (!m) { pen = false; return; } d += (pen ? 'L' : 'M') + m[0].toFixed(2) + ',' + m[1].toFixed(2); pen = true; });
+        if (d) inner += `<path d="${d}" fill="none" stroke="${tc}" stroke-width="${tk.kind === 'ball' ? 0.3 : 0.55}" stroke-linecap="round" stroke-linejoin="round" opacity="${(0.12 + 0.6 * (k + 1) / parts).toFixed(2)}"/>`;
+      }
     }
     const p = posAt(tk, t);
     if (!p || p.kind === 'status') return;
@@ -770,14 +794,23 @@ function render2D(force) {
         <text x="${x0}" y="${(m[1] - 1.9).toFixed(2)}" font-size="1.6" text-anchor="middle" fill="${off ? '#f4d03f' : '#ddd'}" font-weight="700">${esc(trackShort(tk))}</text></g>`;
       return;
     }
-    if (tk.kind === 'ball') inner += `<circle cx="${m[0].toFixed(2)}" cy="${m[1].toFixed(2)}" r=".9" fill="${esc(col)}" stroke="#000" stroke-width=".25" opacity="${interp ? .6 : 1}"/>`;
-    else inner += `<g opacity="${interp ? .6 : 1}"><circle cx="${m[0].toFixed(2)}" cy="${m[1].toFixed(2)}" r="1.7" fill="${esc(col)}" stroke="${tk.id === TR.sel ? '#2ecc71' : '#000'}" stroke-width="${tk.id === TR.sel ? .6 : .25}" ${interp ? 'stroke-dasharray=".6 .4"' : ''}/>
-      <text x="${m[0].toFixed(2)}" y="${(m[1] + 0.75).toFixed(2)}" font-size="2" text-anchor="middle" fill="#fff" font-weight="700">${esc(trackShort(tk))}</text></g>`;
+    const X = m[0].toFixed(2), Y = m[1].toFixed(2);
+    if (tk.kind === 'ball') inner += `<g opacity="${interp ? .6 : 1}"><circle cx="${X}" cy="${Y}" r="1.6" fill="url(#p2glow)" opacity=".7"/><circle cx="${X}" cy="${Y}" r=".75" fill="#ffffff" stroke="#0b0f14" stroke-width=".22"/></g>`;
+    else {
+      // 4.0: a token – the team colour with a light top, a white rim, the number; the selected one glows
+      const gid = 'p2t' + (luma(col) > 0.62 ? 'l' : 'd') + col.replace('#', '');
+      if (!p2defs.has(gid)) p2defs.set(gid, `<radialGradient id="${gid}" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="${esc(shade(col, 0.32))}"/><stop offset="1" stop-color="${esc(shade(col, -0.22))}"/></radialGradient>`);
+      const sel = tk.id === TR.sel;
+      inner += `<g opacity="${interp ? .62 : 1}">${sel ? `<circle cx="${X}" cy="${Y}" r="3.6" fill="url(#p2glow)"/><circle cx="${X}" cy="${Y}" r="2.55" fill="none" stroke="#5fe1ff" stroke-width=".35"/>` : ''}
+        <circle cx="${(m[0] + 0.18).toFixed(2)}" cy="${(m[1] + 0.3).toFixed(2)}" r="1.9" fill="#000" opacity=".35"/>
+        <circle cx="${X}" cy="${Y}" r="1.85" fill="url(#${gid})" stroke="#ffffff" stroke-width=".32" ${interp ? 'stroke-dasharray=".7 .45"' : ''}/>
+        <text x="${X}" y="${(m[1] + 0.78).toFixed(2)}" font-size="2.15" text-anchor="middle" fill="${luma(col) > 0.62 ? '#0d1320' : '#ffffff'}" class="p2num">${esc(trackShort(tk))}</text></g>`;
+    }
   });
   const view = c && TR.settings.showView !== false ? viewOf(c.H) : null;
   const sh = typeof shotAt === 'function' && TR.shots && TR.shots.length ? shotAt(t) : null;
   const ann = typeof annSvg === 'function' ? annSvg(t) : '';
-  $('#p2svg').innerHTML = pitchSvgFull(L, W, viewShadeSvg(view, L, W) + ann + inner) + (c ? '' : `<div class="small warn" style="margin-top:3px">${sh && !trackableShot(sh) ? `${esc(SHOT_TYPES[sh.type] ? SHOT_TYPES[sh.type][0] : sh.type)} shot at ${fmtTime(t)} – not used for positions.` : `No pitch calibration at ${fmtTime(t)} – positions can’t be placed on the pitch.`}</div>`);
+  $('#p2svg').innerHTML = pitchSvgPro(L, W, viewShadeSvg(view, L, W) + ann + inner, [...p2defs.values()].join('')) + (c ? '' : `<div class="small warn" style="margin-top:3px">${sh && !trackableShot(sh) ? `${esc(SHOT_TYPES[sh.type] ? SHOT_TYPES[sh.type][0] : sh.type)} shot at ${fmtTime(t)} – not used for positions.` : `No pitch calibration at ${fmtTime(t)} – positions can’t be placed on the pitch.`}</div>`);
   $('#p2info').textContent = (total ? `${shown}/${total} placed · ${fmtTime(t)}` : 'no tracks yet') + (view ? ` · ${Math.round(view.frac * 100)}% of pitch in view` : '');
 }
 $('#btn2D').onclick = () => { const b = $('#pitch2d'); b.classList.toggle('hidden'); render2D(true); };

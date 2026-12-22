@@ -214,13 +214,15 @@ function v3Anns(t) {
     if (live.has(id)) return;
     if (!annById(id)) { a3Dispose(o); A3.objs.delete(id); } else o.g.visible = false;
   });
-  // light up spotlighted and highlighted players (and turn the light off again)
+  // light up spotlighted and highlighted players (4.0: a ring and a column of light on the figure, off again after)
   V3.figs.forEach((f, id) => {
-    const c = spot.get(id) || null, body = f.g.children.find(ch => ch.geometry === V3.geo.body);
-    if (!body || !body.material.emissive) return;
-    const key = c ? c.col + c.k.toFixed(2) : '';
-    if ((body.material.userData.hl || '') === key) return; body.material.userData.hl = key;
-    if (c) body.material.emissive.set(c.col).multiplyScalar(c.k); else body.material.emissive.setRGB(0, 0, 0);
+    const c = spot.get(id) || null;
+    if (!f.fig) return;
+    const drop = () => { if (f.annHalo) { f.g.remove(f.annHalo); f.annHalo.traverse(m => { if (m.material) m.material.dispose(); }); f.annHalo = null; } };
+    if (!c) { drop(); return; }
+    if (!f.annHalo || f.annHalo.userData.col !== c.col) { drop(); f.annHalo = stgHalo(V3.T, c.col, { beam: true, light: V3.lightNow }); f.annHalo.userData.col = c.col; f.g.add(f.annHalo); }
+    const u = f.annHalo.userData, k = Math.min(1, c.k * 2.2);
+    u.ring.material.opacity = k; u.pool.material.opacity = 0.55 * k; if (u.beam) u.beam.material.opacity = k;
   });
 }
 function a3Update(o, a, t, clk, al, spot) {
@@ -318,7 +320,7 @@ function a3Ray(e, cv) {
 // the player figure under the mouse
 function a3PickTrack(e, cv) {
   const rc = a3Ray(e, cv), groups = []; V3.figs.forEach(f => { if (f.g.visible && f.tk.kind !== 'ball') groups.push(f.g); });
-  const hit = rc.intersectObjects(groups, true).find(h => h.object.geometry === V3.geo.body || h.object.geometry === V3.geo.head || h.object.geometry === V3.geo.ring);
+  const parts = new Set(Object.values(STG.geo || {})), hit = rc.intersectObjects(groups, true).find(h => h.object.isMesh && parts.has(h.object.geometry));
   if (hit) { let o = hit.object; while (o && !o.userData.tkId) o = o.parent; return o ? annTrack(o.userData.tkId) : null; }
   // near the feet on the grass, for far-away figures
   const g = a3Ground(rc); if (!g) return null;

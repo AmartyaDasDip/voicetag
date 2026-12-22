@@ -13,6 +13,7 @@ const pickAvailable = () => !!(api.aiDetect && hasVideo() && video.videoWidth);
 const annPicksPlayers = () => typeof Ann !== 'undefined' && Ann.on && (Ann.fix || (Ann.tool && ANN_TYPES[Ann.tool] && ANN_TYPES[Ann.tool].picks > 0 && !(Ann.stage && Ann.stage.where && Ann.tool !== 'vision')));
 function pickWanted() {
   if (!pickAvailable() || !video.paused || (typeof Ann !== 'undefined' && Ann.exporting)) return false;
+  if (typeof CH !== 'undefined' && CH.on) return true;      // 4.0: choosing players to track
   if (annPicksPlayers()) return TR.settings.boxes !== false;
   return !!(TR.on && TR.settings.boxes !== false);
 }
@@ -49,6 +50,7 @@ async function pickLook() {
   if (key !== pickKey()) pickRefresh(true);   // the picture changed meanwhile
 }
 function pickPaint() {
+  if (typeof CH !== 'undefined' && CH.on) choosePaint();
   if (typeof paintAnnotations === 'function') paintAnnotations();
   if (TR.on) paintTracking(true);
 }

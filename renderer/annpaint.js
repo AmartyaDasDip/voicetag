@@ -46,35 +46,47 @@ function apArcs(g, c, r0, r1, n, gapDeg, rot, col, o = {}) {
   }
   if (o.shadow) { g.save(); g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = Math.max(1, 0.18 / g.px); g.fillStyle = 'rgba(0,0,0,0.4)'; g.fill(); g.restore(); }
   g.fillStyle = col; g.fill();
-  g.lineWidth = Math.max(g.px, 0.03); g.strokeStyle = 'rgba(0,0,0,0.5)'; g.stroke();
+  if (o.edge !== false) { g.lineWidth = Math.max(g.px, 0.03); g.strokeStyle = 'rgba(0,0,0,0.5)'; g.stroke(); }
 }
 // a player ring of a style (ground units, centre c, radius R) – used by Ring and the rings at the ends of lines
 // the second colour when none is set: blue with light colours (yellow, white, cyan), white with the others
 const apSecond = col => luma(col) > 0.6 ? '#1d3fbf' : '#ffffff';
+// 4.0: rings of light on the grass – a soft pool, a dark bed so they read on bright grass, the coloured band with a
+// bright core, turning arcs and a slow pulse (styles keep their 3.6 names: holo, duo, classic, target, disc)
 function apRing(g, c, R, style, col, col2, rot = 0, shape = 'circle') {
-  const c2 = col2 || (style === 'holo' || style === 'classic' ? '#ffffff' : apSecond(col));
-  if (shape !== 'circle' && style === 'holo') style = 'duo';
+  if (shape !== 'circle' && (style === 'holo' || style === 'target')) style = 'duo';
+  const pool = (r, a0) => { const rg = g.createRadialGradient(c[0], c[1], 0, c[0], c[1], r); rg.addColorStop(0, hexA(col, a0)); rg.addColorStop(0.6, hexA(col, a0 * 0.5)); rg.addColorStop(1, hexA(col, 0)); gPath(g, apShapePts(c, r, shape, rot)); g.fillStyle = rg; g.fill(); };
+  const band = (r0, r1, fill, sh = shape) => apBand(g, c, r0, r1, sh, sh === 'circle' ? 0 : rot, fill, { edge: false });
+  const glow = (r0, r1, sh = shape) => apGlowDraw(g, gg => apBand(gg, c, r0, r1, sh, sh === 'circle' ? 0 : rot, col, { edge: false }));
+  const ph = ((rot / (Math.PI * 2)) * 6) % 1;
   if (style === 'holo') {
-    g.beginPath(); g.arc(c[0], c[1], R * 0.74, 0, Math.PI * 2); g.fillStyle = hexA(col, 0.22); g.fill();
-    apArcs(g, c, R * 0.96, R * 1.18, 4, 16, rot, c2, { shadow: true });
-    apBand(g, c, R * 0.74, R * 0.88, 'circle', 0, col);
+    pool(R * 1.5, 0.45);
+    band(R * 0.8, R * 1.12, 'rgba(0,0,0,0.24)');
+    band(R * 0.86, R * 1.06, hexA(col, 0.97)); band(R * 0.93, R * 0.99, hexA(lite(col), 0.95));
+    apArcs(g, c, R * 1.15, R * 1.25, 3, 46, rot, hexA(col2 || lite(col, 0.45), 0.95), { edge: false });
+    // a ring that goes out and fades, again and again
+    if (ph > 0.02) band(R * (1.0 + 0.55 * ph), R * (1.04 + 0.55 * ph), hexA(col, 0.5 * (1 - ph)), 'circle');
+    glow(R * 0.84, R * 1.08); apGlowDraw(g, gg => apArcs(gg, c, R * 1.15, R * 1.25, 3, 46, rot, col, { edge: false }));
   } else if (style === 'duo') {
-    const I = apShapePts(c, R * 0.72, shape, rot); gPath(g, I); g.fillStyle = hexA(col, 0.16); g.fill();
-    apBand(g, c, R * 0.95, R * 1.18, shape, rot, c2, { shadow: true });
-    apBand(g, c, R * 0.72, R * 0.95, shape, rot, col);
-    if (shape === 'circle') { // one notch in the outer band, turning
-      const a = rot, w = 0.16; g.beginPath(); g.arc(c[0], c[1], R * 1.18 + g.px, a - w, a + w); g.arc(c[0], c[1], R * 0.95 - g.px, a + w, a - w, true); g.closePath(); g.fillStyle = col; g.fill();
-    }
+    const c2 = col2 || '#ffffff';
+    pool(R * 1.4, 0.32);
+    band(R * 0.7, R * 1.22, 'rgba(0,0,0,0.2)');
+    band(R * 0.98, R * 1.17, hexA(c2, 0.95)); band(R * 0.76, R * 0.96, hexA(col, 0.95)); band(R * 0.84, R * 0.88, hexA(lite(col), 0.9));
+    glow(R * 0.76, R * 1.17);
   } else if (style === 'target') {
-    apBand(g, c, R * 0.9, R * 1.12, shape, rot, col, { shadow: true });
-    apBand(g, c, R * 0.55, R * 0.72, shape, rot, c2);
-    const D = apShapePts(c, R * 0.26, shape, rot); gPath(g, D); g.fillStyle = col; g.fill(); g.lineWidth = Math.max(g.px, 0.03); g.strokeStyle = 'rgba(0,0,0,0.5)'; g.stroke();
+    pool(R * 1.3, 0.3);
+    [1.04, 0.72, 0.4].forEach((k, i) => { band(R * (k - 0.07), R * (k + 0.03), 'rgba(0,0,0,0.2)', 'circle'); band(R * (k - 0.05), R * k, hexA(i === 1 ? (col2 || '#ffffff') : col, 0.95), 'circle'); });
+    gPath(g, apShapePts(c, R * 0.13, 'circle')); g.fillStyle = hexA(lite(col), 0.95); g.fill();
+    if (ph > 0.02) band(R * (1.04 + 0.7 * ph), R * (1.09 + 0.7 * ph), hexA(col, 0.55 * (1 - ph)), 'circle');
+    glow(R * 0.97, R * 1.06, 'circle');
   } else if (style === 'disc') {
-    const D = apShapePts(c, R * 1.02, shape, rot); gPath(g, D); g.fillStyle = hexA(col, 0.42); g.fill();
-    apBand(g, c, R * 0.9, R * 1.08, shape, rot, col, { shadow: true });
-  } else {   // classic: thin, a light band with a dark rim (as England's rings in the RT reel)
-    apBand(g, c, R * 0.86, R * 1.0, shape, rot, c2, { shadow: true });
-    apBand(g, c, R * 1.0, R * 1.1, shape, rot, col);
+    pool(R * 1.2, 0.62);
+    band(R * 0.92, R * 1.04, hexA(lite(col), 0.95)); glow(R * 0.5, R * 1.04);
+  } else {   // classic: a thin, clean ring of light
+    pool(R * 1.2, 0.22);
+    band(R * 0.88, R * 1.08, 'rgba(0,0,0,0.2)');
+    band(R * 0.93, R * 1.03, hexA(col, 0.96)); band(R * 0.965, R * 0.995, hexA(lite(col), 0.9));
+    glow(R * 0.92, R * 1.04);
   }
 }
 const apRot = (S, vel) => (S.clk * vel) * Math.PI / 180;
@@ -82,40 +94,56 @@ const apRot = (S, vel) => (S.clk * vel) * Math.PI / 180;
 const apPop = (S, delay = 0) => ease.back(annIn(S.a, S.t, 0.42, delay));
 
 /* ---------------------------------------------------------------- callouts (boxes with a pointer, top layer) */
-// box above the player's head with one or two lines; returns the box (pixels)
+// 4.0: a broadcast name tag beside the head – a number block in the colour (when the player has a number), the name
+// in capitals, a smaller second line, dark glass (or light), a thin leader with a dot down to the head.
+// It opens from the leader (a wipe), the text comes in after. Returns its box (pixels).
 function apCallout(S, sx, sy, body, line1, line2, o = {}) {
-  const { ctx, fs, W, a, t } = S, k = ease.out(annIn(a, t, 0.36, o.delay || 0));
+  const { ctx, fs, W, a, t } = S, k = ease.out(annIn(a, t, 0.4, o.delay || 0));
   if (k <= 0) return null;
-  const light = (o.style || annOpt(a, 'callout') || 'dark') === 'light';
-  const f1 = Math.round(fs * (o.big || 1.12)), f2 = Math.round(fs * 0.78), pad = fs * 0.55;
+  const light = (o.style || annOpt(a, 'callout') || 'dark') === 'light', col = o.barCol || S.col;
+  let l2 = line2 || '', num = o.num || '';
+  const m = /^#(\w{1,3})\s*(?:·\s*)?(.*)$/.exec(l2); if (m && !num) { num = m[1]; l2 = m[2]; }
+  const t1 = String(line1 || '').toUpperCase(), t2 = String(l2 || '').toUpperCase();
+  const f1 = Math.round(fs * (o.big || 1.12)), f2 = Math.round(fs * 0.72), pad = fs * 0.62;
   ctx.save();
-  ctx.font = `700 ${f1}px ${AR_FONT}`; const w1 = ctx.measureText(line1).width;
-  ctx.font = `500 ${f2}px ${AR_FONT}`; const w2 = line2 ? ctx.measureText(line2).width : 0;
-  const bw = Math.max(w1, w2) + pad * 2, bh = pad * 1.25 + f1 * 0.95 + (line2 ? f2 * 1.15 : 0) + (o.bar ? fs * 0.35 : 0);
+  ctx.font = `700 ${f1}px ${AR_FONT_COND}`; const w1 = ctx.measureText(t1).width + t1.length * f1 * 0.03;
+  ctx.font = `600 ${f2}px ${AR_FONT_COND}`; const w2 = t2 ? ctx.measureText(t2).width + t2.length * f2 * 0.06 : 0;
+  const bh = Math.round(f1 * 1.18 + (t2 ? f2 * 1.25 : 0) + pad * 0.55), nb = num ? bh * 0.92 : fs * 0.28;
+  const bw = nb + pad + Math.max(w1, w2) + pad;
   // beside the head, on the side with room
-  const right = sx + body * 0.4 + bw < W - 8, gap = body * 0.55;
-  const bx = right ? sx + body * 0.3 : sx - body * 0.3 - bw, by = Math.max(4, sy - body - gap - bh);
-  const tipX = sx, tipY = sy - body * 1.04;
+  const right = sx + body * 0.45 + bw < W - 8, gap = body * 0.42;
+  const bx = right ? sx + body * 0.38 : sx - body * 0.38 - bw, by = Math.max(4, sy - body - gap - bh);
+  const tipX = sx, tipY = sy - body * 1.06;
   const aw = bw * k, ax = right ? bx : bx + bw - aw;
-  // pointer: a thin wedge from the box to the head
-  const baseX = right ? bx + Math.min(bw * 0.22, fs * 1.4) : bx + bw - Math.min(bw * 0.22, fs * 1.4), baseY = by + bh;
-  ctx.beginPath(); ctx.moveTo(baseX - fs * 0.32, baseY - 1); ctx.lineTo(baseX + fs * 0.32, baseY - 1); ctx.lineTo(tipX, tipY); ctx.closePath();
-  ctx.fillStyle = light ? 'rgba(235,238,242,0.95)' : 'rgba(30,34,40,0.93)'; ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = fs * 0.4; ctx.fill();
-  // the box
-  roundRect(ctx, ax, by, aw, bh, fs * 0.22);
-  if (light) { const lg = ctx.createLinearGradient(0, by, 0, by + bh); lg.addColorStop(0, '#ffffff'); lg.addColorStop(1, '#d4d9df'); ctx.fillStyle = lg; }
-  else ctx.fillStyle = 'rgba(30,34,40,0.94)';
-  ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = fs * 0.6; ctx.shadowOffsetY = fs * 0.12; ctx.fill();
-  ctx.shadowColor = 'transparent';
-  ctx.save(); roundRect(ctx, ax, by, aw, bh, fs * 0.22); ctx.clip();
-  if (o.bar) { ctx.fillStyle = o.barCol || S.col; ctx.fillRect(ax, by + bh - fs * 0.22, aw * clamp(o.bar, 0, 1), fs * 0.22); }
-  const ta = clamp((k - 0.55) / 0.45, 0, 1);
-  ctx.globalAlpha *= ta; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-  ctx.font = `700 ${f1}px ${AR_FONT}`; ctx.fillStyle = o.col1 || (light ? '#8b1125' : (luma(S.col) < 0.25 ? '#ffffff' : S.col));
-  ctx.fillText(line1, bx + pad, by + pad * 0.55 + f1 * 0.88);
-  if (line2) { ctx.font = `500 ${f2}px ${AR_FONT}`; ctx.fillStyle = light ? '#3a3f46' : '#b9c1cb'; ctx.fillText(line2, bx + pad, by + pad * 0.55 + f1 * 0.95 + f2 * 1.05); }
+  // the leader: a thin line from the corner of the tag to a dot over his head
+  const lx = right ? bx + Math.min(nb * 0.5, bw * 0.2) : bx + bw - Math.min(nb * 0.5, bw * 0.2), ly = by + bh;
+  ctx.lineWidth = Math.max(1.2, fs * 0.08); ctx.strokeStyle = light ? 'rgba(255,255,255,0.95)' : hexA(lite(col, 0.3), 0.95);
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = fs * 0.3;
+  ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + (tipX - lx) * k, ly + (tipY - ly) * k); ctx.stroke();
+  ctx.beginPath(); ctx.arc(tipX, tipY, Math.max(2, fs * 0.16) * k, 0, Math.PI * 2); ctx.fillStyle = ctx.strokeStyle; ctx.fill();
+  // the tag
+  ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = fs * 0.7; ctx.shadowOffsetY = fs * 0.12;
+  roundRect(ctx, ax, by, aw, bh, fs * 0.16);
+  if (light) { const lg = ctx.createLinearGradient(0, by, 0, by + bh); lg.addColorStop(0, '#ffffff'); lg.addColorStop(1, '#dde3ea'); ctx.fillStyle = lg; }
+  else { const lg = ctx.createLinearGradient(0, by, 0, by + bh); lg.addColorStop(0, 'rgba(28,36,50,0.95)'); lg.addColorStop(1, 'rgba(9,12,18,0.95)'); ctx.fillStyle = lg; }
+  ctx.fill(); ctx.shadowColor = 'transparent'; ctx.shadowOffsetY = 0;
+  ctx.save(); roundRect(ctx, ax, by, aw, bh, fs * 0.16); ctx.clip();
+  // the colour block with the number (or a colour bar), a fine light line along the top
+  const nx = right ? bx : bx + bw - nb;
+  ctx.fillStyle = col; ctx.fillRect(nx, by, nb, bh);
+  if (num) { const hg = ctx.createLinearGradient(0, by, 0, by + bh); hg.addColorStop(0, 'rgba(255,255,255,0.22)'); hg.addColorStop(0.5, 'rgba(255,255,255,0)'); ctx.fillStyle = hg; ctx.fillRect(nx, by, nb, bh); }
+  ctx.fillStyle = light ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.1)'; ctx.fillRect(ax, by, aw, Math.max(1, fs * 0.06));
+  if (o.bar) { ctx.fillStyle = col; ctx.fillRect(ax, by + bh - fs * 0.16, aw * clamp(o.bar, 0, 1), fs * 0.16); }
+  const ta = clamp((k - 0.45) / 0.55, 0, 1);
+  ctx.globalAlpha *= ta; ctx.textBaseline = 'middle';
+  if (num) { ctx.font = `700 ${Math.round(bh * 0.6)}px ${AR_FONT_COND}`; ctx.textAlign = 'center'; ctx.fillStyle = luma(col) > 0.62 ? '#0d1320' : '#ffffff'; ctx.fillText(num, nx + nb / 2, by + bh / 2 + bh * 0.03); }
+  const tx = (right ? bx + nb : bx) + pad, ty = by + pad * 0.3 + f1 * 0.62;
+  ctx.textAlign = 'left';
+  if ('letterSpacing' in ctx) ctx.letterSpacing = (f1 * 0.03).toFixed(1) + 'px';
+  ctx.font = `700 ${f1}px ${AR_FONT_COND}`; ctx.fillStyle = o.col1 || (light ? '#0d1320' : '#ffffff'); ctx.fillText(t1, tx, ty);
+  if (t2) { if ('letterSpacing' in ctx) ctx.letterSpacing = (f2 * 0.06).toFixed(1) + 'px'; ctx.font = `600 ${f2}px ${AR_FONT_COND}`; ctx.fillStyle = light ? '#4b5563' : hexA(lite(col, 0.55), 0.95); ctx.fillText(t2, tx, ty + f1 * 0.62 + f2 * 0.62); }
   ctx.restore(); ctx.restore();
-  return { x: Math.min(bx, tipX - 4), y: by, w: bw, h: tipY - by };
+  return { x: Math.min(bx, tipX - 4), y: by, w: bw + Math.abs(tipX - (right ? bx : bx + bw)) * 0, h: tipY - by };
 }
 // the name of a track for a callout (squad name if known) and a second line (position or team)
 function apNames(tk) {
@@ -164,6 +192,7 @@ function apSpotP(S) {
     g.beginPath(); g.arc(P[0], P[1], R * 1.35, 0, Math.PI * 2); g.fillStyle = rg; g.fill();
     apBand(g, P, R * 0.93, R * 1.03, 'circle', 0, shade(col, 0.45), { shadow: false, edgeCol: hexA(col, 0.9) });
   });
+  if (annOpt(a, 'dim') !== false) { const bd = apBody(S, P); if (bd) S.R.dims.push({ x: bd.x, y: bd.y - bd.body * 0.45, rx: bd.body * 1.5, ry: bd.body * 1.7, a: clamp(S.al * k, 0, 1) }); }
   if (!annOpt(a, 'beam')) { apHitGround(S, apShapePts(P, R * 1.2, 'circle', 0, 24)); return; }
   // the column: base and top ellipses and the sides, keyed so the player stands inside it
   const base = apShapePts(P, R, 'circle', 0, 48).map(q => apScreen(S, q)); if (base.some(q => !q)) return;
@@ -171,7 +200,7 @@ function apSpotP(S) {
   const hull = apHull(base.concat(top)), kx = apKeyed(S);
   const ys = hull.map(q => q[1]), y0 = Math.min(...ys), y1 = Math.max(...ys);
   kx.save();
-  const lg = kx.createLinearGradient(0, y0, 0, y1); lg.addColorStop(0, hexA(col, 0.04)); lg.addColorStop(0.65, hexA(col, 0.2)); lg.addColorStop(1, hexA(col, 0.34));
+  const lg = kx.createLinearGradient(0, y0, 0, y1); lg.addColorStop(0, hexA(col, 0)); lg.addColorStop(0.55, hexA(col, 0.12)); lg.addColorStop(1, hexA(col, 0.38));
   kx.beginPath(); hull.forEach(([x, y], i) => i ? kx.lineTo(x, y) : kx.moveTo(x, y)); kx.closePath(); kx.fillStyle = lg; kx.fill();
   // the edges: the sides bright at the foot, fading up; the top rim
   const li = base.reduce((m, q, i) => q[0] < base[m][0] ? i : m, 0), ri = base.reduce((m, q, i) => q[0] > base[m][0] ? i : m, 0);
@@ -263,6 +292,22 @@ const fmtMs = d => (d < 100 ? d.toFixed(1) : Math.round(d)) + 'm';
 function apArea(g, S, P, kind, k = 1, o = {}) {
   const { col } = S;
   g.save(); g.globalAlpha *= clamp(k * 1.4 - 0.2, 0, 1);
+  if (kind === 'glass' || kind === 'dots') {
+    // 4.0: glass – nearly clear in the middle, the colour gathering towards the edge (a light sweep crosses it as it appears)
+    const C = annPolyCentre(P), r = Math.max(...P.map(q => Math.hypot(q[0] - C[0], q[1] - C[1]))) || 1;
+    const rg = g.createRadialGradient(C[0], C[1], 0, C[0], C[1], r); rg.addColorStop(0, hexA(col, 0.07)); rg.addColorStop(0.62, hexA(col, 0.17)); rg.addColorStop(1, hexA(col, 0.36));
+    gPath(g, P); g.fillStyle = rg; g.fill();
+    if (kind === 'dots' || k < 1) {
+      g.save(); gPath(g, P); g.clip();
+      const b = gBounds(P);
+      if (kind === 'dots') { g.beginPath(); const st = 2.2; for (let x = Math.floor(b[0] / st) * st; x <= b[2]; x += st) for (let y = Math.floor(b[1] / st) * st; y <= b[3]; y += st) { g.moveTo(x + 0.11, y); g.arc(x, y, 0.11, 0, Math.PI * 2); } g.fillStyle = hexA(lite(col), 0.55); g.fill(); }
+      if (k < 1) { const sx = b[0] + (b[2] - b[0] + 8) * k - 4; const lg = g.createLinearGradient(sx - 3, 0, sx + 1, 0); lg.addColorStop(0, hexA(lite(col), 0)); lg.addColorStop(0.8, hexA(lite(col), 0.5)); lg.addColorStop(1, hexA(lite(col), 0)); g.fillStyle = lg; g.fillRect(sx - 3, b[1] - 1, 4, b[3] - b[1] + 2); }
+      g.restore();
+    }
+    if (o.outline !== false) { gPath(g, P); g.lineWidth = o.edgeW || 0.12; g.strokeStyle = hexA(lite(col, 0.3), 0.9); g.lineJoin = 'round'; g.stroke(); }
+    g.restore();
+    return;
+  }
   gPath(g, P); g.fillStyle = hexA(col, kind === 'flat' ? 0.38 : 0.12); g.fill();
   if (kind === 'hatch' || kind === 'grid') {
     // stripes (or grid lines) as thin strips of grass – exact widths in perspective
@@ -301,13 +346,22 @@ function apZoneP(S) {
     if (area !== 'none') apArea(g, S, P, area, kF, { outline: false });
     if (edge !== 'none') apLoopEdge(g, P, edge === 'dashed' ? 0.22 : 0.26, col, kE, { dashed: edge === 'dashed', round: !curvy });
     if (sizes && kT > 0) apZoneSizes(g, S, Z, P, kT);
+    // 4.0: bright corner marks on a rectangle (the broadcast "frame")
+    if (Z.sh === 'rect' && edge !== 'none' && kE >= 1) P.forEach((q, i) => {
+      const A = P[(i + P.length - 1) % P.length], B = P[(i + 1) % P.length], la = Math.hypot(A[0] - q[0], A[1] - q[1]) || 1, lb = Math.hypot(B[0] - q[0], B[1] - q[1]) || 1, m = Math.min(1.6, la / 3, lb / 3);
+      gRibbon(g, [[q[0] + (A[0] - q[0]) / la * m, q[1] + (A[1] - q[1]) / la * m], q, [q[0] + (B[0] - q[0]) / lb * m, q[1] + (B[1] - q[1]) / lb * m]], 0.3, '#ffffff', { halo: 0.1 });
+    });
     if (flatText && kT > 0) {
       const b = gBounds(P), side = Math.min(b[2] - b[0], b[3] - b[1]), num = /^\d+$/.test(a.text), size = clamp(side * (num ? 0.42 : 0.26), 1.2, num ? 7 : 4.5);
       gText(g, G, C[0], C[1], a.text.length > 16 ? a.text.slice(0, 16) : a.text, size * kTb, '#ffffff', { font: num ? AR_FONT_PAINT : AR_FONT_COND, weight: 700 });
     }
   });
   if (annOpt(a, 'wall')) apWalls(S, P, 1.3, col, kE, { posts: !curvy });
-  if (a.text && !flatText && kT > 0) { const s0 = apScreen(S, C); if (s0) apHitRect(S, apStanding(S, s0[0], s0[1], a.text, kTb)); }
+  if (a.text && !flatText && kT > 0) {
+    // the name of the zone in a tag just above its far edge
+    const sp = P.map(q => apScreen(S, q)).filter(Boolean);
+    if (sp.length) { const top = Math.min(...sp.map(q => q[1])), xs = sp.map(q => q[0]), cx = (Math.min(...xs) + Math.max(...xs)) / 2; S.ctx.save(); S.ctx.globalAlpha *= clamp(kT * 1.5, 0, 1); apHitRect(S, apPill(S, cx, top - S.fs * 1.25, a.text)); S.ctx.restore(); }
+  }
   if (annOpt(a, 'focus')) apGroundLayer(S, gBounds(P, 0.5), g => { gPath(g, P); g.fillStyle = '#ffffff'; g.fill(); }, { focus: 0.95 * S.al, alpha: 1 });
   const Hs = gHit(G, P);
   if (S.hit && Hs) {
@@ -347,10 +401,20 @@ function apLoopEdge(g, P, w, col, k = 1, o = {}) {
     return Q;
   };
   const fill = (Q, style) => { g.beginPath(); Q.forEach(q => { q.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); }); g.fillStyle = style; g.fill('nonzero'); };
-  const rim = Math.max(g.px * 0.9, w * 0.09), ext = o.round ? 0 : w * 0.18;
-  g.save(); g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = clamp(w * 0.7 / g.px, 1, 22); fill(shapes(w / 2 + rim, ext), 'rgba(0,0,0,0.3)'); g.restore();
-  fill(shapes(w / 2 + rim, ext + (o.round ? 0 : rim * 0.5)), shade(col, -0.62));
-  fill(shapes(w / 2, ext), col);
+  const ext = o.round ? 0 : w * 0.18;
+  if (o.flat) {
+    const rim = Math.max(g.px * 0.9, w * 0.09);
+    g.save(); g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = clamp(w * 0.7 / g.px, 1, 22); fill(shapes(w / 2 + rim, ext), 'rgba(0,0,0,0.3)'); g.restore();
+    fill(shapes(w / 2 + rim, ext + (o.round ? 0 : rim * 0.5)), shade(col, -0.62)); fill(shapes(w / 2, ext), col);
+    return;
+  }
+  // 4.0: a line of light – a dark bed, a soft halo, the colour, a bright core and its glow
+  fill(shapes(w * 0.85, ext), 'rgba(0,0,0,0.2)');
+  fill(shapes(w * 1.4, ext), hexA(col, 0.14));
+  fill(shapes(w / 2, ext), hexA(col, 0.97));
+  if (w * 0.32 / g.px > 1) fill(shapes(w * 0.16, ext * 0.5), hexA(lite(col), 0.92));
+  const body = shapes(w / 2, ext);
+  apGlowDraw(g, gg => { gg.beginPath(); body.forEach(q => { q.forEach(([x, y], i) => i ? gg.lineTo(x, y) : gg.moveTo(x, y)); gg.closePath(); }); gg.fillStyle = col; gg.fill('nonzero'); });
 }
 // see-through walls standing on an outline (keyed: players in front), far ones first, with a light top edge and posts
 // on the corners; a curved outline is one far and one near wall
@@ -374,10 +438,13 @@ function apWalls(S, P, height, col, k = 1, o = {}) {
   faces.forEach(({ base, top }) => {
     const yA = Math.min(...top.map(q => q[1])), yB = Math.max(...base.map(q => q[1]));
     kx.beginPath(); base.forEach(([x, y], i) => i ? kx.lineTo(x, y) : kx.moveTo(x, y)); for (let i = top.length - 1; i >= 0; i--) kx.lineTo(top[i][0], top[i][1]); kx.closePath();
-    const gr = kx.createLinearGradient(0, yA, 0, Math.max(yB, yA + 1)); gr.addColorStop(0, hexA(col, 0.08)); gr.addColorStop(1, hexA(col, 0.42)); kx.fillStyle = gr; kx.fill();
-    kx.lineWidth = Math.max(1.4, S.lw * 0.7); kx.strokeStyle = 'rgba(255,255,255,0.88)';
+    // 4.0: a curtain of light – strong at the grass, fading upwards, a fine bright top edge
+    const gr = kx.createLinearGradient(0, yA, 0, Math.max(yB, yA + 1)); gr.addColorStop(0, hexA(col, 0.02)); gr.addColorStop(0.55, hexA(col, 0.16)); gr.addColorStop(1, hexA(col, 0.5)); kx.fillStyle = gr; kx.fill();
+    kx.lineWidth = Math.max(1.2, S.lw * 0.55); kx.strokeStyle = hexA(lite(col, 0.5), 0.75);
     kx.beginPath(); top.forEach(([x, y], i) => i ? kx.lineTo(x, y) : kx.moveTo(x, y)); kx.stroke();
-    if (o.posts) { kx.globalAlpha *= 0.85; kx.beginPath(); kx.moveTo(base[0][0], base[0][1]); kx.lineTo(top[0][0], top[0][1]); kx.stroke(); kx.globalAlpha /= 0.85; }
+    kx.lineWidth = Math.max(2, S.lw * 0.9); kx.strokeStyle = hexA(lite(col, 0.4), 0.95); kx.shadowColor = col; kx.shadowBlur = S.lw * 3;
+    kx.beginPath(); base.forEach(([x, y], i) => i ? kx.lineTo(x, y) : kx.moveTo(x, y)); kx.stroke(); kx.shadowColor = 'transparent';
+    if (o.posts) { const pg = kx.createLinearGradient(0, base[0][1], 0, top[0][1]); pg.addColorStop(0, hexA(lite(col, 0.5), 0.9)); pg.addColorStop(1, hexA(lite(col, 0.5), 0.1)); kx.strokeStyle = pg; kx.lineWidth = Math.max(1.2, S.lw * 0.5); kx.beginPath(); kx.moveTo(base[0][0], base[0][1]); kx.lineTo(top[0][0], top[0][1]); kx.stroke(); }
   });
   kx.restore();
 }
@@ -446,7 +513,7 @@ function apOffsideP(S) {
   const goal = o.goal, x = o.x, y0 = 0, y1 = PW;
   // on the grass: the space between the line and the goal line, a light shade fading towards goal; the line itself
   apGroundLayer(S, [Math.min(x, goal) - 1, -1, Math.max(x, goal) + 1, PW + 1], g => {
-    const lg = g.createLinearGradient(x, 0, goal, 0); lg.addColorStop(0, hexA(col, 0.34 * k)); lg.addColorStop(1, hexA(col, 0.04 * k));
+    const lg = g.createLinearGradient(x, 0, goal, 0); lg.addColorStop(0, hexA(col, 0.26 * k)); lg.addColorStop(0.35, hexA(col, 0.1 * k)); lg.addColorStop(1, hexA(col, 0.02 * k));
     g.fillStyle = lg; g.fillRect(Math.min(x, goal), y0, Math.abs(goal - x), (y1 - y0));
     gRibbon(g, [[x, y0], [x, y0 + (y1 - y0) * k]], 0.22, '#ffffff', { shadow: false, edgeCol: hexA(col, 0.9) });
   });
@@ -457,23 +524,30 @@ function apOffsideP(S) {
     const kx = apKeyed(S);
     kx.save(); kx.beginPath(); base.forEach(([px, py], i) => i ? kx.lineTo(px, py) : kx.moveTo(px, py)); for (let i = top.length - 1; i >= 0; i--) kx.lineTo(top[i][0], top[i][1]); kx.closePath();
     const yA = Math.min(...top.map(q => q[1])), yB = Math.max(...base.map(q => q[1]));
-    const wg = kx.createLinearGradient(0, yA, 0, yB); wg.addColorStop(0, hexA(col, 0.16)); wg.addColorStop(1, hexA(col, 0.36)); kx.fillStyle = wg; kx.fill();
-    kx.lineWidth = Math.max(1.5, S.lw * 0.75); kx.strokeStyle = 'rgba(255,255,255,0.85)';
+    const wg = kx.createLinearGradient(0, yA, 0, yB); wg.addColorStop(0, hexA(col, 0.04)); wg.addColorStop(0.6, hexA(col, 0.2)); wg.addColorStop(1, hexA(col, 0.46)); kx.fillStyle = wg; kx.fill();
+    // a light scan running along the wall
+    const ph = (S.clk * 0.35) % 1, si = Math.floor(ph * (base.length - 1));
+    if (base[si] && top[si]) { const sg = kx.createLinearGradient(0, top[si][1], 0, base[si][1]); sg.addColorStop(0, hexA(lite(col), 0)); sg.addColorStop(1, hexA(lite(col), 0.55)); kx.strokeStyle = sg; kx.lineWidth = Math.max(2, S.lw * 1.2); kx.beginPath(); kx.moveTo(base[si][0], base[si][1]); kx.lineTo(top[si][0], top[si][1]); kx.stroke(); }
+    kx.lineWidth = Math.max(1.2, S.lw * 0.55); kx.strokeStyle = hexA(lite(col, 0.5), 0.8);
     kx.beginPath(); top.forEach(([px, py], i) => i ? kx.lineTo(px, py) : kx.moveTo(px, py)); kx.stroke();
-    kx.beginPath(); kx.moveTo(base[0][0], base[0][1]); kx.lineTo(top[0][0], top[0][1]); kx.moveTo(base[base.length - 1][0], base[base.length - 1][1]); kx.lineTo(top[top.length - 1][0], top[top.length - 1][1]); kx.stroke();
     kx.restore();
     if (S.hit) S.hit.shapes.push({ k: 'poly', P: base.concat(top.slice().reverse()) });
     if (a.text || o.approx) { const e = top[top.length - 1]; apHitRect(S, apPill(S, e[0], e[1] - S.fs, a.text || 'Offside line (no GK)')); }
   }
 }
-// a small dark label (pixels)
+// a small label (pixels): dark glass, a colour block on the left, capitals
 function apPill(S, x, y, text) {
   const { ctx, fs, col } = S; ctx.save();
-  ctx.font = `700 ${Math.round(fs * 0.9)}px ${AR_FONT}`; const w = ctx.measureText(text).width + fs * 1.1, h = fs * 1.45;
-  roundRect(ctx, x - w / 2, y - h / 2, w, h, fs * 0.2); ctx.fillStyle = 'rgba(30,34,40,0.92)'; ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = fs * 0.4; ctx.fill();
-  ctx.shadowColor = 'transparent'; ctx.fillStyle = col; ctx.fillRect(x - w / 2, y + h / 2 - fs * 0.16, w, fs * 0.16);
-  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x, y - fs * 0.02);
-  ctx.restore(); return { x: x - w / 2, y: y - h / 2, w, h };
+  const t = String(text).toUpperCase(), f = Math.round(fs * 0.92);
+  ctx.font = `700 ${f}px ${AR_FONT_COND}`; const cb = fs * 0.32, w = ctx.measureText(t).width + t.length * f * 0.04 + fs * 1.2 + cb, h = fs * 1.55;
+  const x0 = x - w / 2, y0 = y - h / 2;
+  roundRect(ctx, x0, y0, w, h, fs * 0.14);
+  const lg = ctx.createLinearGradient(0, y0, 0, y0 + h); lg.addColorStop(0, 'rgba(28,36,50,0.95)'); lg.addColorStop(1, 'rgba(9,12,18,0.95)');
+  ctx.fillStyle = lg; ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = fs * 0.5; ctx.shadowOffsetY = fs * 0.08; ctx.fill();
+  ctx.shadowColor = 'transparent'; ctx.save(); roundRect(ctx, x0, y0, w, h, fs * 0.14); ctx.clip(); ctx.fillStyle = col; ctx.fillRect(x0, y0, cb, h); ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect(x0, y0, w, Math.max(1, fs * 0.06)); ctx.restore();
+  if ('letterSpacing' in ctx) ctx.letterSpacing = (f * 0.04).toFixed(1) + 'px';
+  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, x + cb / 2, y + fs * 0.03);
+  ctx.restore(); return { x: x0, y: y0, w, h };
 }
 
 /* ---------------------------------------------------------------- 🛡 back line: bands through the back four and its height */
@@ -605,9 +679,10 @@ function apVisionP(S) {
   const W3 = [P]; for (let i = 0; i <= 24; i++) { const b = an - half + 2 * half * i / 24; W3.push([P[0] + Math.cos(b) * len, P[1] + Math.sin(b) * len]); }
   apGroundLayer(S, gBounds(W3, 1.5), g => {
     const rg = g.createRadialGradient(P[0], P[1], 0, P[0], P[1], len);
-    rg.addColorStop(0, hexA(col, 0.62)); rg.addColorStop(0.75, hexA(col, 0.3)); rg.addColorStop(1, hexA(col, 0.12));
+    rg.addColorStop(0, hexA(col, 0.55)); rg.addColorStop(0.6, hexA(col, 0.2)); rg.addColorStop(1, hexA(col, 0.02));
     gPath(g, W3); g.fillStyle = rg; g.fill();
-    g.lineWidth = 0.1; g.strokeStyle = hexA(shade(col, 0.2), 0.95); g.beginPath(); g.moveTo(W3[1][0], W3[1][1]); g.lineTo(P[0], P[1]); g.lineTo(W3[W3.length - 1][0], W3[W3.length - 1][1]); g.stroke();
+    const edgeL = [W3[1], P, W3[W3.length - 1]];
+    gRibbon(g, [P, W3[1]], 0.14, col, { grad: [W3[1], P], halo: 0.1 }); gRibbon(g, [P, W3[W3.length - 1]], 0.14, col, { grad: [W3[W3.length - 1], P], halo: 0.1 }); void edgeL;
     apRing(g, P, 0.85 * apPop(S), 'classic', col, '#ffffff');
   });
   apHitGround(S, W3);
@@ -631,25 +706,31 @@ function apArrowP(S) {
       if (style === 'dashed') { let acc = 0; for (let i = 1; i < body.length; i++) acc += Math.hypot(body[i][0] - body[i - 1][0], body[i][1] - body[i - 1][1]); apDashes(g, body, w, col, 1.5, 0.95); }
       else if (style === 'wavy') gRibbon(g, apWave(body, 0.7), w * 0.75, col, {});
       else if (style === 'double') { const [l1, l2] = apOffset(body, w * 0.62); gRibbon(g, l1, w * 0.42, col, {}); gRibbon(g, l2, w * 0.42, col, {}); }
-      else gRibbon(g, body, w, col, { slab: true, toward: tow });
+      else { let bl = 0; for (let i = 1; i < body.length; i++) bl += Math.hypot(body[i][0] - body[i - 1][0], body[i][1] - body[i - 1][1]); void tow; gRibbon(g, body, w, col, { taper: bl * 0.75, grad: [body[0], body[body.length - 1]] }); }
       gHead(g, e, dir, headL, headW, col);
       if (a.text || annOpt(a, 'meters')) { const m = vis[Math.floor(vis.length / 2)], d = ar.len; if (k >= 1 && (a.text || d)) { const tw = apToward(S, m[0], m[1]); gText(g, G, m[0] + tw[0] * 2, m[1] + tw[1] * 2, a.text || fmtMs(d), 1.5, '#ffffff', { dir }); } }
     });
     apHitGround(S, vis, true);
     return;
   }
-  // in the air: an arc rising off the grass (top layer), its shadow a thin dark line on the grass
-  apGroundLayer(S, gBounds(vis, 1.5), g => { gPath(g, vis, false); g.lineWidth = 0.16; g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineCap = 'round'; g.stroke(); });
+  // in the air (4.0): an arc of light rising off the grass, a soft shadow under it on the grass, a landing ring
+  apGroundLayer(S, gBounds(vis, 2), g => {
+    gPath(g, gBand(vis, 0.55), true); g.fillStyle = 'rgba(0,0,0,0.16)'; g.fill();
+    gPath(g, gBand(vis, 0.18), true); g.fillStyle = 'rgba(0,0,0,0.3)'; g.fill();
+    if (k >= 1) { const q = vis[vis.length - 1]; apBand(g, q, 0.75, 0.92, 'circle', 0, hexA(col, 0.9), { edge: false }); apGlowDraw(g, gg => apBand(gg, q, 0.7, 0.95, 'circle', 0, col, { edge: false })); }
+  });
   const air = vis.map((q, i) => { const s = apScreen(S, q), u = gUpScale(G, q[0], q[1]) || S.W / 95, f = i / (n - 1); return s ? [s[0], s[1] - 4 * lift * f * (1 - f) * u, u] : null; }).filter(Boolean);
   if (air.length < 2) return;
   const { ctx } = S; ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  // a band in the picture as wide as w metres there, dark edge, then the colour
-  const band = (scale) => { const L = [], Rr = []; air.forEach((q, i) => { const p0 = air[Math.max(0, i - 1)], p1 = air[Math.min(air.length - 1, i + 1)], dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1, hw = w * 0.5 * q[2] * scale; L.push([q[0] - dy / l * hw, q[1] + dx / l * hw]); Rr.push([q[0] + dy / l * hw, q[1] - dx / l * hw]); }); return L.concat(Rr.reverse()); };
-  const B0 = band(1.25), B1 = band(0.85);
-  ctx.beginPath(); B0.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = S.fs * 0.4; ctx.fill(); ctx.shadowColor = 'transparent';
-  ctx.beginPath(); B1.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fillStyle = col; ctx.fill();
+  // a band in the picture as wide as w metres there, tapering from the start; halo, colour, bright core
+  const band = (scale) => { const L = [], Rr = []; air.forEach((q, i) => { const p0 = air[Math.max(0, i - 1)], p1 = air[Math.min(air.length - 1, i + 1)], dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1, f = 0.35 + 0.65 * Math.min(1, i / (air.length * 0.6)), hw = w * 0.5 * q[2] * scale * f; L.push([q[0] - dy / l * hw, q[1] + dx / l * hw]); Rr.push([q[0] + dy / l * hw, q[1] - dx / l * hw]); }); return L.concat(Rr.reverse()); };
+  const A0 = air[0], A1 = air[air.length - 1], lg = (a0, a1, c) => { const gr = ctx.createLinearGradient(A0[0], A0[1], A1[0], A1[1]); gr.addColorStop(0, hexA(c, a0)); gr.addColorStop(1, hexA(c, a1)); return gr; };
+  const fillB = (B, st) => { ctx.beginPath(); B.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fillStyle = st; ctx.fill(); };
+  ctx.shadowColor = col; ctx.shadowBlur = S.fs * 0.9; fillB(band(2.2), lg(0.02, 0.22, col)); ctx.shadowColor = 'transparent';
+  fillB(band(0.95), lg(0.25, 1, col)); fillB(band(0.3), lg(0.1, 0.95, lite(col)));
   const E = air[air.length - 1], Bq = air[Math.max(0, air.length - 3)], hl = headL * E[2] * 0.75;
-  annArrowHead(ctx, Bq[0], Bq[1], E[0], E[1], hl * 1.15, 'rgba(0,0,0,0.55)'); annArrowHead(ctx, Bq[0], Bq[1], E[0], E[1], hl, col);
+  ctx.shadowColor = col; ctx.shadowBlur = S.fs * 0.6; annArrowHead(ctx, Bq[0], Bq[1], E[0], E[1], hl, col); ctx.shadowColor = 'transparent';
+  annArrowHead(ctx, Bq[0], Bq[1], E[0], E[1], hl * 0.5, lite(col));
   ctx.restore();
   if (S.hit) S.hit.shapes.push({ k: 'poly', P: air.map(q => [q[0], q[1]]), open: true, line: true });
 }
@@ -735,8 +816,11 @@ function apCaptionP(S) {
   // it slides open from the left: the title bar first, then the accent bar under it
   const r1 = w1 * k, r2 = w2 * ease.out(annIn(a, t, 0.4, 0.15));
   ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = f1 * 0.4; ctx.shadowOffsetY = f1 * 0.08;
-  ctx.fillStyle = 'rgba(38,42,47,0.95)'; ctx.fillRect(x, y, r1, h1);
-  ctx.fillStyle = col; ctx.fillRect(x - f1 * 0.14, y, f1 * 0.14, h1);
+  const cg = ctx.createLinearGradient(0, y, 0, y + h1); cg.addColorStop(0, 'rgba(30,38,54,0.96)'); cg.addColorStop(1, 'rgba(10,13,20,0.96)');
+  ctx.fillStyle = cg; ctx.fillRect(x, y, r1, h1); ctx.shadowColor = 'transparent';
+  ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x, y, r1, Math.max(1, f1 * 0.04));
+  ctx.fillStyle = col; ctx.fillRect(x - f1 * 0.22, y, f1 * 0.22, h1);
+  ctx.shadowColor = 'rgba(0,0,0,0.45)';
   const accent = luma(col) > 0.85 ? '#d62b2b' : col;
   if (l2) { ctx.fillStyle = accent; ctx.fillRect(x2, y + h1, r2, h2); }
   ctx.shadowColor = 'transparent';
@@ -745,4 +829,24 @@ function apCaptionP(S) {
   if (l2 && r2 > 0) { ctx.save(); ctx.beginPath(); ctx.rect(x2, y + h1, r2, h2); ctx.clip(); ctx.font = `600 ${f2}px ${AR_FONT_COND}`; ctx.fillStyle = luma(accent) > 0.7 ? '#111111' : '#ffffff'; ctx.textBaseline = 'middle'; ctx.fillText(l2.toUpperCase(), x2 + pad * 0.8, y + h1 + h2 / 2 + f2 * 0.04); ctx.restore(); }
   ctx.restore();
   apHitRect(S, { x, y, w: Math.max(w1, x2 - x + w2), h: h1 + h2 });
+}
+
+/* ---------------------------------------------------------------- 📋 tactic board at this moment (4.0) */
+// a small marker in the corner of the picture while the board's moment is on (the board itself: board.js)
+function apBoardP(S) {
+  if (S.R.top || S.G.view || (typeof Ann !== 'undefined' && Ann.exporting) || (typeof PL !== 'undefined' && PL.job)) return;
+  const { a, ctx, H, t } = S, k = ease.out(annIn(a, t, 0.3)), f = Math.round(H * 0.024), pad = f * 0.6;
+  const name = String((a.board && a.board.name) || 'Tactic board').toUpperCase();
+  ctx.save();
+  ctx.font = `700 ${f}px ${AR_FONT_COND}`; const w1 = ctx.measureText('TACTIC BOARD').width;
+  ctx.font = `600 ${f}px ${AR_FONT_COND}`; const w2 = ctx.measureText(name).width;
+  const x = H * 0.03, y = H * 0.03, h = f * 1.7, w = (w1 + w2 + pad * 4 + f * 0.3) * k;
+  ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = f * 0.5;
+  ctx.fillStyle = 'rgba(10,14,22,0.9)'; ctx.fillRect(x, y, w, h); ctx.shadowColor = 'transparent';
+  ctx.fillStyle = '#3ef0ff'; ctx.fillRect(x, y, f * 0.3, h);
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.textBaseline = 'middle';
+  ctx.font = `700 ${f}px ${AR_FONT_COND}`; ctx.fillStyle = '#3ef0ff'; ctx.fillText('TACTIC BOARD', x + f * 0.3 + pad, y + h / 2 + 1);
+  ctx.font = `600 ${f}px ${AR_FONT_COND}`; ctx.fillStyle = '#ffffff'; ctx.fillText(name, x + f * 0.3 + pad * 2 + w1, y + h / 2 + 1);
+  ctx.restore(); ctx.restore();
+  apHitRect(S, { x, y, w, h });
 }

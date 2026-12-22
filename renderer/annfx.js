@@ -9,7 +9,8 @@
 const AFX = { layers: {}, vid: null, vidSrc: '' };
 
 /* ---------------------------------------------------------------- style options of each kind */
-const AP_RING_STYLES = [['holo', '◌ holo – segments turning'], ['duo', '◎ two colours'], ['classic', '○ thin'], ['target', '◉ target'], ['disc', '● disc']];
+const AP_RING_STYLES = [['holo', '◌ halo – light ring, turning'], ['duo', '◎ two colours'], ['classic', '○ thin light ring'], ['target', '◉ target, pulsing'], ['disc', '● disc of light']];
+const AP_AREAS = [['glass', '◌ glass – light at the edge'], ['dots', '⁙ glass with dots'], ['hatch', '▨ stripes'], ['grid', '▦ grid'], ['flat', '■ flat']];
 const ANN_OPTS = {
   ring: [
     { k: 'style', label: 'Ring', type: 'sel', def: 'holo', choices: AP_RING_STYLES },
@@ -59,23 +60,23 @@ const ANN_OPTS = {
     { k: 'rings', label: 'Rings at the players', type: 'sel', def: 'duo', choices: AP_RING_STYLES.concat([['none', 'no rings']]) },
     { k: 'labels', label: 'Gaps in metres', type: 'bool', def: true },
     { k: 'width', label: 'Width', type: 'sel', def: 1, choices: [[0.6, 'thin'], [1, 'normal'], [1.6, 'wide']] },
-    { k: 'area', label: 'Area (with the shaded area)', type: 'sel', def: 'hatch', choices: [['hatch', '▨ stripes'], ['grid', '▦ grid'], ['flat', '■ flat']] }
+    { k: 'area', label: 'Area (with the shaded area)', type: 'sel', def: 'glass', choices: AP_AREAS }
   ],
   zone: [
     // the shape of a box zone can be changed afterwards (a triangle, polygon or free shape keeps its points)
     { k: 'shape', label: 'Shape', type: 'sel', def: 'rect', field: true, when: a => !(a.poly || a.ipoly), choices: [['rect', '▭ rectangle'], ['ellipse', '○ circle / oval'], ['diamond', '◇ diamond'], ['hex', '⬡ hexagon']] },
-    { k: 'area', label: 'Area', type: 'sel', def: 'hatch', choices: [['hatch', '▨ stripes'], ['grid', '▦ grid'], ['flat', '■ flat'], ['none', '□ edge only']] },
+    { k: 'area', label: 'Area', type: 'sel', def: 'glass', choices: AP_AREAS.concat([['none', '□ edge only']]) },
     { k: 'edge', label: 'Edge', type: 'sel', def: 'solid', choices: [['solid', '━ solid'], ['dashed', '┅ dashed'], ['none', 'none']] },
     { k: 'wall', label: 'See-through wall on the edge', type: 'bool', def: false },
     { k: 'lengths', label: 'Sizes in metres (sides, radius, area)', type: 'bool', def: false },
     { k: 'focus', label: 'Rest of the picture grey', type: 'bool', def: false }
   ],
   shape: [
-    { k: 'area', label: 'Area', type: 'sel', def: 'hatch', choices: [['hatch', '▨ stripes'], ['grid', '▦ grid'], ['flat', '■ flat']] },
+    { k: 'area', label: 'Area', type: 'sel', def: 'glass', choices: AP_AREAS },
     { k: 'rings', label: 'Rings', type: 'sel', def: 'duo', choices: AP_RING_STYLES },
     { k: 'col2', label: 'Frame and arrows', type: 'col', def: '#ffd23b' }
   ],
-  spot: [{ k: 'beam', label: 'Column of light', type: 'bool', def: true }],
+  spot: [{ k: 'beam', label: 'Column of light', type: 'bool', def: true }, { k: 'dim', label: 'Rest of the picture darker', type: 'bool', def: true }],
   zoom: [
     { k: 'zoom', label: 'How close', type: 'sel', def: 2, choices: [[1.5, '1.5×'], [2, '2×'], [2.5, '2.5×'], [3, '3×']] },
     { k: 'ease', label: 'Zoom in / out over', type: 'sel', def: 0.8, choices: [[0.4, '0.4 s'], [0.8, '0.8 s'], [1.5, '1.5 s']] }

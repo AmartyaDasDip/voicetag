@@ -33,20 +33,18 @@ function v3Light() {
 function v3Init() {
   const T = V3.T, cv = $('#p3canvas');
   let gl;
-  try { gl = new T.WebGLRenderer({ canvas: cv, antialias: !v3Light(), powerPreference: 'high-performance' }); }
+  try { gl = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true }); }
   catch (e) { V3.failed = '3D needs graphics acceleration (WebGL), which is not available on this PC: ' + (e && e.message || e); return false; }
   V3.gl = gl;
   gl.setPixelRatio(v3Light() ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+  V3.lightNow = v3Light();
+  stgRenderer(T, gl, V3.lightNow);
   const sc = V3.scene = new T.Scene();
-  sc.background = new T.Color('#0d1218'); sc.fog = new T.Fog('#0d1218', 170, 340);
-  sc.add(new T.HemisphereLight(0xe4ecff, 0x1d3322, 1.6));
-  const sun = new T.DirectionalLight(0xffffff, 1.3); sun.position.set(-40, 80, 50); sc.add(sun);
-  V3.camera = new T.PerspectiveCamera(40, 16 / 9, 0.2, 700);
+  V3.camera = new T.PerspectiveCamera(40, 16 / 9, 0.2, 900);
   V3.world = new T.Group(); V3.dyn = new T.Group(); V3.fx = new T.Group();
   sc.add(V3.world, V3.dyn, V3.fx);
   V3.geo = {
-    body: new T.CylinderGeometry(0.3, 0.25, 1.5, 14), head: new T.SphereGeometry(0.2, 14, 10),
-    ring: new T.RingGeometry(0.42, 0.56, 28), shadow: new T.CircleGeometry(0.55, 20), ball: new T.SphereGeometry(0.22, 18, 12),
+    ball: new T.SphereGeometry(0.17, 24, 16), shadow: new T.CircleGeometry(0.55, 20),
     pulse: new T.RingGeometry(0.8, 1.05, 32)
   };
   V3.cpos = new T.Vector3(0, 25, 70); V3.ctgt = new T.Vector3(0, 0, 0); V3.follow = new T.Vector3(0, 0, 0);
@@ -56,60 +54,45 @@ function v3Init() {
   v3Resize();
   return true;
 }
+// 4.0: the look changes with the quality (shadows, glow, details): everything is built again
+function v3Rebuild() {
+  if (!V3.gl) return;
+  const light = v3Light(); if (light === V3.lightNow) return;
+  V3.lightNow = light; stgRenderer(V3.T, V3.gl, light);
+  V3.figs.forEach(f => { V3.dyn.remove(f.g); v3FigDispose(f); }); V3.figs.clear();
+  if (V3.composer) { V3.composer.dispose && V3.composer.dispose(); V3.composer = null; }
+  STG.geo = null; V3.pitchKey = ''; v3BuildPitch(); v3Resize(); V3.dirty = true;
+}
 function v3Resize() {
-  if (!V3.gl || V3.exporting) return;
+  if (!V3.gl || V3.exporting || (typeof BRD !== 'undefined' && BRD.on)) return;
   const w = $('#p3wrap'), cw = Math.max(50, w.clientWidth), ch = Math.max(30, w.clientHeight);
   V3.gl.setSize(cw, ch, false);
   V3.camera.aspect = cw / ch; V3.camera.updateProjectionMatrix();
+  v3ComposerSize();
   const hud = $('#p3hud'), dpr = Math.min(window.devicePixelRatio || 1, 2); hud.width = cw * dpr; hud.height = ch * dpr;
   V3.dirty = true;
 }
-
+// the glow (bloom) pass follows the size of the drawing
+function v3ComposerSize() {
+  if (V3.lightNow) { V3.composer = null; return; }
+  if (!V3.composer) V3.composer = stgComposer(V3.T, V3.gl, V3.scene, V3.camera, false);
+  if (!V3.composer) return;
+  const s = V3.gl.getDrawingBufferSize(new V3.T.Vector2()), pr = V3.gl.getPixelRatio();
+  V3.composer.setPixelRatio(pr); V3.composer.setSize(s.x / pr, s.y / pr);
+}
 /* ---------------------------------------------------------------- pitch, goals, surroundings */
 const v3W = (x, y) => { const { L, W } = pitchDims(); return [x - L / 2, y - W / 2]; };   // pitch metres → world x / z
 function v3Dispose(o) {
   o.traverse(c => { if (c.geometry && !Object.values(V3.geo || {}).includes(c.geometry)) c.geometry.dispose(); if (c.material) [].concat(c.material).forEach(m => { if (m.map && !m.map.__shared) m.map.dispose(); m.dispose(); }); });
 }
 function v3BuildPitch() {
-  const T = V3.T, { L, W } = pitchDims(), key = L + 'x' + W;
+  const T = V3.T, { L, W } = pitchDims(), key = L + 'x' + W + '|' + (V3.lightNow ? 'l' : 'h') + '|' + teamColor('Home') + teamColor('Away') + (config.general.homeName || '') + (config.general.awayName || '');
   if (V3.pitchKey === key) return;
   V3.pitchKey = key;
   while (V3.world.children.length) { const c = V3.world.children[0]; V3.world.remove(c); v3Dispose(c); }
-  const M = 4, cw = 2048, ch = Math.round(cw * (W + 2 * M) / (L + 2 * M)), s = cw / (L + 2 * M);
-  const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
-  const x = cv.getContext('2d');
-  x.fillStyle = '#2a7a3b'; x.fillRect(0, 0, cw, ch);
-  const n = 18; for (let i = 0; i < n; i++) { x.fillStyle = i % 2 ? '#2f8844' : '#2a7c3c'; x.fillRect((M + L * i / n) * s, M * s, L / n * s + 1, W * s); }
-  x.strokeStyle = 'rgba(255,255,255,.93)'; x.fillStyle = 'rgba(255,255,255,.93)'; x.lineWidth = Math.max(2, 0.12 * s); x.lineCap = 'round';
-  pitchSegments(L, W).forEach(([a, b]) => { x.beginPath(); x.moveTo((a[0] + M) * s, (a[1] + M) * s); x.lineTo((b[0] + M) * s, (b[1] + M) * s); x.stroke(); });
-  [[L / 2, W / 2], [11, W / 2], [L - 11, W / 2]].forEach(([px, py]) => { x.beginPath(); x.arc((px + M) * s, (py + M) * s, 0.22 * s, 0, Math.PI * 2); x.fill(); });
-  [[0, 0, 0], [L, 0, Math.PI / 2], [L, W, Math.PI], [0, W, -Math.PI / 2]].forEach(([px, py, a]) => { x.beginPath(); x.arc((px + M) * s, (py + M) * s, 1 * s, a, a + Math.PI / 2); x.stroke(); });
-  const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = Math.min(8, V3.gl.capabilities.getMaxAnisotropy());
-  const pitch = new T.Mesh(new T.PlaneGeometry(L + 2 * M, W + 2 * M), new T.MeshLambertMaterial({ map: tex }));
-  pitch.rotation.x = -Math.PI / 2; V3.world.add(pitch);
-  const around = new T.Mesh(new T.PlaneGeometry(L + 80, W + 70), new T.MeshLambertMaterial({ color: '#1d3a27' }));
-  around.rotation.x = -Math.PI / 2; around.position.y = -0.03; V3.world.add(around);
-  // advertising boards and a low stand outline, only for orientation
-  const board = new T.MeshLambertMaterial({ color: '#27313d', side: T.DoubleSide });
-  const addBoard = (w, px, pz, ry) => { const b = new T.Mesh(new T.PlaneGeometry(w, 0.9), board); b.position.set(px, 0.45, pz); b.rotation.y = ry; V3.world.add(b); };
-  addBoard(L + 10, 0, -W / 2 - 5, 0); addBoard(L + 10, 0, W / 2 + 5, 0); addBoard(W + 10, -L / 2 - 5, 0, Math.PI / 2); addBoard(W + 10, L / 2 + 5, 0, Math.PI / 2);
-  // simple stands, so the camera direction is easy to read
-  const stand = new T.MeshLambertMaterial({ color: '#2b3744', side: T.DoubleSide });
-  const addStand = (w, px, pz, ry) => { const st = new T.Mesh(new T.PlaneGeometry(w, 26), stand); st.position.set(px, 7.5, pz); st.rotation.order = 'YXZ'; st.rotation.y = ry; st.rotation.x = -0.6; V3.world.add(st); };
-  addStand(L + 30, 0, -W / 2 - 18, 0); addStand(L + 30, 0, W / 2 + 18, Math.PI); addStand(W + 30, -L / 2 - 18, 0, Math.PI / 2); addStand(W + 30, L / 2 + 18, 0, -Math.PI / 2);
-  v3Goal(0, -1); v3Goal(L, 1);
-}
-function v3Goal(px, dir) {
-  const T = V3.T, { W } = pitchDims(), [gx] = v3W(px, 0), post = new T.MeshLambertMaterial({ color: '#ffffff' });
-  const g = new T.Group(); g.position.x = gx;
-  const pg = new T.CylinderGeometry(0.06, 0.06, 2.44, 10);
-  [-3.66, 3.66].forEach(z => { const p = new T.Mesh(pg, post); p.position.set(0, 1.22, z); g.add(p); });
-  const bar = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 7.44, 10), post); bar.rotation.x = Math.PI / 2; bar.position.set(0, 2.44, 0); g.add(bar);
-  const net = new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.16, side: T.DoubleSide, depthWrite: false });
-  const d = 1.8, back = new T.Mesh(new T.PlaneGeometry(7.32, 2.0), net); back.rotation.y = Math.PI / 2; back.position.set(dir * d, 1.0, 0); g.add(back);
-  const roof = new T.Mesh(new T.PlaneGeometry(d, 7.32), net); roof.rotation.x = -Math.PI / 2; roof.rotation.z = 0; roof.position.set(dir * d / 2, 2.3, 0); g.add(roof);
-  [-3.66, 3.66].forEach(z => { const sd = new T.Mesh(new T.PlaneGeometry(d, 2.3), net); sd.position.set(dir * d / 2, 1.15, z); g.add(sd); });
-  V3.world.add(g);
+  if (V3.lights) { V3.scene.remove(V3.lights); }
+  V3.lights = stgLights(T, V3.gl, V3.scene, L, W, V3.lightNow); V3.scene.add(V3.lights);
+  stgBuildStadium(T, V3.gl, V3.world, V3.lightNow);
 }
 
 /* ---------------------------------------------------------------- players and ball */
@@ -118,49 +101,60 @@ function v3Shade(hex, f) {
   return new V3.T.Color(c.r + (1 - c.r) * k, c.g + (1 - c.g) * k, c.b + (1 - c.b) * k);
 }
 const v3Lum = hex => { const c = new V3.T.Color(hex); return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b; };
-function v3LabelTex(text, col, sel) {
-  const key = text + '|' + col + '|' + (sel ? 1 : 0);
-  if (V3.labelTex.has(key)) return V3.labelTex.get(key);
-  // drawn at twice the size it is shown, so names stay sharp when the camera comes close (3.2)
-  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
-  const x = c.getContext('2d'), r = 28;
-  x.fillStyle = col; x.strokeStyle = sel ? '#2ecc71' : 'rgba(0,0,0,.65)'; x.lineWidth = sel ? 16 : 8;
-  x.beginPath(); x.moveTo(r + 8, 8); x.arcTo(248, 8, 248, 120, r); x.arcTo(248, 120, 8, 120, r); x.arcTo(8, 120, 8, 8, r); x.arcTo(8, 8, 248, 8, r); x.closePath(); x.fill(); x.stroke();
-  x.fillStyle = v3Lum(col) > 0.6 ? '#111' : '#fff'; x.font = 'bold 80px Inter, Segoe UI, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText(text, 128, 68);
-  const t = new V3.T.CanvasTexture(c); t.colorSpace = V3.T.SRGBColorSpace; t.__shared = true; t.anisotropy = 4;
-  V3.labelTex.set(key, t);
-  return t;
+// 4.0: a real-looking ball (panels) with a soft shadow
+function v3BallMat() {
+  if (V3.ballMat) return V3.ballMat;
+  const T = V3.T, tex = stgCanvasTex(T, 256, 128, (x, w, h) => {
+    x.fillStyle = '#f7f7f4'; x.fillRect(0, 0, w, h);
+    const spots = [[0.1, 0.5], [0.35, 0.5], [0.6, 0.5], [0.85, 0.5], [0.22, 0.18], [0.47, 0.18], [0.72, 0.18], [0.97, 0.18], [0.22, 0.82], [0.47, 0.82], [0.72, 0.82], [0.97, 0.82]];
+    x.fillStyle = '#1d2230';
+    spots.forEach(([u, v]) => { x.beginPath(); for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2 - Math.PI / 2; x.lineTo(u * w + Math.cos(a) * 11, v * h + Math.sin(a) * 10); } x.closePath(); x.fill(); });
+    x.fillStyle = '#1d2230'; x.fillRect(0, 0, w, 6); x.fillRect(0, h - 6, w, 6);
+  });
+  return (V3.ballMat = new T.MeshStandardMaterial({ map: tex, roughness: 0.38, metalness: 0.0 }));
+}
+// a label for a tagged event (broadcast chip)
+function v3LabelTex(text, col, sel) { return stgChip(V3.T, '', text, col, sel).tex; }
+function v3FigDispose(f) {
+  if (f.fig) stgFigureDispose(f.fig);
+  if (f.label) f.label.material.dispose();
+  if (f.halo) f.halo.traverse(m => { if (m.material) m.material.dispose(); });
+  if (f.shadow) f.shadow.material.dispose();
+}
+// the chip over a player: his number (or short label) on the team colour, his name when the squad knows him
+function v3ChipFor(tk) {
+  const p = tk.playerId && VOC.playersById[tk.playerId];
+  const num = p && p.num !== '' && p.num != null ? String(p.num) : '';
+  if (tk.kind === 'ref') return { num: '', name: trackShort(tk), col: '#f4d03f' };
+  const name = p && p.name ? String(p.name).trim().split(/\s+/).slice(-1)[0] : '';
+  return { num: num || trackShort(tk), name, col: tk.kind === 'other' ? '#8a93a3' : trackColor(tk) };
 }
 function v3Fig(tk) {
-  const T = V3.T, sel = tk.id === TR.sel, col = trackColor(tk), lab = tk.kind === 'ball' ? '' : trackShort(tk);
-  const key = col + '|' + lab + '|' + tk.kind + '|' + sel;
+  const T = V3.T, sel = tk.id === TR.sel, col = trackColor(tk), chip = tk.kind === 'ball' ? null : v3ChipFor(tk);
+  const keeper = tk.kind === 'player' && ((typeof isKeeper === 'function' && isKeeper(tk)) || !!(tk.ai && tk.ai.gk));
+  const pl = tk.playerId && VOC.playersById[tk.playerId], num = pl && pl.num !== '' && pl.num != null ? String(pl.num) : '';
+  const key = [col, tk.kind, keeper ? 1 : 0, sel ? 1 : 0, V3.lightNow ? 1 : 0, num, chip ? chip.num + chip.name + chip.col : ''].join('|');
   let f = V3.figs.get(tk.id);
   if (f && f.key === key) return f;
-  if (f) { V3.dyn.remove(f.g); v3Dispose(f.g); }
-  const g = new T.Group(), mats = []; g.userData.tkId = tk.id;
-  const lam = c => { const m = new T.MeshLambertMaterial({ color: c, transparent: true }); mats.push(m); return m; };
-  const shadow = new T.Mesh(V3.geo.shadow, new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false }));
-  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; mats.push(shadow.material); g.add(shadow);
-  f = { g, key, mats, tk, label: null, trail: null };
+  const keep = f && f.fig ? { phase: f.fig.phase, yaw: f.fig.yaw } : null;
+  if (f) { V3.dyn.remove(f.g); v3FigDispose(f); }
+  const g = new T.Group(); g.userData.tkId = tk.id;
+  f = { g, key, tk, label: null, trail: null, fig: null, halo: null, shadow: null, lastT: null, op: 1 };
   if (tk.kind === 'ball') {
-    const b = new T.Mesh(V3.geo.ball, lam(col === '#ffd23b' ? '#fff6c9' : col)); b.position.y = 0.22; g.add(b); shadow.scale.setScalar(0.42);
+    const b = new T.Mesh(V3.geo.ball, v3BallMat()); b.position.y = 0.17; b.castShadow = !V3.lightNow; g.add(b); f.ball = b;
+    f.shadow = new T.Mesh(V3.geo.shadow, new T.MeshBasicMaterial({ map: stgBlobTex(T), transparent: true, depthWrite: false })); f.shadow.rotation.x = -Math.PI / 2; f.shadow.position.y = 0.02; f.shadow.scale.setScalar(0.5); g.add(f.shadow);
   } else {
-    // officials: a black figure with a yellow ring and a yellow REF tag; other people grey
-    const off = tk.kind === 'ref', other = tk.kind === 'other', bodyCol = off ? '#1b1b1b' : other ? '#8a8a8a' : col, tagCol = off ? '#f4d03f' : other ? '#9a9a9a' : col;
-    const body = new T.Mesh(V3.geo.body, lam(bodyCol)); body.position.y = 0.95; if (off || other) body.scale.set(0.85, 0.94, 0.85); g.add(body);
-    const head = new T.Mesh(V3.geo.head, lam(off ? '#f4d03f' : v3Shade(bodyCol, 0.45))); head.position.y = off || other ? 1.77 : 1.86; g.add(head);
-    const ring = new T.Mesh(V3.geo.ring, new T.MeshBasicMaterial({ color: sel ? '#2ecc71' : tagCol, transparent: true, side: T.DoubleSide }));
-    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; if (sel) ring.scale.setScalar(1.35); mats.push(ring.material); g.add(ring);
-    if (lab) {
-      const sm = new T.SpriteMaterial({ map: v3LabelTex(lab, tagCol, sel), depthTest: false, transparent: true });
-      const sp = new T.Sprite(sm); sp.position.y = 2.6; sp.scale.set(1.3, 0.65, 1); sp.renderOrder = 10; mats.push(sm); g.add(sp); f.label = sp;
-    }
+    f.fig = stgFigure(T, { col, team: tk.team, kind: tk.kind, keeper, num }, V3.lightNow);
+    if (keep) { f.fig.phase = keep.phase; f.fig.yaw = keep.yaw; f.fig.root.rotation.y = keep.yaw; }
+    g.add(f.fig.root);
+    if (sel) { f.halo = stgHalo(T, '#4fd8ff', { beam: true, light: V3.lightNow }); g.add(f.halo); }
+    const ch = stgChip(T, chip.num, chip.name, chip.col, sel);
+    const sp = new T.Sprite(new T.SpriteMaterial({ map: ch.tex, depthTest: false, transparent: true }));
+    sp.renderOrder = 10; sp.userData.aspect = ch.aspect; g.add(sp); f.label = sp;
   }
   V3.dyn.add(g); V3.figs.set(tk.id, f);
   return f;
 }
-function v3SetOpacity(f, o) { if (f.op === o) return; f.op = o; f.mats.forEach(m => { m.opacity = m.type === 'MeshBasicMaterial' && m.color && m.color.getHex() === 0 ? 0.32 * o : o; }); }
 // pitch position of an image point with a known calibration (same rule as toPitch, without looking the calibration up again)
 function v3ToPitch(c, x, y) {
   const r = applyH(c.H, x, y);
@@ -175,7 +169,9 @@ function v3Update(t) {
   const T = V3.T, c = calAt(t), seen = new Set();
   let shown = 0, total = 0, est = 0, sx = 0, sz = 0, sn = 0;
   V3.ballPos = null; V3.selPos = null;
-  const placed = [];
+  const placed = [], moving = [];
+  // 4.0: where each one was a moment ago gives his speed and the way he runs
+  const tb = t - 0.2, cb = tb >= 0 ? calAt(tb) : null;
   TR.tracks.forEach(tk => {
     if (!v3Shown(tk)) return;
     if (tk.kind === 'player') { const a = tk.points[0].t, b = tk.points[tk.points.length - 1].t; if (t >= a - 0.5 && t <= b + 0.5) total++; }
@@ -183,16 +179,33 @@ function v3Update(t) {
     const m = v3ToPitch(c, p.x, p.y); if (!m) return;
     const f = v3Fig(tk), [wx, wz] = v3W(m[0], m[1]), e = isEstimate(p);
     f.g.position.set(wx, 0, wz); f.g.visible = !(V3.cam === 'player' && tk.id === TR.sel); seen.add(tk.id);
-    v3SetOpacity(f, e ? 0.45 : 1);
+    if (f.fig) { const o = e ? 0.45 : 1; if (f.op !== o) { f.op = o; stgOpacity(f.fig, o); } }
     if (tk.kind === 'ball') { V3.ballPos = new T.Vector3(wx, 0, wz); return; }
+    let vx = 0, vz = 0;
+    const q = cb && posAt(tk, tb), mb = q && q.kind !== 'status' ? v3ToPitch(cb, q.x, q.y) : null;
+    if (mb) { vx = (m[0] - mb[0]) / 0.2; vz = (m[1] - mb[1]) / 0.2; }
+    moving.push({ f, vx, vz });
     if (tk.kind === 'player') { shown++; if (e) est++; }
     if (tk.kind === 'player') { sx += wx; sz += wz; sn++; placed.push({ tk, m, e }); }
     if (tk.id === TR.sel) V3.selPos = new T.Vector3(wx, 0, wz);
   });
+  // the run: the stride follows the speed; standing players look at the ball
+  const dt = V3.t >= 0 && t > V3.t && t - V3.t < 0.5 ? t - V3.t : 0;
+  moving.forEach(({ f, vx, vz }) => {
+    if (!f.fig) return;
+    const sp = Math.min(10, Math.hypot(vx, vz));
+    f.fig.speed += (sp - f.fig.speed) * (dt ? 1 - Math.exp(-dt * 6) : 1);
+    let yaw = null;
+    if (sp > 0.6) yaw = Math.atan2(vx, vz);
+    else if (V3.ballPos) { const dx = V3.ballPos.x - f.g.position.x, dz = V3.ballPos.z - f.g.position.z; if (Math.hypot(dx, dz) > 1) yaw = Math.atan2(dx, dz); }
+    if (yaw != null) stgFace(f.fig, yaw, dt || (f.fig.posed ? 0 : 1), sp > 0.6 ? 8 : 3);
+    stgPose(f.fig, f.fig.speed, dt); f.fig.posed = true;
+  });
   V3.figs.forEach((f, id) => {
-    if (!TR.tracks.includes(f.tk)) { V3.dyn.remove(f.g); v3Dispose(f.g); if (f.trail) { V3.fx.remove(f.trail); v3Dispose(f.trail); } V3.figs.delete(id); return; }
+    if (!TR.tracks.includes(f.tk)) { V3.dyn.remove(f.g); v3FigDispose(f); if (f.trail) { V3.fx.remove(f.trail); v3Dispose(f.trail); } V3.figs.delete(id); return; }
     if (!seen.has(id)) { f.g.visible = false; if (f.trail) f.trail.visible = false; }
   });
+  if (V3.clock != null) V3.figs.forEach(f => { if (f.halo) { const u = f.halo.userData; u.ring.scale.setScalar(1 + 0.06 * Math.sin(V3.clock * 3)); } });
   V3.playRaw = V3.ballPos ? V3.ballPos.clone() : sn ? new T.Vector3(sx / sn, 0, sz / sn) : null;
   const sh = typeof shotAt === 'function' && (TR.shots || []).length ? shotAt(t) : null;
   V3.info = { shown, total, est, msg: c ? '' : sh && !trackableShot(sh) ? `${SHOT_TYPES[sh.type] ? SHOT_TYPES[sh.type][0] : sh.type} shot – no positions here` : TR.tracks.some(v3Shown) ? 'No pitch calibration at this moment – no positions' : 'No tracking yet – track players (manually or with 🤖 AI) and calibrate the pitch' };
@@ -344,14 +357,17 @@ function v3WireCanvas(cv) {
   // a short click selects a player or an annotation, a drag turns / moves the camera, a double-click centres there;
   // with the annotation bar open, clicks pick players and a drag draws a zone on the grass (annotate3d.js)
   let drag = null;
-  const ann = (type, e) => typeof annotate3dPointer === 'function' && annotate3dPointer(type, e, cv);
+  // 4.0: while the tactic board has borrowed this canvas, its events belong to the board
+  const lent = () => typeof BRD !== 'undefined' && BRD.on;
+  const ann = (type, e) => !lent() && typeof annotate3dPointer === 'function' && annotate3dPointer(type, e, cv);
   cv.addEventListener('pointerdown', e => {
-    if (V3.exporting) return;
+    if (V3.exporting || lent()) return;
     cv.setPointerCapture(e.pointerId);
     if (ann('down', e)) { drag = { ann: true }; return; }
     drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, pan: e.button === 2 || e.shiftKey, button: e.button, moved: false };
   });
   cv.addEventListener('pointermove', e => {
+    if (lent()) return;
     if (!drag) { ann('move', e); return; }
     if (drag.ann) { ann('drag', e); return; }
     if (!drag.moved) { if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 4) return; drag.moved = true; if (V3.cam !== 'free') v3SetCam('free', true); cv.style.cursor = 'grabbing'; }
@@ -370,43 +386,77 @@ function v3WireCanvas(cv) {
     if (!d.moved && d.button === 0) ann('click', e);
   };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', () => { drag = null; });
-  cv.addEventListener('pointerleave', () => { if (typeof A3 !== 'undefined' && A3.hover) { A3.hover = null; V3.dirty = true; } });
+  cv.addEventListener('pointerleave', () => { if (!lent() && typeof A3 !== 'undefined' && A3.hover) { A3.hover = null; V3.dirty = true; } });
   cv.addEventListener('dblclick', e => {
-    if (V3.exporting || typeof a3Ray !== 'function') return;
+    if (V3.exporting || lent() || typeof a3Ray !== 'function') return;
     const g = a3Ground(a3Ray(e, cv)); if (!g) return;
     if (V3.cam !== 'free') v3SetCam('free', true);
     V3.orbit.tgt.set(g.x, 0, g.z); V3.orbit.r = Math.min(V3.orbit.r, 38); V3.dirty = true;
   });
-  cv.addEventListener('wheel', e => { e.preventDefault(); if (V3.exporting) return; if (V3.cam !== 'free') v3SetCam('free', true); V3.orbit.r = Math.max(4, Math.min(230, V3.orbit.r * Math.pow(1.0012, e.deltaY))); V3.dirty = true; }, { passive: false });
+  cv.addEventListener('wheel', e => { e.preventDefault(); if (V3.exporting || lent()) return; if (V3.cam !== 'free') v3SetCam('free', true); V3.orbit.r = Math.max(4, Math.min(230, V3.orbit.r * Math.pow(1.0012, e.deltaY))); V3.dirty = true; }, { passive: false });
   cv.addEventListener('contextmenu', e => e.preventDefault());
 }
 
 /* ---------------------------------------------------------------- drawing */
 function v3Render() {
   const cam = V3.camera;
-  V3.figs.forEach(f => { if (f.label && f.g.visible) { const d = cam.position.distanceTo(f.g.position), s = Math.max(1, Math.min(4, d / 26)); f.label.scale.set(1.5 * s, 0.75 * s, 1); f.label.position.y = 2.2 + 0.42 * s; f.label.visible = V3.opts.labels; } });
-  V3.evFx.forEach(fx => { const d = cam.position.distanceTo(fx.sp.position), s = Math.max(1, Math.min(3, d / 40)); fx.sp.scale.set(3.2 * s, 1.6 * s, 1); });
+  V3.figs.forEach(f => {
+    if (!f.label || !f.g.visible) return;
+    const d = cam.position.distanceTo(f.g.position), s = Math.max(0.8, Math.min(4.2, d / 24)), h = 0.38 * s;
+    f.label.scale.set(h * (f.label.userData.aspect || 1), h, 1); f.label.position.y = 2.05 + h * 0.75; f.label.visible = V3.opts.labels;
+  });
+  V3.evFx.forEach(fx => { const d = cam.position.distanceTo(fx.sp.position), s = Math.max(1, Math.min(3, d / 40)), a = (fx.sp.material.map && fx.sp.material.map.image) ? fx.sp.material.map.image.width / fx.sp.material.map.image.height : 2; fx.sp.scale.set(0.9 * s * a, 0.9 * s, 1); });
   const t0 = performance.now();
-  V3.gl.render(V3.scene, cam);
+  stgCull(V3.world, cam);
+  if (V3.composer && !V3.lightNow) V3.composer.render(); else V3.gl.render(V3.scene, cam);
   V3.fps.n++; V3.fps.ms += performance.now() - t0;
 }
-// time, match clock, recent tags, messages – drawn on a 2D canvas over the 3D (and into exported frames)
+// time, match clock, recent tags, messages – drawn on a 2D canvas over the 3D (and into exported frames).
+// 4.0: a broadcast score bug (team colours, short names, the clock) and tags as tickers on the right
+function v3Bug(x, X, Y, fs, t, title) {
+  const ab = n => String(n || '').replace(/[^A-Za-z0-9 ]/g, '').trim().slice(0, 3).toUpperCase() || '—';
+  const home = ab(config.general.homeName || 'Home'), away = ab(config.general.awayName || 'Away'), mc = matchClock(t) || fmtTime(t);
+  x.save(); x.textBaseline = 'middle';
+  const h = fs * 2.1, pad = fs * 0.7, f1 = `700 ${Math.round(fs * 1.15)}px "TQ Barlow Condensed", "Arial Narrow", sans-serif`, f2 = `600 ${Math.round(fs * 1.05)}px "TQ Barlow", "Segoe UI", sans-serif`;
+  x.font = f1; const wh = x.measureText(home).width, wa = x.measureText(away).width;
+  x.font = f2; const wc = x.measureText(mc).width;
+  const cb = fs * 0.5, w = cb + pad + wh + pad + pad * 1.2 + wc + pad * 1.2 + pad + wa + pad + cb;
+  const g = x.createLinearGradient(0, Y, 0, Y + h); g.addColorStop(0, 'rgba(24,31,44,0.94)'); g.addColorStop(1, 'rgba(9,12,18,0.94)');
+  x.shadowColor = 'rgba(0,0,0,0.45)'; x.shadowBlur = fs * 0.6; x.fillStyle = g; x.fillRect(X, Y, w, h); x.shadowColor = 'transparent';
+  x.fillStyle = teamColor('Home'); x.fillRect(X, Y, cb, h);
+  x.fillStyle = teamColor('Away'); x.fillRect(X + w - cb, Y, cb, h);
+  let cx = X + cb + pad;
+  x.font = f1; x.fillStyle = '#ffffff'; x.textAlign = 'left'; x.fillText(home, cx, Y + h / 2 + 1); cx += wh + pad;
+  x.fillStyle = 'rgba(255,255,255,0.1)'; x.fillRect(cx, Y, pad * 1.2 * 2 + wc, h);
+  x.fillStyle = '#7fe0ff'; x.font = f2; x.fillText(mc, cx + pad * 1.2, Y + h / 2 + 1); cx += pad * 1.2 * 2 + wc + pad;
+  x.font = f1; x.fillStyle = '#ffffff'; x.fillText(away, cx, Y + h / 2 + 1);
+  x.fillStyle = 'rgba(255,255,255,0.08)'; x.fillRect(X, Y, w, 2);
+  let bh = h;
+  if (title) { x.font = `500 ${Math.round(fs * 0.82)}px "TQ Barlow", "Segoe UI", sans-serif`; const tw = x.measureText(title).width; x.fillStyle = 'rgba(9,12,18,0.82)'; x.fillRect(X, Y + h, tw + pad * 2, fs * 1.5); x.fillStyle = '#c7d2e0'; x.fillText(title, X + pad, Y + h + fs * 0.78); bh += fs * 1.5; }
+  x.restore();
+  return bh;
+}
 function v3DrawHud(x, w, h, t, forExport) {
-  const fs = Math.max(11, Math.round(h / 34)), pad = Math.round(fs * 0.7);
-  x.save(); x.textBaseline = 'top'; x.font = `600 ${fs}px Inter, Segoe UI, sans-serif`;
-  const box = (tx, bx, by, align, bg = 'rgba(10,14,20,.72)', fg = '#fff') => {
-    const tw = x.measureText(tx).width, bw = tw + pad * 1.4, bh = fs * 1.55, X = align === 'right' ? bx - bw : bx;
-    x.fillStyle = bg; x.fillRect(X, by, bw, bh); x.fillStyle = fg; x.fillText(tx, X + pad * 0.7, by + fs * 0.28); return bh;
-  };
-  const mc = matchClock(t);
-  let y = pad;
-  if (forExport) { const ti = `${config.general.homeName || 'Home'} v ${config.general.awayName || 'Away'}`; y += box(ti, pad, y) + 4; }
-  box(`${mc ? mc + '  ·  ' : ''}video ${fmtTime(t)}${V3.mode === 'replay' && V3.replay && V3.replay.speed !== 1 ? '  ·  ' + V3.replay.speed + '×' : ''}`, pad, y);
+  const fs = Math.max(11, Math.round(h / 36)), pad = Math.round(fs * 0.8);
+  x.save(); x.textBaseline = 'middle';
+  const sub = `video ${fmtTime(t)}${V3.mode === 'replay' && V3.replay && V3.replay.speed !== 1 ? '  ·  ' + V3.replay.speed + '× replay' : V3.mode === 'replay' ? '  ·  replay' : ''}`;
+  v3Bug(x, pad, pad, fs, t, sub);
+  // recent tags: tickers on the right, the code colour as a bar
   let ry = pad;
-  v3EventList(t, 2.6, 0.05).slice(-4).forEach(ev => { const code = VOC.codesById[ev.codeId]; x.fillStyle = (code && code.color) || '#ffd23b'; const tx = v3EvText(ev, false), tw = x.measureText(tx).width; x.fillRect(w - pad - tw - pad * 1.4 - 6, ry, 6, fs * 1.55); ry += box(tx, w - pad, ry, 'right') + 4; });
-  if (V3.info.msg) { x.font = `600 ${Math.round(fs * 1.1)}px Inter, Segoe UI, sans-serif`; const tw = x.measureText(V3.info.msg).width; x.fillStyle = 'rgba(10,14,20,.8)'; x.fillRect((w - tw) / 2 - pad, h / 2 - fs, tw + pad * 2, fs * 2.2); x.fillStyle = '#ffd36b'; x.fillText(V3.info.msg, (w - tw) / 2, h / 2 - fs * 0.45); }
-  x.font = `${Math.round(fs * 0.72)}px Inter, Segoe UI, sans-serif`; x.textBaseline = 'bottom'; x.fillStyle = 'rgba(255,255,255,.72)';
-  x.fillText((forExport ? 'TACTIQ ANALYST · ' : '') + V3_NOTE, pad, h - pad * 0.6);
+  v3EventList(t, 2.6, 0.05).slice(-4).forEach(ev => {
+    const code = VOC.codesById[ev.codeId], col = (code && code.color) || '#ffd23b', tx = v3EvText(ev, false).toUpperCase();
+    x.font = `600 ${Math.round(fs * 1.0)}px "TQ Barlow Condensed", "Arial Narrow", sans-serif`;
+    const tw = x.measureText(tx).width, bw = tw + pad * 2 + fs * 0.4, bh = fs * 1.75, X = w - pad - bw;
+    x.fillStyle = 'rgba(12,16,24,0.88)'; x.fillRect(X, ry, bw, bh); x.fillStyle = col; x.fillRect(X, ry, fs * 0.4, bh);
+    x.fillStyle = '#f2f6fb'; x.textAlign = 'left'; x.fillText(tx, X + fs * 0.4 + pad, ry + bh / 2 + 1); ry += bh + 4;
+  });
+  if (V3.info.msg) {
+    x.font = `600 ${Math.round(fs * 1.1)}px "TQ Barlow", "Segoe UI", sans-serif`; x.textAlign = 'center';
+    const tw = x.measureText(V3.info.msg).width; x.fillStyle = 'rgba(10,14,20,.84)'; x.fillRect((w - tw) / 2 - pad, h / 2 - fs * 1.1, tw + pad * 2, fs * 2.2);
+    x.fillStyle = '#ffd36b'; x.fillText(V3.info.msg, w / 2, h / 2);
+  }
+  x.textAlign = 'left'; x.font = `500 ${Math.round(fs * 0.72)}px "TQ Barlow", "Segoe UI", sans-serif`; x.fillStyle = 'rgba(255,255,255,.6)';
+  x.fillText((forExport ? 'TACTIQ ANALYST · ' : '') + V3_NOTE, pad, h - pad);
   x.restore();
 }
 function v3PaintHud() {
@@ -530,7 +580,7 @@ async function v3ReplayDialog(preset) {
 /* ---------------------------------------------------------------- pictures and video */
 function v3Frame(w, h, t, dt, snap) {
   const gl = V3.gl;
-  gl.setPixelRatio(1); gl.setSize(w, h, false); V3.camera.aspect = w / h;
+  gl.setPixelRatio(1); gl.setSize(w, h, false); V3.camera.aspect = w / h; V3.camera.updateProjectionMatrix(); v3ComposerSize();
   v3Update(t); v3CamStep(dt, snap); V3.t = t; v3Render();
   const c2 = V3.comp || (V3.comp = document.createElement('canvas'));
   if (c2.width !== w || c2.height !== h) { c2.width = w; c2.height = h; }
@@ -591,7 +641,7 @@ async function v3Export(o) {
   $('#p3close').onclick = v3Close;
   $('#p3size').onchange = e => v3SetSize(e.target.value);
   ['labels', 'trails', 'shape', 'lines', 'events'].forEach(k => { const c = $('#p3o_' + k); c.checked = V3.opts[k]; c.onchange = () => { V3.opts[k] = c.checked; V3.dirty = true; }; });
-  $('#p3quality').onchange = e => { V3.quality = e.target.value; if (V3.gl) { V3.gl.setPixelRatio(v3Light() ? 1 : Math.min(window.devicePixelRatio || 1, 2)); v3Resize(); } };
+  $('#p3quality').onchange = e => { V3.quality = e.target.value; if (V3.gl) { V3.gl.setPixelRatio(v3Light() ? 1 : Math.min(window.devicePixelRatio || 1, 2)); v3Rebuild(); v3Resize(); } };
   $('#p3replayBtn').onclick = () => v3ReplayDialog();
   $('#p3shot').onclick = v3Snapshot;
   $('#p3rPlay').onclick = () => { const r = V3.replay; if (!r) return; if (!r.playing && r.t >= r.t1 - 0.01) r.t = r.t0; r.playing = !r.playing; V3.lastNow = performance.now(); v3ReplayUi(); };

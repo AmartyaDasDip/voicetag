@@ -422,6 +422,161 @@ async function follow(o, emit) {
     last: pts.length ? pts[pts.length - 1].t : null, camera: camK, provider: followSession.provider, frames: k };
 }
 
+/* ---------------------------------------------------------------- FOLLOW THE CHOSEN PLAYERS (4.0)
+   The analyst clicks the 2 – 8 players he wants (not everyone): one pass over the video follows all of them at once –
+   the frames are read once, a detector look in a window around each player (or one window round a group of players
+   standing close), the camera movement taken out, each detection given to one player only (the best match first;
+   kit, motion and size tell team-mates apart). A player who is lost, or overlaps a team-mate of the same kit for too
+   long, stops on his own (the others go on); a camera cut stops all. */
+async function followMany(o, emit) {
+  const ort = require('onnxruntime-node');
+  const { session } = await warmSession(ort, o);
+  const fps = o.fps || 25, stride = Math.max(1, o.stride || 2), perSec = fps / stride;
+  const MW = o.inW || IN_W, MH = o.inH || IN_H;
+  const rw = Math.min(o.srcW, 1920) & ~1, rh = Math.round(rw * o.srcH / o.srcW / 2) * 2;
+  const maxSec = Math.max(1, Math.min(600, o.maxSec || 30));
+  const t0 = Math.max(0, o.t - 0.5 / fps);
+  const reader = frameReader({ ffmpeg: o.ffmpeg, video: o.video, start: t0, duration: maxSec, stride, w: rw, h: rh });
+  const tensor = new Float32Array(3 * MW * MH), camT = new CameraTracker();
+  const feet = b => [b[0] + b[2] / 2, b[1] + b[3]];
+  // one detector look at a window of the frame (x0, y0, w, h in frame pixels), shown to the model at its own size
+  const look = async (big, zx, zy, cw, ch) => {
+    zx = Math.max(0, Math.min(rw - cw, Math.round(zx))); zy = Math.max(0, Math.min(rh - ch, Math.round(zy)));
+    resample(big, rw, rh, zx, zy, cw, ch, MW, MH, tensor, true, MW, MH);
+    const out = (await runModel(session, { [session.inputNames[0]]: new ort.Tensor('float32', tensor, [1, 3, MH, MW]) }))[session.outputNames[0]];
+    const f = cw / MW;
+    return decode(out, out.dims[2], { personConf: 0.15, ballConf: 2 }).people
+      .map(d => ({ box: [zx + d.box[0] * f, zy + d.box[1] * f, d.box[2] * f, d.box[3] * f], conf: d.conf }))
+      .filter(d => d.box[3] >= 8 && grassAround(big, rw, rh, d.box) >= 0.25);
+  };
+  // windows covering every live player: players standing close share one window (no smaller than the model wants)
+  const windows = items => {
+    const left = items.slice().sort((a, b) => a.x - b.x), out = [];
+    while (left.length) {
+      const g = [left.shift()];
+      const box = () => { const x0 = Math.min(...g.map(q => q.x - q.h * 1.6)), x1 = Math.max(...g.map(q => q.x + q.h * 1.6)), y0 = Math.min(...g.map(q => q.y - q.h * 2.2)), y1 = Math.max(...g.map(q => q.y + q.h * 0.8)); return [x0, y0, x1, y1]; };
+      const fits = b => { const hmin = Math.min(...g.map(q => q.h)), lim = Math.max(MW * 0.75, hmin * 4.5) * 1.6; return b[2] - b[0] <= Math.min(rw, lim) && b[3] - b[1] <= Math.min(rh, lim * MH / MW); };
+      for (let i = 0; i < left.length;) { g.push(left[i]); if (fits(box())) left.splice(i, 1); else { g.pop(); i++; } }
+      const b = box(), hmin = Math.min(...g.map(q => q.h));
+      let cw = Math.max(Math.round(MW * 0.75), Math.round(hmin * 4.5), b[2] - b[0], (b[3] - b[1]) * MW / MH), ch = Math.round(cw * MH / MW);
+      if (cw > rw) { cw = rw; ch = Math.round(cw * MH / MW); } if (ch > rh) { ch = rh; cw = Math.round(ch * MW / MH); }
+      out.push({ x: (b[0] + b[2]) / 2 - cw / 2, y: (b[1] + b[3]) / 2 - ch / 2, cw, ch });
+    }
+    return out;
+  };
+  const tOf = k => Math.round((t0 + (reader.times.length > k ? reader.times[k] : k * stride / fps)) * 1000) / 1000;
+  const seeds = (o.seeds || []).slice(0, 12), T = seeds.map(sd => ({ id: sd.id, seed: sd, tg: null, pts: [], lost: 0, unsure: 0, done: null, sent: 0 }));
+  const camK = [];
+  let k = 0, reason = 'limit';
+  const flush = force => {
+    const batch = {};
+    T.forEach(q => { if (q.pts.length - q.sent >= 4 || (force && q.pts.length > q.sent)) { batch[q.id] = q.pts.slice(q.sent); q.sent = q.pts.length; } });
+    if (Object.keys(batch).length) emit({ type: 'mpoints', points: batch });
+  };
+  try {
+    for (;;) {
+      if (followCancelled) { reason = 'stopped'; break; }
+      const big = await reader.next();
+      if (!big) { reason = k ? 'end' : 'noframes'; break; }
+      const mv = camT.push(big, rw, rh), t = tOf(k);
+      camK.push([t, mv.cum[0], mv.cum[1], mv.seg, mv.zoom]);
+      if (k && mv.cut) { reason = 'cut'; break; }
+      const live = T.filter(q => !q.done);
+      if (!live.length) { reason = 'alldone'; break; }
+      if (!k) {
+        // the clicks: each one gets the person whose feet are nearest (one person for one click)
+        const pts = live.map(q => ({ q, x: q.seed.x * rw, y: q.seed.y * rh, h: Math.max(30, rh * 0.06) }));
+        let dets = [];
+        for (const w of windows(pts)) dets = dets.concat(await look(big, w.x, w.y, w.cw, w.ch));
+        const pairs = [];
+        pts.forEach(p => dets.forEach((d, j) => { const f = feet(d.box), dist = Math.hypot(f[0] - p.x, (f[1] - p.y) * 1.3) / Math.max(d.box[3], 12); if (dist < 0.9) pairs.push({ p, j, dist }); }));
+        pairs.sort((a, b) => a.dist - b.dist);
+        const usedD = new Set(), usedP = new Set();
+        pairs.forEach(({ p, j }) => {
+          if (usedD.has(j) || usedP.has(p.q)) return; usedD.add(j); usedP.add(p.q);
+          const d = dets[j], f = feet(d.box);
+          p.q.tg = { kx: new Kal(f[0]), ky: new Kal(f[1]), h: d.box[3], w: d.box[2], kit: kitOf(big, rw, rh, d.box) };
+          p.q.pts.push({ t, x: f[0] / rw, y: f[1] / rh, conf: Math.round(d.conf * 100) / 100, k });
+        });
+        pts.forEach(p => { if (!p.q.tg) p.q.done = { reason: 'noplayer', t }; });
+        k++; flush(false); continue;
+      }
+      // predict every live player with the camera movement taken out
+      const act = live.filter(q => q.tg);
+      act.forEach(q => {
+        const tg = q.tg, sx = (mv.zs - 1) * (tg.kx.x - rw / 2) + mv.dx * rw, sy = (mv.zs - 1) * (tg.ky.x - rh / 2) + mv.dy * rh;
+        if (q.lost || q.unsure) { tg.kx.v *= 0.85; tg.ky.v *= 0.85; }
+        tg.kx.predict(0.035 * tg.h, sx); tg.ky.predict(0.03 * tg.h, sy); tg.h *= mv.zs; tg.w *= mv.zs;
+        if (tg.kx.x < -tg.h * 0.3 || tg.kx.x > rw + tg.h * 0.3 || tg.ky.x < tg.h * 0.3 || tg.ky.x > rh + tg.h * 0.4) q.done = { reason: 'out', t };
+      });
+      const run = act.filter(q => !q.done);
+      if (!run.length) { k++; continue; }
+      let dets = [];
+      for (const w of windows(run.map(q => ({ x: q.tg.kx.x, y: q.tg.ky.x, h: q.tg.h })))) dets = dets.concat(await look(big, w.x, w.y, w.cw, w.ch));
+      // the same person seen twice (two overlapping windows): keep one
+      dets = dets.filter((d, i) => !dets.some((e, j) => j < i && Math.hypot(feet(d.box)[0] - feet(e.box)[0], feet(d.box)[1] - feet(e.box)[1]) < Math.max(3, d.box[3] * 0.12)));
+      dets.forEach(d => { d.kit = kitOf(big, rw, rh, d.box); });
+      // every possible pair (player, detection) with its cost; the cheapest pairs first, each detection used once
+      const cand = new Map(), pairs = [];
+      run.forEach(q => {
+        const tg = q.tg, h = tg.h, gone = q.lost + q.unsure, px = tg.kx.x, py = tg.ky.x;
+        const list = dets.map((d, j) => {
+          const f = feet(d.box), ex = f[0] - px, ey = f[1] - py;
+          const s1 = Math.sqrt(tg.kx.P[0][0]) + 0.12 * h, s2 = Math.sqrt(tg.ky.P[0][0]) + 0.1 * h;
+          const md = Math.hypot(ex / s1, ey / s2), lim = 3.2 * (gone > 1 ? 1.3 : 1);
+          if (md > lim) return null;
+          if (gone > 2 && Math.hypot(ex, ey * 1.3) > h * (0.6 + 2.5 * (gone - 1) / perSec)) return null;
+          const hr = d.box[3] / h; if (hr > 1.9 || hr < 0.5) return null;
+          const kd = kitDist(tg.kit, d.kit); if (kd != null && kd > (gone > 2 ? 62 : 95)) return null;
+          return { q, j, d, f, kd, c: md / lim + (kd != null ? 0.6 * kd / 95 : 0.45) + 0.2 * Math.abs(Math.log(hr)) };
+        }).filter(Boolean).sort((a, b) => a.c - b.c);
+        cand.set(q, list); list.forEach(x => pairs.push(x));
+      });
+      pairs.sort((a, b) => a.c - b.c);
+      const usedD = new Set(), got = new Map();
+      pairs.forEach(x => { if (usedD.has(x.j) || got.has(x.q)) return; usedD.add(x.j); got.set(x.q, x); });
+      run.forEach(q => {
+        const tg = q.tg, h = tg.h, best = got.get(q), list = cand.get(q) || [], gone = q.lost + q.unsure;
+        // a second, nearly as good candidate of the same kit right next to him: not sure who is who – wait
+        const second = best ? list.find(x => x !== best && !usedD.has(x.j)) || list.find(x => x !== best) : null;
+        const amb = best && second && second.c - best.c < 0.18 && (best.kd == null || second.kd == null || kitDist(best.d.kit, second.d.kit) < 45) && Math.hypot(best.f[0] - second.f[0], best.f[1] - second.f[1]) < h * 0.9;
+        if (best && !amb) {
+          const r = Math.max(1.2, 0.06 * h);
+          tg.kx.update(best.f[0], r); tg.ky.update(best.f[1], r * 0.8);
+          tg.h = tg.h * 0.7 + best.d.box[3] * 0.3; tg.w = tg.w * 0.7 + best.d.box[2] * 0.3;
+          if (best.d.kit && tg.kit) tg.kit = { shirt: tg.kit.shirt.map((c, i) => c * 0.9 + best.d.kit.shirt[i] * 0.1), shorts: tg.kit.shorts && best.d.kit.shorts ? tg.kit.shorts.map((c, i) => c * 0.9 + best.d.kit.shorts[i] * 0.1) : tg.kit.shorts };
+          else if (best.d.kit) tg.kit = best.d.kit;
+          q.pts.push({ t, x: best.f[0] / rw, y: best.f[1] / rh, conf: Math.round(best.d.conf * 100) / 100, k, check: gone > 2 ? 1 : undefined });
+          q.lost = 0; q.unsure = 0;
+        } else if (amb) { if (++q.unsure > Math.max(3, Math.round(0.6 * perSec))) q.done = { reason: 'unsure', t }; }
+        else if (++q.lost > Math.max(4, Math.round(0.8 * perSec))) q.done = { reason: 'lost', t };
+      });
+      flush(false);
+      k++;
+      if (k % 6 === 0) emit({ type: 'mprogress', t, live: T.filter(q => !q.done).length });
+    }
+  } finally { reader.kill(); }
+  flush(true);
+  // the foot points smoothed with the camera movement taken out (as in FOLLOW)
+  const W = (kk, x, y) => { const c = camK[kk]; return [0.5 + (x - 0.5 - c[1]) / c[4], 0.5 + (y - 0.5 - c[2]) / c[4]]; };
+  const F = (kk, X, Y) => { const c = camK[kk]; return [0.5 + c[4] * (X - 0.5) + c[1], 0.5 + c[4] * (Y - 0.5) + c[2]]; };
+  const targets = T.map(q => {
+    const pts = q.pts;
+    if (pts.length > 2) {
+      const w = pts.map(p => W(p.k, p.x, p.y));
+      pts.forEach((p, i) => {
+        if (i === 0) return;
+        let sx = 0, sy = 0, sw = 0;
+        for (let j = -2; j <= 2; j++) { const r = pts[i + j]; if (!r || Math.abs(r.k - p.k) > Math.abs(j) + 1) continue; const g = j === 0 ? 3 : Math.abs(j) === 1 ? 2 : 1; sx += w[i + j][0] * g; sy += w[i + j][1] * g; sw += g; }
+        const sm = F(p.k, sx / sw, sy / sw); p.sx = sm[0]; p.sy = sm[1];
+      });
+    }
+    return { id: q.id, reason: q.done ? q.done.reason : reason === 'alldone' ? 'end' : reason, last: pts.length ? pts[pts.length - 1].t : null,
+      points: pts.map(p => ({ t: p.t, x: Math.round((p.sx != null ? p.sx : p.x) * 10000) / 10000, y: Math.round((p.sy != null ? p.sy : p.y) * 10000) / 10000, conf: p.conf, check: p.check })) };
+  });
+  return { ok: true, reason, targets, camera: camK, provider: followSession.provider, frames: k };
+}
+
 /* ---------------------------------------------------------------- PLAYERS ON ONE PICTURE (3.5)
    For drawing (and tracking by hand) the analyst sees a box on every person on the pitch in the picture that is on
    the screen – the window sends that picture itself, so the boxes belong to exactly that frame. It is looked at in
@@ -481,6 +636,12 @@ if (process.parentPort) {
       catch (err) { process.parentPort.postMessage({ type: 'ddone', id: m.id, result: { ok: false, error: String(err && err.message || err) } }); }
       return;
     }
+    if (m.cmd === 'followMany') {
+      followCancelled = false;
+      try { const r = await followMany(m.opts, x => process.parentPort.postMessage(x)); process.parentPort.postMessage({ type: 'mdone', result: r }); }
+      catch (err) { process.parentPort.postMessage({ type: 'mdone', result: { ok: false, error: String(err && err.message || err) } }); }
+      return;
+    }
     if (m.cmd === 'follow') {
       followCancelled = false;
       try { const r = await follow(m.opts, x => process.parentPort.postMessage(x)); process.parentPort.postMessage({ type: 'fdone', result: r }); }
@@ -521,6 +682,12 @@ if (process.parentPort) {
       m => { if (m.type === 'fpoints') process.stderr.write(`\r${m.points[m.points.length - 1].t.toFixed(2)} s   `); })
       .then(r => { fs.writeFileSync(out, JSON.stringify(r)); console.error(`\n${r.reason} after ${r.frames} frames, ${r.points.length} points, last ${r.last}`); })
       .catch(e => { console.error('FAILED', e); process.exit(1); });
+  } else if (process.env.MANY) {   // MANY=x,y;x,y;… (feet of the chosen players, fractions of the frame)
+    const seeds = process.env.MANY.split(';').map((q, i) => { const [x, y] = q.split(',').map(Number); return { id: 'p' + (i + 1), x, y }; });
+    followMany({ ffmpeg: ff, video, t: Number(start), seeds, maxSec: dur, inW: /_640/.test(model) ? 640 : 1280, inH: /_640/.test(model) ? 384 : 736, srcW: Number(wh[1]), srcH: Number(wh[2]), fps: Number(fpsm[1]), model, stride: Number(stride) },
+      m => { if (m.type === 'mprogress') process.stderr.write(`\r${m.t.toFixed(2)} s, ${m.live} live   `); })
+      .then(r => { fs.writeFileSync(out, JSON.stringify(r)); console.error(`\n${r.reason} after ${r.frames} frames: ` + r.targets.map(q => `${q.id} ${q.reason} ${q.points.length} pts last ${q.last}`).join(' | ')); })
+      .catch(e => { console.error('FAILED', e); process.exit(1); });
   } else if (process.env.SCAN) {
     scan({ ffmpeg: ff, video, start: Number(start), duration: dur, srcW: Number(wh[1]), srcH: Number(wh[2]), fps: Number(fpsm[1]), model, stride: Number(stride) },
       p => process.stderr.write(`\r${p.done}/${p.total} frames  ${p.speed.toFixed(1)} f/s   `))
@@ -533,4 +700,4 @@ if (process.parentPort) {
     .catch(e => { console.error('FAILED', e); process.exit(1); });
 }
 
-module.exports = { analyse, scan, follow, detectFrame, shotType };
+module.exports = { analyse, scan, follow, followMany, detectFrame, shotType };
