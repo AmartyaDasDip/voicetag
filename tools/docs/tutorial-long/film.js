@@ -8,7 +8,7 @@
 'use strict';
 const path = require('path'), fs = require('fs'), os = require('os');
 const REPO = path.join(__dirname, '..', '..', '..');
-const CHAPTERS = require('./script.js');
+const CHAPTERS = require(process.env.TQ_SCRIPT ? path.resolve(process.env.TQ_SCRIPT) : './script.js');
 
 const mode = process.argv[2];
 if (mode === '--lines') {
@@ -57,7 +57,7 @@ const W = 1600, H = 1000, BAND = 100;
   await ev(({ font, H, BAND }) => {
     const st = document.createElement('style');
     st.textContent = `@font-face{font-family:'TutBn';src:url(data:font/woff2;base64,${font}) format('woff2');font-weight:600}
-      html,body{height:${H - BAND}px!important}
+      html,body{height:${H - BAND}px!important} #board.full{bottom:${BAND}px!important}
       #tutBand{position:fixed;left:0;right:0;top:${H - BAND}px;height:${BAND}px;z-index:2147483646;background:linear-gradient(#0b0f14,#070a0e);border-top:2px solid #1f2a36;
         display:flex;align-items:center;justify-content:center;padding:0 200px;box-sizing:border-box}
       #tutSub{color:#fff;font:600 25px/1.4 'TutBn','TQ Barlow',sans-serif;text-align:center;transition:opacity .2s}
