@@ -382,7 +382,7 @@ function arFinish(R, ctx) {
   if (R.glowUsed && R.GL) {
     const B = afxLayer('arGlowB', R.GL.width, R.GL.height), bx = B.getContext('2d'), r = Math.max(2, R.W / 300);
     bx.setTransform(1, 0, 0, 1, 0, 0); bx.globalCompositeOperation = 'source-over'; bx.globalAlpha = 1; bx.clearRect(0, 0, B.width, B.height);
-    bx.filter = `blur(${r.toFixed(1)}px)`; bx.drawImage(R.GL, 0, 0); bx.filter = `blur(${(r * 3).toFixed(1)}px)`; bx.globalAlpha = 0.8; bx.drawImage(R.GL, 0, 0); bx.filter = 'none'; bx.globalAlpha = 1;
+    bx.filter = `blur(${r.toFixed(1)}px)`; bx.globalAlpha = 0.7; bx.drawImage(R.GL, 0, 0); bx.filter = `blur(${(r * 3).toFixed(1)}px)`; bx.globalAlpha = 0.5; bx.drawImage(R.GL, 0, 0); bx.filter = 'none'; bx.globalAlpha = 1;
     R.kx.save(); R.kx.setTransform(1, 0, 0, 1, 0, 0); R.kx.globalAlpha = 1; R.kx.globalCompositeOperation = 'lighter'; R.kx.drawImage(B, 0, 0, R.W, R.H); R.kx.restore();
   }
   try { arKey(R); } catch (e) { /* without keying */ }
@@ -400,22 +400,45 @@ const AR_FONT_PAINT = AR_FONT;
 const shade = (hex, k) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); const v = m ? parseInt(m[1], 16) : 0xffd23b; const f = c => clamp(Math.round(k < 0 ? c * (1 + k) : c + (255 - c) * k), 0, 255); return '#' + [v >> 16 & 255, v >> 8 & 255, v & 255].map(f).map(x => x.toString(16).padStart(2, '0')).join(''); };
 const luma = hex => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); const v = m ? parseInt(m[1], 16) : 0; return ((v >> 16 & 255) * 0.299 + (v >> 8 & 255) * 0.587 + (v & 255) * 0.114) / 255; };
 // a band along a polyline (ground points), width w, as a closed outline; taper = length over which the start narrows
-function gBand(pts, w, taper = 0) {
+function gBand(pts, w, taper = 0, minK = 0.12) {
   const n = pts.length; if (n < 2) return null;
   const L = [0]; for (let i = 1; i < n; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   const left = [], right = [];
   for (let i = 0; i < n; i++) {
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
     let dx = b[0] - a[0], dy = b[1] - a[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
-    const hw = w / 2 * (taper > 0 ? clamp(L[i] / taper, 0.12, 1) : 1);
+    const hw = w / 2 * (taper > 0 ? clamp(minK + (1 - minK) * L[i] / taper, minK, 1) : 1);
     left.push([pts[i][0] - dy * hw, pts[i][1] + dx * hw]); right.push([pts[i][0] + dy * hw, pts[i][1] - dx * hw]);
   }
   return left.concat(right.reverse());
 }
 const gPath = (g, P, close = true) => { g.beginPath(); P.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (close) g.closePath(); };
-// 4.0: light that lies on the grass – a soft bed (so it reads on bright grass), a faint halo, the coloured band, a
-// bright core and its glow. o.flat: the 3.6 look (solid band, dark edge, slab)
 const lite = (col, k = 0.62) => shade(col, k);
+// the ground direction towards the camera at a point (a plate's side face shows on that side)
+function gToward(G, X, Y) { const f = gFrame(G, X, Y); return f ? [-f.up[0], -f.up[1]] : [0, 1]; }
+// 4.1: the broadcast plate – everything lying on the grass is a thin glossy plate (after RT's Tactic): a soft contact
+// shadow, a darker side face on the camera's side (its thickness), the coloured top, a light sheen on its far part,
+// a crisp dark outline. polys: closed outlines (ground points; holes as extra outlines with rule 'evenodd');
+// fill: colour or gradient of the top; o.th: thickness (m); o.sheen: outlines of the light part; o.dark: side colour
+function gSlab(g, polys, col, o = {}) {
+  if (!polys.length || polys.some(P => !P || P.length < 3)) return;
+  const tw = o.toward || [0, 1], th = o.th != null ? o.th : 0.1, rule = o.rule || 'nonzero', a = o.alpha != null ? o.alpha : 0.97;
+  const trace = (list, dx = 0, dy = 0) => { g.beginPath(); list.forEach(P => { P.forEach(([x, y], i) => i ? g.lineTo(x + dx, y + dy) : g.moveTo(x + dx, y + dy)); g.closePath(); }); };
+  if (o.shadow !== false) {
+    g.save(); g.shadowColor = `rgba(0,0,0,${o.shadowA || 0.6})`; g.shadowBlur = clamp((o.blur || 0.32) / g.px, 1.2, 22); g.shadowOffsetY = clamp(0.08 / g.px, 0.4, 4);
+    trace(polys); g.fillStyle = 'rgba(0,0,0,0.42)'; g.fill(rule); g.restore();
+  }
+  if (th > 0) { trace(polys, tw[0] * th, tw[1] * th); g.fillStyle = o.side || hexA(o.dark || shade(col, -0.52), Math.min(1, a + 0.02)); g.fill(rule); }
+  trace(polys); g.fillStyle = o.fill || hexA(col, a); g.fill(rule);
+  if (o.sheen && o.sheen.length) { trace(o.sheen); g.fillStyle = o.sheenFill || hexA(lite(col, 0.6), o.sheenA != null ? o.sheenA : 0.5); g.fill(o.sheenRule || 'nonzero'); }
+  if (o.edge !== false) { trace(polys); g.lineWidth = Math.max(g.px * 0.85, o.edgeW || 0.035); g.strokeStyle = o.edgeCol || 'rgba(0,0,0,0.5)'; g.stroke(); }
+}
+// a polyline moved sideways (ground units, + = left of its direction)
+function gShift(pts, d) {
+  return pts.map((q, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [q[0] - (b[1] - a[1]) / l * d, q[1] + (b[0] - a[0]) / l * d]; });
+}
+// which side of a polyline is away from the camera (+1 left, −1 right)
+function gFarSide(G, pts) { const m = pts[Math.floor(pts.length / 2)], i = Math.max(1, Math.floor(pts.length / 2)), a = pts[i - 1], b = pts[i] || a, tw = gToward(G, m[0], m[1]), nx = -(b[1] - a[1]), ny = b[0] - a[0]; return nx * tw[0] + ny * tw[1] > 0 ? -1 : 1; }
 function apGlowDraw(g, fn) { const gg = g && g.glow; if (!gg) return; gg.c.save(); gg.c.globalAlpha = g.c.globalAlpha; try { fn(gg); } finally { gg.c.restore(); } g.R.glowUsed = true; }
 function gRibbon(g, pts, w, col, o = {}) {
   const P = gBand(pts, w, o.taper || 0); if (!P) return;
@@ -428,6 +451,15 @@ function gRibbon(g, pts, w, col, o = {}) {
   }
   const tp = o.taper || 0, grad = o.grad;      // grad: [from, to] ground points – fainter at `from`
   const style = (a0, a1, c) => { if (!grad) return hexA(c, a1); const lg = g.createLinearGradient(grad[0][0], grad[0][1], grad[1][0], grad[1][1]); lg.addColorStop(0, hexA(c, a0)); lg.addColorStop(1, hexA(c, a1)); return lg; };
+  if (!o.light) {
+    // 4.1: a plate – thickness grows with the width, the sheen lies along its far half
+    const side = gFarSide(g.G, pts), far = gShift(pts, side * w * 0.2), al = o.alpha != null ? o.alpha : 0.97;
+    const mid = pts[Math.floor(pts.length / 2)], tw = o.toward || gToward(g.G, mid[0], mid[1]);
+    gSlab(g, [P], col, { toward: tw, th: o.th != null ? o.th : clamp(w * 0.2, 0.04, 0.16), fill: style(0.15, al, col), side: style(0.15, Math.min(1, al + 0.02), shade(col, -0.52)), shadow: o.shadow, blur: w * 0.55, edge: o.edge, edgeCol: o.edgeCol,
+      sheen: w / g.px > 4 ? [gBand(far, w * 0.3, tp), gBand(gShift(pts, side * w * 0.44), w * 0.07, tp)].filter(Boolean) : null, sheenFill: style(0.05, 0.55, lite(col, 0.62)) });
+    if (o.glow) apGlowDraw(g, gg => { gPath(gg, P); gg.fillStyle = style(0.1, 0.6, col); gg.fill(); });
+    return;
+  }
   if (o.shadow !== false) { gPath(g, gBand(pts, w * 1.75, tp)); g.fillStyle = style(0.02, 0.2, '#000000'); g.fill(); }
   gPath(g, gBand(pts, w * 2.5, tp)); g.fillStyle = style(0.02, o.halo != null ? o.halo : 0.15, col); g.fill();
   gPath(g, P); g.fillStyle = style(0.18, o.alpha != null ? o.alpha : 0.96, col); g.fill();
@@ -478,10 +510,25 @@ function gHead(g, tip, dir, len, width, col, o = {}) {
     return;
   }
   const cx = (P[0][0] + P[1][0] + P[3][0]) / 3, cy = (P[0][1] + P[1][1] + P[3][1]) / 3, sc = (k) => P.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]);
+  if (!o.light) {
+    const tw = gToward(g.G, cx, cy), th = clamp(width * 0.07, 0.05, 0.15);
+    gSlab(g, [P], col, { toward: tw, th, shadow: o.shadow, blur: width * 0.25, sheen: [sc(0.45).map(([x, y]) => [x - tw[0] * width * 0.08, y - tw[1] * width * 0.08])], sheenA: 0.42 });
+    return;
+  }
   if (o.shadow !== false) { gPath(g, sc(1.22)); g.fillStyle = 'rgba(0,0,0,0.2)'; g.fill(); }
   gPath(g, P); g.fillStyle = col; g.fill();
   const I = sc(0.5); gPath(g, I); g.fillStyle = hexA(lite(col), 0.9); g.fill();
   apGlowDraw(g, gg => { gPath(gg, sc(1.1)); gg.fillStyle = col; gg.fill(); });
+}
+// 4.1: the outline of a whole arrow – the shaft along body (narrowing towards the tail over `taper`), the head on
+// its end (headW wide, headL long, the barbs swept back a little)
+function gArrowOutline(body, w, headL, headW, taper = 0, minK = 0.5) {
+  const B = gBand(body, w, taper, minK); if (!B) return null;
+  const n = body.length, e = body[n - 1], p = body[n - 2];
+  let ux = e[0] - p[0], uy = e[1] - p[1]; const l = Math.hypot(ux, uy) || 1; ux /= l; uy /= l;
+  const nx = -uy, ny = ux, back = headL * 0.12;
+  const head = [[e[0] - ux * back + nx * headW / 2, e[1] - uy * back + ny * headW / 2], [e[0] + ux * headL, e[1] + uy * headL], [e[0] - ux * back - nx * headW / 2, e[1] - uy * back - ny * headW / 2]];
+  return B.slice(0, n).concat(head, B.slice(n));
 }
 // picture-space polygon of ground points (for clicking)
 const gHit = (G, pts) => { const P = pts.map(q => g2s(G, q[0], q[1])); return P.every(Boolean) ? P : null; };

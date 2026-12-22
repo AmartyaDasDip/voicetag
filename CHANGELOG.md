@@ -1,5 +1,27 @@
 # TACTIQ ANALYST – changelog
 
+## 4.1.0 – the graphics as broadcast plates, the spotlight as a tall narrow column
+
+Asked for: the graphics are better since 4.0 (the glass look) but still far from Tactic Pro – improve them a lot more;
+the highlighter (the spotlight's column of light) from the grass up to the top, narrower.
+
+### Graphics on the video
+- Everything that lies on the grass is a thin glossy **plate** (after RT's Tactic Pro): a soft contact shadow, a darker
+  side face on the camera's side (its thickness), the colour, a light sheen along its far part, a crisp dark outline
+  (`gSlab`, `annrender.js`). The neon glow of 4.0 is gone from lines, rings and arrows; the bloom is weaker.
+- **Rings**: bigger (1.1 m) and bolder – holo: a thick band, a thin second-colour ring inside, a ring of four segments
+  outside, a dark centre; duo, target, disc and classic as plates too.
+- **Arrows**: one plate for shaft and head – a big swept head (2.4 × the shaft), the shaft narrowing and fading
+  towards its tail; a pass in the air is a lit tube with a dark rim, its shadow on the grass and a ring where it lands.
+  Runs are drawn the same way.
+- **Lines and distances**: wider plates between the rings, the metres painted bigger with a dark rim.
+- **Zones**: edges as plates, a stronger glass fill; a number in a zone stands big on the grass (players in front).
+- **Offside**: a clearer wall (stronger at the grass, white top edge and ends), a plate line and a stronger shade.
+- **Name tags**: a little bigger, with a tapered pointer down to the player.
+- **🔦 Spotlight**: a narrow column (1.1 m) from the grass straight up to the top of the picture – brighter at its
+  edges, fading upwards but still there at the top – rising from the grass as it comes in; a smaller pool of light.
+  In the 3D view and as ◎ Highlight on the tactic board the column is tall and narrow too.
+
 ## 4.0.0 – the tactic board, the new broadcast look, AI tracking of chosen players
 
 Asked for: graphics that look like a TV broadcast – the 3D, the 2D and the graphics on the video were "childish";

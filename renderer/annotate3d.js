@@ -16,7 +16,7 @@ function a3Textures() {
   const T = V3.T, mk = (c, rep) => { const t = new T.CanvasTexture(c); if (rep) { t.wrapS = t.wrapT = T.RepeatWrapping; } t.__shared = true; return t; };
   // see-through walls and columns: strongest at the grass (bottom of the picture = v 0), fading upwards
   const fade = (a0, a1) => a3Canvas(4, 128, (x, w, h) => { const g = x.createLinearGradient(0, h, 0, 0); g.addColorStop(0, `rgba(255,255,255,${a0})`); g.addColorStop(1, `rgba(255,255,255,${a1})`); x.fillStyle = g; x.fillRect(0, 0, w, h); });
-  A3.tex = { wall: mk(fade(0.6, 0.14)), column: mk(fade(0.4, 0.04)) };
+  A3.tex = { wall: mk(fade(0.6, 0.14)), column: mk(fade(0.5, 0.12)) };
   // the broadcast fonts for callouts: draw the boxes again once they have loaded
   if (document.fonts) Promise.all(['700 40px "TQ Barlow Condensed"', '600 40px "TQ Barlow"', '700 40px "TQ Barlow"'].map(f => document.fonts.load(f))).then(() => { A3.fontsOK = true; A3.objs.forEach(o => { if (o.label) o.label.key = null; }); V3.dirty = true; }).catch(() => {});
   return A3.tex;
@@ -140,15 +140,15 @@ function a3PaintGround(list, t, clk) {
 
 /* ---------------------------------------------------------------- what stands up: one cached 3D object per annotation */
 function a3Key(a) { return [a.type, a.color, (a.tracks || []).join(','), a.text || '', a.team || '', (a.zone || []).join(','), a.shape || '', JSON.stringify(a.poly || null), a.t0, a.t1, JSON.stringify(a.opt || {}), JSON.stringify(a.pt || null), JSON.stringify(a.pts || null)].join('|'); }
+const A3_COL_H = 30;   // m: the spotlight's column reaches out of the picture
 function a3Build(a) {
   const T = V3.T, X = a3Textures(), col = a.color || '#ffd23b', g = new T.Group(), o = { a, g, key: a3Key(a), parts: {}, mats: [] };
   const M = (opts) => { const m = a3Mat(col, opts); o.mats.push(m); return m; };
   const P = o.parts, add = (k, obj) => { P[k] = obj; obj.userData.annId = a.id; g.add(obj); return obj; };
   const white = () => { const m = a3Mat('#ffffff', {}); o.mats.push(m); return m; };
   if (a.type === 'spot' && annOpt(a, 'beam')) {
-    // the light column the player stands in (as on the video), with a light rim at its top
-    add('column', new T.Mesh(new T.CylinderGeometry(0.95, 0.95, 2.7, 48, 1, true), M({ map: X.column })));
-    add('rim', a3Flat(new T.RingGeometry(0.9, 0.95, 48), M({ opacity: 0.5 }), 2.7));
+    // 4.1: the column of light is the figure's own (stgHalo with a tall beam, as on the board): nothing more here
+    void X;
   } else if (a.type === 'zone' && (a.zone || a.poly) && annOpt(a, 'wall')) {
     const Z = annZoneOutline(a, 72), corners = Z && !Z.img ? Z.P.map(p => a3W(p)) : [], curvy = Z && (Z.sh === 'ellipse' || Z.sh === 'free');
     if (corners.length >= 3) {
@@ -220,7 +220,8 @@ function v3Anns(t) {
     if (!f.fig) return;
     const drop = () => { if (f.annHalo) { f.g.remove(f.annHalo); f.annHalo.traverse(m => { if (m.material) m.material.dispose(); }); f.annHalo = null; } };
     if (!c) { drop(); return; }
-    if (!f.annHalo || f.annHalo.userData.col !== c.col) { drop(); f.annHalo = stgHalo(V3.T, c.col, { beam: true, light: V3.lightNow }); f.annHalo.userData.col = c.col; f.g.add(f.annHalo); }
+    const hk = c.col + (c.beam ? '|beam' : '');
+    if (!f.annHalo || f.annHalo.userData.key !== hk) { drop(); f.annHalo = stgHalo(V3.T, c.col, { beam: !!c.beam, tall: true, light: V3.lightNow }); f.annHalo.userData.key = hk; f.g.add(f.annHalo); }
     const u = f.annHalo.userData, k = Math.min(1, c.k * 2.2);
     u.ring.material.opacity = k; u.pool.material.opacity = 0.55 * k; if (u.beam) u.beam.material.opacity = k;
   });
@@ -231,8 +232,8 @@ function a3Update(o, a, t, clk, al, spot) {
   if (a.type === 'spot') {
     if (!at(a.tracks[0])) return;
     const k = ease.out(annIn(a, t, 0.5));
-    if (P.column) { P.column.scale.set(1, Math.max(0.01, k), 1); P.column.position.y = 1.35 * k; P.rim.position.y = 2.7 * k; }
-    spot.set(a.tracks[0], { col, k: 0.4 * al });
+    if (P.column) { P.column.scale.set(1, Math.max(0.01, k), 1); P.column.position.y = A3_COL_H / 2 * k; }
+    spot.set(a.tracks[0], { col, k: 0.4 * al, beam: annOpt(a, 'beam') !== false });
     return;
   }
   if (a.type === 'glow') { if (at(a.tracks[0])) spot.set(a.tracks[0], { col, k: 0.6 * al }); return; }

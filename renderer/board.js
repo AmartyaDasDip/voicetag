@@ -629,7 +629,7 @@ function brdDynamic(pos, list, al) {
       }
     } else if (it.k === 'spot') {
       const p = pos[it.ids && it.ids[0]]; if (!p) return;
-      const h = stgHalo(T, col, { beam: !brdIs2D(), light: V3.lightNow }), [x, z] = brdW(p[0], p[1]); h.position.set(x, 0, z);
+      const h = stgHalo(T, col, { beam: !brdIs2D(), tall: true, light: V3.lightNow }), [x, z] = brdW(p[0], p[1]); h.position.set(x, 0, z);
       h.userData.ring.material.opacity = a; h.userData.pool.material.opacity = 0.55 * a; if (h.userData.beam) h.userData.beam.material.opacity = a;
       if (brdIs2D()) h.scale.setScalar(1.6);
       g.add(h);

@@ -295,7 +295,7 @@ function stgGeo(T, light) {
     sleeve: new T.CapsuleGeometry(0.058, 0.05, c, r), leg: new T.CapsuleGeometry(0.092, 0.1, c, r), arm: new T.CapsuleGeometry(0.044, 0.2, c, r), fore: new T.CapsuleGeometry(0.039, 0.2, c, r), hand: new T.SphereGeometry(0.046, r, r - 2),
     thigh: new T.CapsuleGeometry(0.076, 0.3, c, r), shin: new T.CapsuleGeometry(0.056, 0.3, c, r), boot: new T.RoundedBoxGeometry(0.1, 0.075, 0.25, 2, 0.03),
     num: new T.PlaneGeometry(0.2, 0.2), blob: new T.CircleGeometry(0.55, 24),
-    ring: new T.RingGeometry(0.6, 0.7, 48), disc: new T.CircleGeometry(0.62, 48), beam: new T.CylinderGeometry(0.62, 0.66, 3.2, 40, 1, true)
+    ring: new T.RingGeometry(0.6, 0.7, 48), disc: new T.CircleGeometry(0.62, 48), beam: new T.CylinderGeometry(0.62, 0.66, 3.2, 40, 1, true), beamTall: new T.CylinderGeometry(0.5, 0.5, 30, 32, 1, true)
   };
   return STG.geo;
 }
@@ -387,6 +387,14 @@ function stgBeamTex(T) {
   if (STG.tex.beam) return STG.tex.beam;
   return (STG.tex.beam = stgCanvasTex(T, 8, 256, (x, w, h) => { const g = x.createLinearGradient(0, h, 0, 0); g.addColorStop(0, 'rgba(255,255,255,0.32)'); g.addColorStop(0.3, 'rgba(255,255,255,0.1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); }));
 }
+function stgBeamTallTex(T) {
+  if (STG.tex.beamTall) return STG.tex.beamTall;
+  // across: brighter at the edges of the tube (the texture wraps round it); up: strong at the grass, fading but there
+  return (STG.tex.beamTall = stgCanvasTex(T, 64, 256, (x, w, h) => {
+    const g = x.createLinearGradient(0, h, 0, 0); g.addColorStop(0, 'rgba(255,255,255,0.55)'); g.addColorStop(0.06, 'rgba(255,255,255,0.3)'); g.addColorStop(0.4, 'rgba(255,255,255,0.16)'); g.addColorStop(1, 'rgba(255,255,255,0.08)');
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+  }));
+}
 // a ring of light at the feet with a soft pool and (optionally) a column of light
 function stgHalo(T, col, o = {}) {
   const G = stgGeo(T, !!o.light), g = new T.Group(), c = new T.Color(col), hot = c.clone().multiplyScalar(2.4);
@@ -395,7 +403,8 @@ function stgHalo(T, col, o = {}) {
   const pool = new T.Mesh(G.disc, new T.MeshBasicMaterial({ map: stgGlowTex(T), color: c, transparent: true, opacity: 0.55, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2 }));
   pool.rotation.x = -Math.PI / 2; pool.position.y = 0.015; pool.scale.setScalar(1.5); g.add(pool);
   let beam = null;
-  if (o.beam) { beam = new T.Mesh(G.beam, new T.MeshBasicMaterial({ map: stgBeamTex(T), color: c, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide })); beam.position.y = 1.6; g.add(beam); }
+  // 4.1: o.tall – the spotlight's column: narrow, from the grass high up (as on the video)
+  if (o.beam) { beam = new T.Mesh(o.tall ? G.beamTall : G.beam, new T.MeshBasicMaterial({ map: o.tall ? stgBeamTallTex(T) : stgBeamTex(T), color: c, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide })); beam.position.y = o.tall ? 15 : 1.6; g.add(beam); }
   g.userData = { ring, pool, beam };
   return g;
 }

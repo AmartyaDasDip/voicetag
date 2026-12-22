@@ -51,42 +51,42 @@ function apArcs(g, c, r0, r1, n, gapDeg, rot, col, o = {}) {
 // a player ring of a style (ground units, centre c, radius R) – used by Ring and the rings at the ends of lines
 // the second colour when none is set: blue with light colours (yellow, white, cyan), white with the others
 const apSecond = col => luma(col) > 0.6 ? '#1d3fbf' : '#ffffff';
-// 4.0: rings of light on the grass – a soft pool, a dark bed so they read on bright grass, the coloured band with a
-// bright core, turning arcs and a slow pulse (styles keep their 3.6 names: holo, duo, classic, target, disc)
+// 4.1: player rings as glossy plates on the grass (after RT's Tactic "Player Circle 3D"): a soft disc of the colour
+// inside, a thick band with its side face and sheen, a thin second-colour ring inside it and – for holo – a turning
+// ring of segments outside. Styles: holo, duo, target, disc, classic
+function apArcPolys(c, r0, r1, n, gapDeg, rot) {
+  const gap = gapDeg * Math.PI / 180, seg = Math.PI * 2 / n, out = [];
+  for (let k = 0; k < n; k++) {
+    const a0 = rot + k * seg + gap / 2, a1 = rot + (k + 1) * seg - gap / 2, m = 10, P = [];
+    for (let j = 0; j <= m; j++) { const an = a0 + (a1 - a0) * j / m; P.push([c[0] + Math.cos(an) * r1, c[1] + Math.sin(an) * r1]); }
+    for (let j = m; j >= 0; j--) { const an = a0 + (a1 - a0) * j / m; P.push([c[0] + Math.cos(an) * r0, c[1] + Math.sin(an) * r0]); }
+    out.push(P);
+  }
+  return out;
+}
 function apRing(g, c, R, style, col, col2, rot = 0, shape = 'circle') {
   if (shape !== 'circle' && (style === 'holo' || style === 'target')) style = 'duo';
-  const pool = (r, a0) => { const rg = g.createRadialGradient(c[0], c[1], 0, c[0], c[1], r); rg.addColorStop(0, hexA(col, a0)); rg.addColorStop(0.6, hexA(col, a0 * 0.5)); rg.addColorStop(1, hexA(col, 0)); gPath(g, apShapePts(c, r, shape, rot)); g.fillStyle = rg; g.fill(); };
-  const band = (r0, r1, fill, sh = shape) => apBand(g, c, r0, r1, sh, sh === 'circle' ? 0 : rot, fill, { edge: false });
-  const glow = (r0, r1, sh = shape) => apGlowDraw(g, gg => apBand(gg, c, r0, r1, sh, sh === 'circle' ? 0 : rot, col, { edge: false }));
-  const ph = ((rot / (Math.PI * 2)) * 6) % 1;
+  const tw = gToward(g.G, c[0], c[1]), c2 = col2 || apSecond(col);
+  const loop = (r, sh = shape) => apShapePts(c, r, sh, sh === 'circle' ? 0 : rot);
+  const ring = (r0, r1, sh) => [loop(r1, sh), loop(r0, sh).reverse()];
+  const plate = (r0, r1, fill, o = {}) => gSlab(g, ring(r0, r1, o.sh), fill, Object.assign({ toward: tw, th: clamp((r1 - r0) * 0.45, 0.035, 0.1), rule: 'evenodd', blur: (r1 - r0) + 0.12,
+    sheen: o.sheen === false ? null : ring(r0 + (r1 - r0) * 0.5, r0 + (r1 - r0) * 0.82, o.sh), sheenRule: 'evenodd', sheenA: 0.4 }, o));
+  const disc = (r, a0, a1) => { const rg = g.createRadialGradient(c[0], c[1], 0, c[0], c[1], r); rg.addColorStop(0, `rgba(6,10,16,${(a0 * 0.55).toFixed(3)})`); rg.addColorStop(0.7, hexA(shade(col, -0.35), a1)); rg.addColorStop(1, hexA(col, a1 * 1.6)); gPath(g, loop(r)); g.fillStyle = rg; g.fill(); };
   if (style === 'holo') {
-    pool(R * 1.5, 0.45);
-    band(R * 0.8, R * 1.12, 'rgba(0,0,0,0.24)');
-    band(R * 0.86, R * 1.06, hexA(col, 0.97)); band(R * 0.93, R * 0.99, hexA(lite(col), 0.95));
-    apArcs(g, c, R * 1.15, R * 1.25, 3, 46, rot, hexA(col2 || lite(col, 0.45), 0.95), { edge: false });
-    // a ring that goes out and fades, again and again
-    if (ph > 0.02) band(R * (1.0 + 0.55 * ph), R * (1.04 + 0.55 * ph), hexA(col, 0.5 * (1 - ph)), 'circle');
-    glow(R * 0.84, R * 1.08); apGlowDraw(g, gg => apArcs(gg, c, R * 1.15, R * 1.25, 3, 46, rot, col, { edge: false }));
+    disc(R * 0.8, 0.34, 0.14);
+    plate(R * 0.69, R * 0.75, c2, { th: 0, shadow: false, sheen: false, edgeCol: 'rgba(0,0,0,0.3)' });
+    plate(R * 0.8, R * 1.0, col);
+    gSlab(g, apArcPolys(c, R * 1.08, R * 1.21, 4, 22, rot), c2, { toward: tw, th: 0.04, blur: 0.2, sheen: null });
   } else if (style === 'duo') {
-    const c2 = col2 || '#ffffff';
-    pool(R * 1.4, 0.32);
-    band(R * 0.7, R * 1.22, 'rgba(0,0,0,0.2)');
-    band(R * 0.98, R * 1.17, hexA(c2, 0.95)); band(R * 0.76, R * 0.96, hexA(col, 0.95)); band(R * 0.84, R * 0.88, hexA(lite(col), 0.9));
-    glow(R * 0.76, R * 1.17);
+    disc(R * 0.74, 0.28, 0.1);
+    plate(R * 0.98, R * 1.2, c2); plate(R * 0.74, R * 0.96, col);
   } else if (style === 'target') {
-    pool(R * 1.3, 0.3);
-    [1.04, 0.72, 0.4].forEach((k, i) => { band(R * (k - 0.07), R * (k + 0.03), 'rgba(0,0,0,0.2)', 'circle'); band(R * (k - 0.05), R * k, hexA(i === 1 ? (col2 || '#ffffff') : col, 0.95), 'circle'); });
-    gPath(g, apShapePts(c, R * 0.13, 'circle')); g.fillStyle = hexA(lite(col), 0.95); g.fill();
-    if (ph > 0.02) band(R * (1.04 + 0.7 * ph), R * (1.09 + 0.7 * ph), hexA(col, 0.55 * (1 - ph)), 'circle');
-    glow(R * 0.97, R * 1.06, 'circle');
+    plate(R * 0.94, R * 1.06, col); plate(R * 0.62, R * 0.74, c2); plate(R * 0.3, R * 0.42, col);
+    gSlab(g, [loop(R * 0.12, 'circle')], c2, { toward: tw, th: 0.03, blur: 0.12 });
   } else if (style === 'disc') {
-    pool(R * 1.2, 0.62);
-    band(R * 0.92, R * 1.04, hexA(lite(col), 0.95)); glow(R * 0.5, R * 1.04);
-  } else {   // classic: a thin, clean ring of light
-    pool(R * 1.2, 0.22);
-    band(R * 0.88, R * 1.08, 'rgba(0,0,0,0.2)');
-    band(R * 0.93, R * 1.03, hexA(col, 0.96)); band(R * 0.965, R * 0.995, hexA(lite(col), 0.9));
-    glow(R * 0.92, R * 1.04);
+    disc(R, 0.62, 0.42); plate(R * 0.9, R * 1.02, lite(col, 0.35));
+  } else {   // classic: one clean band
+    disc(R * 0.86, 0.22, 0.07); plate(R * 0.86, R * 1.0, col);
   }
 }
 const apRot = (S, vel) => (S.clk * vel) * Math.PI / 180;
@@ -104,7 +104,7 @@ function apCallout(S, sx, sy, body, line1, line2, o = {}) {
   let l2 = line2 || '', num = o.num || '';
   const m = /^#(\w{1,3})\s*(?:·\s*)?(.*)$/.exec(l2); if (m && !num) { num = m[1]; l2 = m[2]; }
   const t1 = String(line1 || '').toUpperCase(), t2 = String(l2 || '').toUpperCase();
-  const f1 = Math.round(fs * (o.big || 1.12)), f2 = Math.round(fs * 0.72), pad = fs * 0.62;
+  const f1 = Math.round(fs * (o.big || 1.25)), f2 = Math.round(fs * 0.78), pad = fs * 0.66;
   ctx.save();
   ctx.font = `700 ${f1}px ${AR_FONT_COND}`; const w1 = ctx.measureText(t1).width + t1.length * f1 * 0.03;
   ctx.font = `600 ${f2}px ${AR_FONT_COND}`; const w2 = t2 ? ctx.measureText(t2).width + t2.length * f2 * 0.06 : 0;
@@ -117,10 +117,13 @@ function apCallout(S, sx, sy, body, line1, line2, o = {}) {
   const aw = bw * k, ax = right ? bx : bx + bw - aw;
   // the leader: a thin line from the corner of the tag to a dot over his head
   const lx = right ? bx + Math.min(nb * 0.5, bw * 0.2) : bx + bw - Math.min(nb * 0.5, bw * 0.2), ly = by + bh;
-  ctx.lineWidth = Math.max(1.2, fs * 0.08); ctx.strokeStyle = light ? 'rgba(255,255,255,0.95)' : hexA(lite(col, 0.3), 0.95);
-  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = fs * 0.3;
-  ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + (tipX - lx) * k, ly + (tipY - ly) * k); ctx.stroke();
-  ctx.beginPath(); ctx.arc(tipX, tipY, Math.max(2, fs * 0.16) * k, 0, Math.PI * 2); ctx.fillStyle = ctx.strokeStyle; ctx.fill();
+  {
+    const ww = Math.max(4, fs * 0.55) * (light ? 1 : 0.9), ex = lx + (tipX - lx) * k, ey = ly + (tipY - ly) * k;
+    ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = fs * 0.35; ctx.shadowOffsetY = fs * 0.06;
+    ctx.beginPath(); ctx.moveTo(lx - ww / 2, ly - 1); ctx.lineTo(lx + ww / 2, ly - 1); ctx.lineTo(ex, ey); ctx.closePath();
+    const wg = ctx.createLinearGradient(0, ly, 0, ey); wg.addColorStop(0, light ? '#dde3ea' : 'rgba(12,16,24,0.95)'); wg.addColorStop(1, light ? 'rgba(221,227,234,0.85)' : hexA(lite(col, 0.2), 0.95));
+    ctx.fillStyle = wg; ctx.fill(); ctx.shadowColor = 'transparent'; ctx.shadowOffsetY = 0;
+  }
   // the tag
   ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = fs * 0.7; ctx.shadowOffsetY = fs * 0.12;
   roundRect(ctx, ax, by, aw, bh, fs * 0.16);
@@ -159,7 +162,7 @@ function apBody(S, P) { const s = apScreen(S, P); if (!s) return null; const u =
 function apRingP(S) {
   const { a, col, tk } = S, P = apGround(S, tk); if (!P) return;
   const k = apPop(S); if (k <= 0) return;
-  const R = 1.0 * (annOpt(a, 'size') || 1), style = annOpt(a, 'style'), shape = annOpt(a, 'shape') || 'circle';
+  const R = 1.1 * (annOpt(a, 'size') || 1), style = annOpt(a, 'style'), shape = annOpt(a, 'shape') || 'circle';
   const rot = apRot(S, style === 'holo' || style === 'duo' ? (annOpt(a, 'spin') ? 28 : 0) : 0);
   apGroundLayer(S, gBounds([P], R * 1.5), g => apRing(g, P, R * k, style, col, annOpt(a, 'col2'), rot, shape));
   apHitGround(S, apShapePts(P, R * 1.2, 'circle', 0, 24));
@@ -181,35 +184,54 @@ function apRingP(S) {
 }
 
 /* ---------------------------------------------------------------- 🔦 spotlight: a column of light standing on the player */
+// 4.1: a narrow column from the grass straight up to the top of the picture (as the highlight columns on TV): brighter
+// at its edges, fading upwards but still there at the top; a pool of light and a bright ring on the grass. Keyed, so
+// the player stands inside it. It rises from the grass as it comes in.
 function apSpotP(S) {
-  const { a, col, tk, G } = S, P = apGround(S, tk); if (!P) return;
-  const k = ease.out(annIn(a, S.t, 0.5)); if (k <= 0) return;
-  const R = 0.95, hM = 2.7 * k;
-  // on the grass: a soft pool of light and a bright rim
-  apGroundLayer(S, gBounds([P], R * 1.6), g => {
-    const rg = g.createRadialGradient(P[0], P[1], 0, P[0], P[1], R * 1.35);
-    rg.addColorStop(0, hexA(col, 0.5)); rg.addColorStop(0.7, hexA(col, 0.32)); rg.addColorStop(1, hexA(col, 0));
-    g.beginPath(); g.arc(P[0], P[1], R * 1.35, 0, Math.PI * 2); g.fillStyle = rg; g.fill();
-    apBand(g, P, R * 0.93, R * 1.03, 'circle', 0, shade(col, 0.45), { shadow: false, edgeCol: hexA(col, 0.9) });
+  const { a, col, tk } = S, P = apGround(S, tk); if (!P) return;
+  const k = ease.out(annIn(a, S.t, 0.6)); if (k <= 0) return;
+  const R = 0.55 * (annOpt(a, 'size') || 1);
+  apGroundLayer(S, gBounds([P], R * 2.4), g => {
+    const rg = g.createRadialGradient(P[0], P[1], 0, P[0], P[1], R * 2.1);
+    rg.addColorStop(0, hexA(col, 0.5)); rg.addColorStop(0.4, hexA(col, 0.26)); rg.addColorStop(1, hexA(col, 0));
+    g.beginPath(); g.arc(P[0], P[1], R * 2.1, 0, Math.PI * 2); g.fillStyle = rg; g.fill();
+    apBand(g, P, R * 0.9, R * 1.05, 'circle', 0, hexA(lite(col, 0.55), 0.95), { edge: false });
+    apGlowDraw(g, gg => apBand(gg, P, R * 0.8, R * 1.15, 'circle', 0, col, { edge: false }));
   });
-  if (annOpt(a, 'dim') !== false) { const bd = apBody(S, P); if (bd) S.R.dims.push({ x: bd.x, y: bd.y - bd.body * 0.45, rx: bd.body * 1.5, ry: bd.body * 1.7, a: clamp(S.al * k, 0, 1) }); }
-  if (!annOpt(a, 'beam')) { apHitGround(S, apShapePts(P, R * 1.2, 'circle', 0, 24)); return; }
-  // the column: base and top ellipses and the sides, keyed so the player stands inside it
-  const base = apShapePts(P, R, 'circle', 0, 48).map(q => apScreen(S, q)); if (base.some(q => !q)) return;
-  const u = gUpScale(G, P[0], P[1]) || S.W / 95, h = hM * u, top = base.map(([x, y]) => [x, y - h]);
-  const hull = apHull(base.concat(top)), kx = apKeyed(S);
-  const ys = hull.map(q => q[1]), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  kx.save();
-  const lg = kx.createLinearGradient(0, y0, 0, y1); lg.addColorStop(0, hexA(col, 0)); lg.addColorStop(0.55, hexA(col, 0.12)); lg.addColorStop(1, hexA(col, 0.38));
-  kx.beginPath(); hull.forEach(([x, y], i) => i ? kx.lineTo(x, y) : kx.moveTo(x, y)); kx.closePath(); kx.fillStyle = lg; kx.fill();
-  // the edges: the sides bright at the foot, fading up; the top rim
-  const li = base.reduce((m, q, i) => q[0] < base[m][0] ? i : m, 0), ri = base.reduce((m, q, i) => q[0] > base[m][0] ? i : m, 0);
-  const side = (i) => { const eg = kx.createLinearGradient(0, base[i][1], 0, top[i][1]); eg.addColorStop(0, hexA(shade(col, 0.5), 0.85)); eg.addColorStop(1, hexA(shade(col, 0.5), 0.08)); kx.beginPath(); kx.moveTo(base[i][0], base[i][1]); kx.lineTo(top[i][0], top[i][1]); kx.lineWidth = Math.max(1.5, S.lw * 0.7); kx.strokeStyle = eg; kx.stroke(); };
-  side(li); side(ri);
-  kx.beginPath(); top.forEach(([x, y], i) => i ? kx.lineTo(x, y) : kx.moveTo(x, y)); kx.closePath(); kx.lineWidth = Math.max(1, S.lw * 0.5); kx.strokeStyle = hexA(shade(col, 0.5), 0.25); kx.stroke();
-  kx.restore();
-  if (S.hit) S.hit.shapes.push({ k: 'poly', P: hull });
-  if (a.text) { const b = apBody(S, P); if (b) apHitRect(S, apCallout(S, b.x, b.y - h * 0.35, b.body, a.text, '', { delay: 0.2 })); }
+  const bd = apBody(S, P);
+  if (annOpt(a, 'dim') !== false && bd) S.R.dims.push({ x: bd.x, y: bd.y - bd.body * 0.5, rx: bd.body * 1.15, ry: bd.body * 1.6, a: clamp(S.al * k, 0, 1) });
+  if (!annOpt(a, 'beam')) { apHitGround(S, apShapePts(P, R * 1.4, 'circle', 0, 24)); return; }
+  const base = apShapePts(P, R, 'circle', 0, 64).map(q => apScreen(S, q)); if (base.some(q => !q)) return;
+  let li = 0, ri = 0, bi = 0; base.forEach((q, i) => { if (q[0] < base[li][0]) li = i; if (q[0] > base[ri][0]) ri = i; if (q[1] > base[bi][1]) bi = i; });
+  // the near half of the foot ellipse: from the right end to the left end through its lowest point
+  const n = base.length, near = [], step = ((bi - ri + n) % n) <= ((li - ri + n) % n) ? 1 : -1;
+  for (let i = ri, g2 = 0; g2 <= n; i = (i + step + n) % n, g2++) { near.push(base[i]); if (i === li) break; }
+  const xL = base[li][0], xR = base[ri][0], yF = (base[li][1] + base[ri][1]) / 2, yTop = yF - (yF + 2) * ease.inOut(k);
+  const cw = Math.max(2, xR - xL), W = S.R.W, H = S.R.H;
+  const C = afxLayer('apSpotCol', W, H), cx = C.getContext('2d');
+  const x0 = Math.max(0, Math.floor(xL - 4)), y0 = Math.max(0, Math.floor(yTop - 2)), x1 = Math.min(W, Math.ceil(xR + 4)), y1 = Math.min(H, Math.ceil(base[bi][1] + 3));
+  if (x1 <= x0 || y1 <= y0) return;
+  cx.setTransform(1, 0, 0, 1, 0, 0); cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over'; cx.clearRect(x0, y0, x1 - x0, y1 - y0);
+  const shape = () => { cx.beginPath(); cx.moveTo(xL, yTop); cx.lineTo(xR, yTop); near.forEach(([x, y]) => cx.lineTo(x, y)); cx.closePath(); };
+  // across: bright at both edges, clearer in the middle (a glass tube of light)
+  const hg = cx.createLinearGradient(xL, 0, xR, 0);
+  [[0, 0.62], [0.1, 0.36], [0.3, 0.16], [0.5, 0.12], [0.7, 0.16], [0.9, 0.36], [1, 0.62]].forEach(([o2, al]) => hg.addColorStop(o2, hexA(col, al)));
+  shape(); cx.fillStyle = hg; cx.fill();
+  // a fine white light down the middle
+  const cg = cx.createLinearGradient(xL, 0, xR, 0); cg.addColorStop(0.35, 'rgba(255,255,255,0)'); cg.addColorStop(0.5, 'rgba(255,255,255,0.16)'); cg.addColorStop(0.65, 'rgba(255,255,255,0)');
+  shape(); cx.fillStyle = cg; cx.fill();
+  // up the column the light fades (but still reaches the top of the picture)
+  cx.globalCompositeOperation = 'destination-in';
+  const vg = cx.createLinearGradient(0, base[bi][1], 0, yTop); vg.addColorStop(0, 'rgba(0,0,0,1)'); vg.addColorStop(0.12, 'rgba(0,0,0,0.9)'); vg.addColorStop(0.45, 'rgba(0,0,0,0.55)'); vg.addColorStop(1, 'rgba(0,0,0,0.32)');
+  cx.fillStyle = vg; cx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  cx.globalCompositeOperation = 'source-over';
+  // the two edges: fine bright lines, strong at the grass
+  const eg = cx.createLinearGradient(0, yF, 0, yTop); eg.addColorStop(0, hexA(lite(col, 0.6), 0.95)); eg.addColorStop(0.4, hexA(lite(col, 0.5), 0.5)); eg.addColorStop(1, hexA(lite(col, 0.5), 0.22));
+  cx.strokeStyle = eg; cx.lineWidth = Math.max(1.2, cw * 0.035);
+  cx.beginPath(); cx.moveTo(xL + cx.lineWidth / 2, yF); cx.lineTo(xL + cx.lineWidth / 2, yTop); cx.moveTo(xR - cx.lineWidth / 2, yF); cx.lineTo(xR - cx.lineWidth / 2, yTop); cx.stroke();
+  const kx = apKeyed(S); kx.save(); kx.globalAlpha = S.al; kx.drawImage(C, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0); kx.restore();
+  if (S.hit) S.hit.shapes.push({ k: 'poly', P: [[xL, yTop], [xR, yTop]].concat(near) });
+  if (a.text && bd) apHitRect(S, apCallout(S, bd.x, bd.y, bd.body, a.text, '', { delay: 0.25 }));
 }
 function apHull(pts) {
   const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); if (p.length < 3) return p;
@@ -235,13 +257,11 @@ function apRunP(S) {
   const grow = ease.inOut(annIn(a, t, Math.min(1.2, (a.t1 - a.t0) * 0.4)));
   const vis = pts.slice(0, Math.max(2, Math.ceil(n * grow)));
   const w = 0.75 * (annOpt(a, 'width') || 1);
-  apGroundLayer(S, gBounds(vis, 2), g => {
-    // the part he has run already stays, lighter; the part still to come is solid
-    if (done > 0) { g.save(); g.globalAlpha *= 0.55; gRibbon(g, vis.slice(0, Math.min(done + 1, vis.length)), w * 0.9, col, { taper: 1.2 }); g.restore(); }
+  apGroundLayer(S, gBounds(vis, 2.5), g => {
+    // the part he has run already stays, lighter; the part still to come is a solid arrow
+    if (done > 0) { g.save(); g.globalAlpha *= 0.5; gRibbon(g, vis.slice(0, Math.min(done + 1, vis.length)), w * 0.85, col, { taper: 1.2, th: 0.04 }); g.restore(); }
     const rest = vis.slice(Math.min(done, vis.length - 2));
-    gRibbon(g, rest, w, col, { taper: done ? 0 : 1.2 });
-    // the head where the run ends (once it is drawn to there)
-    if (vis.length === n || grow >= 1) { const e = rest[rest.length - 1]; let b = rest[0]; for (let k = rest.length - 2; k >= 0; k--) { b = rest[k]; if (Math.hypot(e[0] - b[0], e[1] - b[1]) > 1.2) break; } gHead(g, [e[0] + (e[0] - b[0]) * 0.05, e[1] + (e[1] - b[1]) * 0.05], [e[0] - b[0], e[1] - b[1]], 2.0, 1.9 * (annOpt(a, 'width') || 1), col); }
+    apPlateArrow(g, S, rest, w, col, { head: vis.length === n || grow >= 1, taper: done ? 0 : 1.6, wid: annOpt(a, 'width') || 1 });
   });
   apHitGround(S, vis, true);
 }
@@ -257,7 +277,7 @@ function apLinksP(S) {
 function apChain(S, nodes, fill, kind, extra) {
   const { a, t, col, G } = S, R = 0.95;
   const grow = ease.inOut(annIn(a, t, 0.35 + 0.15 * nodes.length, 0.1)), pop = apPop(S);
-  const w = (kind === 'link' ? 0.45 : 0.75) * (annOpt(a, 'width') || 1), band = annOpt(a, 'band') !== false;
+  const w = (kind === 'link' ? 0.5 : 0.62) * (annOpt(a, 'width') || 1), band = annOpt(a, 'band') !== false;
   const style = annOpt(a, 'rings'), labels = annOpt(a, 'labels') !== false;
   const metres = G.real;
   // the segments, shortened to the edges of the rings, growing one after another
@@ -279,8 +299,8 @@ function apChain(S, nodes, fill, kind, extra) {
     if (labels && metres && grow >= 1 && (kind === 'link' || nodes.length <= 7)) segs.forEach(sg => {
       const mx = (sg.A[0] + sg.B[0]) / 2, my = (sg.A[1] + sg.B[1]) / 2, tw = apToward(S, mx, my);
       let nx = -(sg.B[1] - sg.A[1]) / (sg.d || 1), ny = (sg.B[0] - sg.A[0]) / (sg.d || 1); if (nx * tw[0] + ny * tw[1] < 0) { nx = -nx; ny = -ny; }
-      const size = kind === 'link' ? 2.0 : 1.7, off = w / 2 + size * 0.85;
-      gText(g, G, mx + nx * off, my + ny * off, fmtMs(sg.d), size, annOpt(a, 'textCol') || '#ffffff', { dir: [sg.B[0] - sg.A[0], sg.B[1] - sg.A[1]] });
+      const size = kind === 'link' ? 2.3 : 2.0, off = w / 2 + size * 0.85;
+      gText(g, G, mx + nx * off, my + ny * off, fmtMs(sg.d), size, annOpt(a, 'textCol') || '#ffffff', { dir: [sg.B[0] - sg.A[0], sg.B[1] - sg.A[1]], outline: 'rgba(8,12,18,0.55)' });
     });
     if (extra) extra(g);
   });
@@ -295,7 +315,7 @@ function apArea(g, S, P, kind, k = 1, o = {}) {
   if (kind === 'glass' || kind === 'dots') {
     // 4.0: glass – nearly clear in the middle, the colour gathering towards the edge (a light sweep crosses it as it appears)
     const C = annPolyCentre(P), r = Math.max(...P.map(q => Math.hypot(q[0] - C[0], q[1] - C[1]))) || 1;
-    const rg = g.createRadialGradient(C[0], C[1], 0, C[0], C[1], r); rg.addColorStop(0, hexA(col, 0.07)); rg.addColorStop(0.62, hexA(col, 0.17)); rg.addColorStop(1, hexA(col, 0.36));
+    const rg = g.createRadialGradient(C[0], C[1], 0, C[0], C[1], r); rg.addColorStop(0, hexA(col, 0.13)); rg.addColorStop(0.62, hexA(col, 0.24)); rg.addColorStop(1, hexA(col, 0.46));
     gPath(g, P); g.fillStyle = rg; g.fill();
     if (kind === 'dots' || k < 1) {
       g.save(); gPath(g, P); g.clip();
@@ -357,7 +377,9 @@ function apZoneP(S) {
     }
   });
   if (annOpt(a, 'wall')) apWalls(S, P, 1.3, col, kE, { posts: !curvy });
-  if (a.text && !flatText && kT > 0) {
+  if (a.text && !flatText && kT > 0 && /^\d{1,2}$/.test(a.text.trim())) {
+    const c = apScreen(S, C); if (c) { S.R.keyAll = true; const kx = apKeyed(S); kx.save(); kx.globalAlpha *= clamp(kT * 1.4, 0, 1); apHitRect(S, apStanding(S, c[0], c[1] + S.fs * 0.9, a.text.trim(), kTb)); kx.restore(); }
+  } else if (a.text && !flatText && kT > 0) {
     // the name of the zone in a tag just above its far edge
     const sp = P.map(q => apScreen(S, q)).filter(Boolean);
     if (sp.length) { const top = Math.min(...sp.map(q => q[1])), xs = sp.map(q => q[0]), cx = (Math.min(...xs) + Math.max(...xs)) / 2; S.ctx.save(); S.ctx.globalAlpha *= clamp(kT * 1.5, 0, 1); apHitRect(S, apPill(S, cx, top - S.fs * 1.25, a.text)); S.ctx.restore(); }
@@ -408,13 +430,13 @@ function apLoopEdge(g, P, w, col, k = 1, o = {}) {
     fill(shapes(w / 2 + rim, ext + (o.round ? 0 : rim * 0.5)), shade(col, -0.62)); fill(shapes(w / 2, ext), col);
     return;
   }
-  // 4.0: a line of light – a dark bed, a soft halo, the colour, a bright core and its glow
-  fill(shapes(w * 0.85, ext), 'rgba(0,0,0,0.2)');
-  fill(shapes(w * 1.4, ext), hexA(col, 0.14));
-  fill(shapes(w / 2, ext), hexA(col, 0.97));
-  if (w * 0.32 / g.px > 1) fill(shapes(w * 0.16, ext * 0.5), hexA(lite(col), 0.92));
-  const body = shapes(w / 2, ext);
-  apGlowDraw(g, gg => { gg.beginPath(); body.forEach(q => { q.forEach(([x, y], i) => i ? gg.lineTo(x, y) : gg.moveTo(x, y)); gg.closePath(); }); gg.fillStyle = col; gg.fill('nonzero'); });
+  // 4.1: a plate band – contact shadow, side face on the camera's side, the colour, a light sheen inside
+  const cP = P.reduce((m, q) => [m[0] + q[0] / n, m[1] + q[1] / n], [0, 0]), tw = o.toward || gToward(g.G, cP[0], cP[1]), th = clamp(w * 0.3, 0.05, 0.12);
+  const body = shapes(w / 2, ext), moved = (Q, d) => Q.map(q => q.map(([x, y]) => [x + tw[0] * d, y + tw[1] * d]));
+  g.save(); g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = clamp((w + 0.25) / g.px, 1.2, 20); g.shadowOffsetY = clamp(0.08 / g.px, 0.4, 4); fill(body, 'rgba(0,0,0,0.4)'); g.restore();
+  fill(moved(body, th), shade(col, -0.52));
+  fill(body, hexA(col, 0.97));
+  if (w / g.px > 3) fill(moved(shapes(w * 0.16, ext * 0.5), -w * 0.12), hexA(lite(col, 0.6), 0.55));
 }
 // see-through walls standing on an outline (keyed: players in front), far ones first, with a light top edge and posts
 // on the corners; a curved outline is one far and one near wall
@@ -513,9 +535,9 @@ function apOffsideP(S) {
   const goal = o.goal, x = o.x, y0 = 0, y1 = PW;
   // on the grass: the space between the line and the goal line, a light shade fading towards goal; the line itself
   apGroundLayer(S, [Math.min(x, goal) - 1, -1, Math.max(x, goal) + 1, PW + 1], g => {
-    const lg = g.createLinearGradient(x, 0, goal, 0); lg.addColorStop(0, hexA(col, 0.26 * k)); lg.addColorStop(0.35, hexA(col, 0.1 * k)); lg.addColorStop(1, hexA(col, 0.02 * k));
+    const lg = g.createLinearGradient(x, 0, goal, 0); lg.addColorStop(0, hexA(col, 0.38 * k)); lg.addColorStop(0.3, hexA(col, 0.16 * k)); lg.addColorStop(1, hexA(col, 0.03 * k));
     g.fillStyle = lg; g.fillRect(Math.min(x, goal), y0, Math.abs(goal - x), (y1 - y0));
-    gRibbon(g, [[x, y0], [x, y0 + (y1 - y0) * k]], 0.22, '#ffffff', { shadow: false, edgeCol: hexA(col, 0.9) });
+    gRibbon(g, [[x, y0], [x, y0 + (y1 - y0) * k]], 0.3, '#ffffff', { edgeCol: hexA(shade(col, -0.4), 0.9) });
   });
   // the wall standing on the line (keyed)
   const n = 28, base = [], top = [];
@@ -524,12 +546,14 @@ function apOffsideP(S) {
     const kx = apKeyed(S);
     kx.save(); kx.beginPath(); base.forEach(([px, py], i) => i ? kx.lineTo(px, py) : kx.moveTo(px, py)); for (let i = top.length - 1; i >= 0; i--) kx.lineTo(top[i][0], top[i][1]); kx.closePath();
     const yA = Math.min(...top.map(q => q[1])), yB = Math.max(...base.map(q => q[1]));
-    const wg = kx.createLinearGradient(0, yA, 0, yB); wg.addColorStop(0, hexA(col, 0.04)); wg.addColorStop(0.6, hexA(col, 0.2)); wg.addColorStop(1, hexA(col, 0.46)); kx.fillStyle = wg; kx.fill();
+    const wg = kx.createLinearGradient(0, yA, 0, yB); wg.addColorStop(0, hexA(col, 0.12)); wg.addColorStop(0.55, hexA(col, 0.3)); wg.addColorStop(1, hexA(col, 0.58)); kx.fillStyle = wg; kx.fill();
     // a light scan running along the wall
     const ph = (S.clk * 0.35) % 1, si = Math.floor(ph * (base.length - 1));
     if (base[si] && top[si]) { const sg = kx.createLinearGradient(0, top[si][1], 0, base[si][1]); sg.addColorStop(0, hexA(lite(col), 0)); sg.addColorStop(1, hexA(lite(col), 0.55)); kx.strokeStyle = sg; kx.lineWidth = Math.max(2, S.lw * 1.2); kx.beginPath(); kx.moveTo(base[si][0], base[si][1]); kx.lineTo(top[si][0], top[si][1]); kx.stroke(); }
-    kx.lineWidth = Math.max(1.2, S.lw * 0.55); kx.strokeStyle = hexA(lite(col, 0.5), 0.8);
+    kx.lineWidth = Math.max(1.6, S.lw * 0.7); kx.strokeStyle = 'rgba(255,255,255,0.92)'; kx.shadowColor = 'rgba(0,0,0,0.4)'; kx.shadowBlur = S.lw;
     kx.beginPath(); top.forEach(([px, py], i) => i ? kx.lineTo(px, py) : kx.moveTo(px, py)); kx.stroke();
+    // the ends of the wall: white posts
+    [0, top.length - 1].forEach(i => { kx.beginPath(); kx.moveTo(base[i][0], base[i][1]); kx.lineTo(top[i][0], top[i][1]); kx.stroke(); });
     kx.restore();
     if (S.hit) S.hit.shapes.push({ k: 'poly', P: base.concat(top.slice().reverse()) });
     if (a.text || o.approx) { const e = top[top.length - 1]; apHitRect(S, apPill(S, e[0], e[1] - S.fs, a.text || 'Offside line (no GK)')); }
@@ -696,7 +720,7 @@ function apArrowP(S) {
   const pts = ar.pts.map(q => ar.useM ? q.v : gpt(G, { x: q.v[0], y: q.v[1] })).filter(Boolean); if (pts.length < 2) return;
   const k = ease.inOut(annIn(a, t, 0.6)), n = pts.length, vis = pts.slice(0, Math.max(2, Math.ceil(n * k)));
   const wid = annOpt(a, 'width') || 1, lift = Number(annOpt(a, 'lift')) || 0, style = annOpt(a, 'style');
-  const w = 0.62 * wid, headL = 2.0 * Math.sqrt(wid), headW = 2.0 * wid;
+  const w = 0.78 * wid, headL = 2.2 * Math.sqrt(wid), headW = 2.4 * wid;
   // stop the band where the head begins
   const trim = (P, cut) => { let L = 0; const out = [P[P.length - 1]]; for (let i = P.length - 1; i > 0; i--) { const s = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (L + s >= cut) { const f = (cut - L) / s; return P.slice(0, i).concat([[P[i][0] + (P[i - 1][0] - P[i][0]) * f, P[i][1] + (P[i - 1][1] - P[i][1]) * f]]); } L += s; } return [P[0], P[0]]; };
   const e = vis[vis.length - 1], bb = vis[Math.max(0, vis.length - 3)], dir = [e[0] - bb[0], e[1] - bb[1]];
@@ -706,18 +730,17 @@ function apArrowP(S) {
       if (style === 'dashed') { let acc = 0; for (let i = 1; i < body.length; i++) acc += Math.hypot(body[i][0] - body[i - 1][0], body[i][1] - body[i - 1][1]); apDashes(g, body, w, col, 1.5, 0.95); }
       else if (style === 'wavy') gRibbon(g, apWave(body, 0.7), w * 0.75, col, {});
       else if (style === 'double') { const [l1, l2] = apOffset(body, w * 0.62); gRibbon(g, l1, w * 0.42, col, {}); gRibbon(g, l2, w * 0.42, col, {}); }
-      else { let bl = 0; for (let i = 1; i < body.length; i++) bl += Math.hypot(body[i][0] - body[i - 1][0], body[i][1] - body[i - 1][1]); void tow; gRibbon(g, body, w, col, { taper: bl * 0.75, grad: [body[0], body[body.length - 1]] }); }
-      gHead(g, e, dir, headL, headW, col);
+      else { void tow; apPlateArrow(g, S, vis, w, col, { wid, headL, headW }); }
+      if (style === 'dashed' || style === 'wavy' || style === 'double') gHead(g, e, dir, headL, headW, col);
       if (a.text || annOpt(a, 'meters')) { const m = vis[Math.floor(vis.length / 2)], d = ar.len; if (k >= 1 && (a.text || d)) { const tw = apToward(S, m[0], m[1]); gText(g, G, m[0] + tw[0] * 2, m[1] + tw[1] * 2, a.text || fmtMs(d), 1.5, '#ffffff', { dir }); } }
     });
     apHitGround(S, vis, true);
     return;
   }
-  // in the air (4.0): an arc of light rising off the grass, a soft shadow under it on the grass, a landing ring
+  // in the air: a lit tube rising off the grass, its soft shadow on the grass under it, a ring where it lands
   apGroundLayer(S, gBounds(vis, 2), g => {
-    gPath(g, gBand(vis, 0.55), true); g.fillStyle = 'rgba(0,0,0,0.16)'; g.fill();
-    gPath(g, gBand(vis, 0.18), true); g.fillStyle = 'rgba(0,0,0,0.3)'; g.fill();
-    if (k >= 1) { const q = vis[vis.length - 1]; apBand(g, q, 0.75, 0.92, 'circle', 0, hexA(col, 0.9), { edge: false }); apGlowDraw(g, gg => apBand(gg, q, 0.7, 0.95, 'circle', 0, col, { edge: false })); }
+    g.save(); g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = clamp(0.6 / g.px, 1, 16); gPath(g, gBand(vis, 0.42), true); g.fillStyle = 'rgba(0,0,0,0.3)'; g.fill(); g.restore();
+    if (k >= 1) { const q = vis[vis.length - 1]; apRing(g, q, 0.85, 'classic', col, null, 0); }
   });
   const air = vis.map((q, i) => { const s = apScreen(S, q), u = gUpScale(G, q[0], q[1]) || S.W / 95, f = i / (n - 1); return s ? [s[0], s[1] - 4 * lift * f * (1 - f) * u, u] : null; }).filter(Boolean);
   if (air.length < 2) return;
@@ -726,13 +749,34 @@ function apArrowP(S) {
   const band = (scale) => { const L = [], Rr = []; air.forEach((q, i) => { const p0 = air[Math.max(0, i - 1)], p1 = air[Math.min(air.length - 1, i + 1)], dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1, f = 0.35 + 0.65 * Math.min(1, i / (air.length * 0.6)), hw = w * 0.5 * q[2] * scale * f; L.push([q[0] - dy / l * hw, q[1] + dx / l * hw]); Rr.push([q[0] + dy / l * hw, q[1] - dx / l * hw]); }); return L.concat(Rr.reverse()); };
   const A0 = air[0], A1 = air[air.length - 1], lg = (a0, a1, c) => { const gr = ctx.createLinearGradient(A0[0], A0[1], A1[0], A1[1]); gr.addColorStop(0, hexA(c, a0)); gr.addColorStop(1, hexA(c, a1)); return gr; };
   const fillB = (B, st) => { ctx.beginPath(); B.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fillStyle = st; ctx.fill(); };
-  ctx.shadowColor = col; ctx.shadowBlur = S.fs * 0.9; fillB(band(2.2), lg(0.02, 0.22, col)); ctx.shadowColor = 'transparent';
-  fillB(band(0.95), lg(0.25, 1, col)); fillB(band(0.3), lg(0.1, 0.95, lite(col)));
-  const E = air[air.length - 1], Bq = air[Math.max(0, air.length - 3)], hl = headL * E[2] * 0.75;
-  ctx.shadowColor = col; ctx.shadowBlur = S.fs * 0.6; annArrowHead(ctx, Bq[0], Bq[1], E[0], E[1], hl, col); ctx.shadowColor = 'transparent';
-  annArrowHead(ctx, Bq[0], Bq[1], E[0], E[1], hl * 0.5, lite(col));
+  // the tube: a dark rim, the colour, a light top and a fine highlight (lit from above)
+  const up = (B, d) => B.map(([x, y]) => [x, y - d]);
+  ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = S.fs * 0.5; ctx.shadowOffsetY = S.fs * 0.12; fillB(band(1.18), lg(0.2, 0.75, shade(col, -0.55))); ctx.shadowColor = 'transparent'; ctx.shadowOffsetY = 0;
+  fillB(band(0.95), lg(0.3, 1, col));
+  const hgt = air.reduce((m, q) => Math.max(m, q[2]), 0) * w * 0.12;
+  fillB(up(band(0.42), hgt), lg(0.1, 0.75, lite(col, 0.55)));
+  const E = air[air.length - 1], Bq = air[Math.max(0, air.length - 3)], hl = headL * E[2] * 0.8;
+  ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = S.fs * 0.4; ctx.shadowOffsetY = S.fs * 0.1; annArrowHead(ctx, Bq[0], Bq[1], E[0], E[1], hl * 1.08, shade(col, -0.55)); ctx.shadowColor = 'transparent'; ctx.shadowOffsetY = 0;
+  annArrowHead(ctx, Bq[0], Bq[1], E[0], E[1], hl, col);
+  annArrowHead(ctx, Bq[0], Bq[1], E[0], E[1], hl * 0.45, lite(col, 0.5));
   ctx.restore();
   if (S.hit) S.hit.shapes.push({ k: 'poly', P: air.map(q => [q[0], q[1]]), open: true, line: true });
+}
+// 4.1: an arrow as one plate on the grass – the shaft narrowing towards its tail and fading there, a big swept
+// head; contact shadow, side face, sheen along the far side, crisp outline
+function apPlateArrow(g, S, vis, w, col, o = {}) {
+  const wid = o.wid || 1, headL = o.headL || 2.2 * Math.sqrt(wid), headW = o.headW || 2.4 * wid;
+  let len = 0; for (let i = 1; i < vis.length; i++) len += Math.hypot(vis[i][0] - vis[i - 1][0], vis[i][1] - vis[i - 1][1]);
+  const head = o.head !== false && len > headL * 0.6, hl = Math.min(headL, len * 0.45);
+  // the shaft stops where the head begins
+  const trim = (P, cut) => { let L = 0; for (let i = P.length - 1; i > 0; i--) { const s2 = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (L + s2 >= cut) { const f = (cut - L) / s2; return P.slice(0, i).concat([[P[i][0] + (P[i - 1][0] - P[i][0]) * f, P[i][1] + (P[i - 1][1] - P[i][1]) * f]]); } L += s2; } return null; };
+  const body = head ? trim(vis, hl) : vis; if (!body || body.length < 2) return;
+  const tp = o.taper != null ? o.taper : len * 0.5, out = head ? gArrowOutline(body, w, hl, headW, tp, 0.5) : gBand(body, w, tp, 0.5);
+  if (!out) return;
+  const A = vis[0], Z = vis[vis.length - 1], fade = (a0, a1, c) => { const lg = g.createLinearGradient(A[0], A[1], Z[0], Z[1]); lg.addColorStop(0, hexA(c, a0)); lg.addColorStop(0.45, hexA(c, a1 * 0.92)); lg.addColorStop(1, hexA(c, a1)); return lg; };
+  const m = vis[Math.floor(vis.length / 2)], tw = gToward(g.G, m[0], m[1]), side = gFarSide(g.G, body);
+  const sheen = w / g.px > 4 ? [gBand(gShift(body, side * w * 0.2), w * 0.28, tp, 0.5)].filter(Boolean) : null;
+  gSlab(g, [out], col, { toward: tw, th: clamp(w * 0.18, 0.05, 0.15), fill: fade(0.35, 0.97, col), side: fade(0.35, 1, shade(col, -0.52)), blur: w * 0.6, sheen, sheenFill: fade(0.05, 0.5, lite(col, 0.62)) });
 }
 function apDashes(g, P, w, col, dash, gap) {
   let acc = 0, on = true, cur = [P[0]];
@@ -787,7 +831,7 @@ function apShapeP(S) {
       g.lineWidth = 0.16; g.strokeStyle = frameCol; g.strokeRect(x0 - 2, y0 - 2, x1 - x0 + 4, y1 - y0 + 4);
       const ay = nearY + side * 3.6;
       apDoubleArrow(g, [x0, ay], [x1, ay], frameCol);
-      gText(g, G, (x0 + x1) / 2, ay + side * 3.3, fmtMs(x1 - x0), 2.2, '#ffffff', { dir: [1, 0], stand: side < 0 ? 'bottom' : 'top' });
+      gText(g, G, (x0 + x1) / 2, ay + side * (side < 0 ? 5.5 : 3.3), fmtMs(x1 - x0), 2.2, '#ffffff', { dir: [1, 0], stand: side < 0 ? 'bottom' : 'top', outline: 'rgba(8,12,18,0.55)' });
       const rx = xr > 0 ? x1 + 3.6 : x0 - 3.6;
       apDoubleArrow(g, [rx, y0], [rx, y1], frameCol);
       gText(g, G, rx + xr * 3.2, (y0 + y1) / 2, fmtMs(y1 - y0), 1.9, '#ffffff', { dir: [0, 1] });

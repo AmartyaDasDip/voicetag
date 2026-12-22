@@ -959,6 +959,11 @@ function renderHelp() {
   $('#tab-help').innerHTML = `
     <p class="muted">TACTIQ ANALYST ${APP_VERSION} · <a href="#" id="lnkUpdates">check for a newer version</a></p>
     <div class="toolbar"><button class="small" id="hlpGuide">📘 User Guide (PDF)</button><button class="small" id="hlpDocs">📗 Documentation (PDF)</button></div>
+    <h3>✨ New in 4.1</h3>
+    <ul class="small">
+      <li><b>The graphics on the video as broadcast plates</b> (after RT's Tactic Pro): rings, lines, arrows and zone edges lie on the grass as thin glossy plates – a soft shadow, a visible edge, a sheen and a crisp outline; bigger rings with a turning ring of segments; chunky arrows with big heads; distances painted bigger; a zone's number stands big on the grass; a clearer offside wall.</li>
+      <li><b>🔦 Spotlight</b>: a narrow column of light from the grass to the top of the picture (also in 3D and as ◎ Highlight on the tactic board).</li>
+    </ul>
     <h3>✨ New in 4.0</h3>
     <ul class="small">
       <li><b>📋 Tactic board</b> (📋 Board under the video, or in the ✨ palette): the picture turns into the 3D stadium and grows to the whole window – the camera flies out of the TV picture with the players standing where they were tracked (both teams in formation when nobody is tracked). Drag players and the ball; draw passes, runs, dribbles, zones (▭ ◯ ⬠), lines through players, distances, highlights and text. <b>＋ Step</b> makes the next step: whoever has an arrow moves to its end – the players run along their arrows and the ball follows the pass when you press ▶. 3D, 2D (from above), TV and goal views; right-drag turns, the wheel zooms. <b>◀ Back to video</b> (<kbd>Esc</kbd>) flies back into the picture. The board is kept at its moment of the video; with “stop the video here” the playing video stops there, plays the board and carries on. 🎬 MP4 saves the animation.</li>
