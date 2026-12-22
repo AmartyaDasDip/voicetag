@@ -376,7 +376,7 @@ function exportPositionalCsv() {
     shapeLines.push([teamName(team), c.shapeFrames, f1(a.n), f1(a.width), f1(a.length), f1(a.defLine), f1(a.gapDM), f1(a.gapMA), f0(a.area), f1(a.spread), c.considered ? (c.calibrated / c.considered).toFixed(2) : '0']);
   });
   const csv = lines.concat([[]], shapeLines).map(r => r.map(v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v).join(',')).join('\n');
-  api.saveFile({ defaultName: 'positional analysis.csv', filters: [{ name: 'CSV', extensions: ['csv'] }], data: '﻿' + csv }).then(p => { if (p) toast('Positional CSV saved', 'ok'); });
+  api.saveFile({ defaultName: inProj('reports', 'positional analysis.csv'), filters: [{ name: 'CSV', extensions: ['csv'] }], data: '﻿' + csv }).then(p => { if (p) toast('Positional CSV saved', 'ok'); });
 }
 function hasPositionalData() { return TR.tracks.some(tk => tk.kind === 'player' && tk.points.length) && TR.cals.some(c => c.type !== 'none'); }
 // extra pages for the PDF match report

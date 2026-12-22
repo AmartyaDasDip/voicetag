@@ -1,0 +1,86 @@
+/* TACTIQ ANALYST manuals – printed to A4 PDF by tools/docs/build-docs.js */
+@font-face{font-family:'TQ Michroma';src:url(../../renderer/fonts/michroma-400.woff2) format('woff2');font-weight:400}
+@font-face{font-family:'TQ Barlow';src:url(../../renderer/fonts/barlow-500.woff2) format('woff2');font-weight:500}
+@font-face{font-family:'TQ Barlow';src:url(../../renderer/fonts/barlow-700.woff2) format('woff2');font-weight:700}
+@font-face{font-family:'TQ Barlow Condensed';src:url(../../renderer/fonts/barlow-condensed-600.woff2) format('woff2');font-weight:600}
+@font-face{font-family:'TQ Barlow Condensed';src:url(../../renderer/fonts/barlow-condensed-700.woff2) format('woff2');font-weight:700}
+@page{size:A4}
+@page :first{margin:0}
+:root{--ink:#17202b;--muted:#5d6977;--line:#d9dee5;--accent:#1f8fe8;--accent2:#ff8a1f;--soft:#f3f6f9;--dark:#0e1217}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;color:var(--ink);font:10.2pt/1.5 'TQ Barlow',Arial,sans-serif;font-weight:500}
+b,strong{font-weight:700}
+.mark{font-size:3px;color:#fff;line-height:3px;display:block;height:3px}
+
+/* cover */
+.cover{height:297mm;width:210mm;background:var(--dark);color:#e6ebf1;position:relative;overflow:hidden;page-break-after:always}
+.cover .pitch{position:absolute;inset:0;width:100%;height:100%;opacity:.95}
+.cover .title{position:absolute;left:18mm;right:18mm;top:58mm}
+.cover .brand{font:400 30pt 'TQ Michroma',sans-serif;letter-spacing:.5px}
+.cover .brand span{color:#3ea6ff}
+.cover .book{margin-top:10mm;font:700 40pt/1.05 'TQ Barlow Condensed',sans-serif;text-transform:uppercase}
+.cover .book small{display:block;font:600 15pt 'TQ Barlow Condensed',sans-serif;text-transform:none;color:#9fb0c2;margin-top:4mm}
+.cover .bar{margin-top:9mm;display:flex;gap:0;height:9mm;width:120mm}
+.cover .bar i{flex:1}
+.cover .ver{position:absolute;left:18mm;bottom:22mm;font:600 12pt 'TQ Barlow Condensed',sans-serif;color:#9fb0c2}
+.cover .ver b{color:#fff}
+.cover .shot{position:absolute;right:-12mm;bottom:42mm;width:150mm;border-radius:3mm;box-shadow:0 6mm 18mm rgba(0,0,0,.6);border:1px solid #2b3440}
+
+/* headings */
+h1{font:700 25pt/1.1 'TQ Barlow Condensed',sans-serif;text-transform:uppercase;letter-spacing:.3px;margin:0 0 4mm;padding:0 0 3mm;border-bottom:1.2mm solid var(--accent);page-break-before:always;color:var(--dark)}
+h1 .n{color:var(--accent);margin-right:3mm}
+h2{font:700 15pt/1.2 'TQ Barlow Condensed',sans-serif;margin:7mm 0 2mm;color:var(--dark);page-break-after:avoid}
+h3{font:700 11.5pt/1.25 'TQ Barlow',sans-serif;margin:5mm 0 1.5mm;color:#26313e;page-break-after:avoid}
+h4{font:700 10.2pt 'TQ Barlow',sans-serif;margin:4mm 0 1mm;page-break-after:avoid}
+p{margin:0 0 2.4mm}
+ul,ol{margin:0 0 2.6mm;padding-left:6mm}
+li{margin:.6mm 0}
+a{color:var(--accent);text-decoration:none}
+.lead{font-size:11.2pt;color:#2f3b49}
+.new{display:inline-block;font:700 7.5pt 'TQ Barlow',sans-serif;color:#fff;background:var(--accent2);border-radius:1mm;padding:.2mm 1.4mm;margin-left:1.5mm;vertical-align:2px;letter-spacing:.3px}
+
+/* figures */
+figure{margin:3mm 0 4mm;page-break-inside:avoid}
+figure img{width:100%;display:block;border-radius:1.6mm;border:1px solid var(--line)}
+figure.half{width:58%}
+figure.narrow{width:34%;float:right;margin:0 0 3mm 5mm}
+figcaption{font-size:8.6pt;color:var(--muted);margin-top:1.4mm}
+.row{display:flex;gap:4mm;page-break-inside:avoid}
+.row>figure{flex:1;margin-top:2mm}
+.clear{clear:both}
+
+/* boxes, tables, keys */
+.tip,.note,.warn{border-left:1.2mm solid var(--accent);background:#eef6fd;padding:2.4mm 3.4mm;margin:3mm 0;border-radius:0 1.4mm 1.4mm 0;page-break-inside:avoid}
+.note{border-color:#8a94a3;background:var(--soft)}
+.warn{border-color:#e6a23c;background:#fdf6ea}
+.tip b:first-child,.note b:first-child,.warn b:first-child{margin-right:1mm}
+table{width:100%;border-collapse:collapse;margin:2mm 0 4mm;font-size:9.2pt;page-break-inside:auto}
+tr{page-break-inside:avoid}
+th{text-align:left;font:700 9pt 'TQ Barlow',sans-serif;background:var(--soft);border-bottom:1.5px solid #c5ccd5;padding:1.6mm 2mm}
+td{border-bottom:1px solid var(--line);padding:1.4mm 2mm;vertical-align:top}
+td:first-child{white-space:nowrap}
+table.wrap td:first-child{white-space:normal}
+kbd{font:600 8.6pt 'TQ Barlow',sans-serif;background:#fff;border:1px solid #b9c2cd;border-bottom-width:2px;border-radius:1mm;padding:0 1.2mm;white-space:nowrap}
+code{font:9pt Consolas,'DejaVu Sans Mono',monospace;background:var(--soft);border-radius:.8mm;padding:0 1mm}
+pre{font:8.4pt/1.42 Consolas,'DejaVu Sans Mono',monospace;background:var(--soft);border:1px solid var(--line);border-radius:1.4mm;padding:2.4mm 3mm;white-space:pre-wrap;page-break-inside:avoid;margin:2mm 0 3.5mm}
+.say{font-weight:700;color:#0b6fbf}
+.say::before{content:'“'}.say::after{content:'”'}
+.cols{columns:2;column-gap:7mm}
+.cols>*{break-inside:avoid}
+.steps{counter-reset:s;list-style:none;padding-left:0}
+.steps>li{counter-increment:s;position:relative;padding-left:9mm;margin:2mm 0}
+.steps>li::before{content:counter(s);position:absolute;left:0;top:.2mm;width:6mm;height:6mm;border-radius:50%;background:var(--accent);color:#fff;font:700 9pt/6mm 'TQ Barlow',sans-serif;text-align:center}
+
+/* contents */
+.toc{}
+.toc h1{page-break-before:avoid}
+.toc ol{list-style:none;padding:0;margin:0}
+.toc li{margin:0}
+.toc a{display:flex;align-items:baseline;color:var(--ink);padding:1mm 0}
+.toc a .t{flex:none}
+.toc a .d{flex:1;border-bottom:1px dotted #b7c0ca;margin:0 2mm;transform:translateY(-1mm)}
+.toc a .pg{flex:none;font-weight:700;min-width:6mm;text-align:right}
+.toc>ol>li>a{font:700 11.5pt 'TQ Barlow Condensed',sans-serif;margin-top:2mm;text-transform:uppercase}
+.toc>ol>li>ol>li>a{padding-left:6mm;font-size:9.6pt}
+.toc .n{color:var(--accent);margin-right:2mm}

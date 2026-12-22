@@ -198,7 +198,14 @@ const step = async (name, fn) => { const t = Date.now(); try { await fn(); } cat
       await page.click('#btn3D'); await h.waitFor(() => V3.open && (V3.gl || V3.failed), 60000); await h.wait(1500);
       const n3 = await h.ev(() => typeof A3 !== 'undefined' ? [...A3.objs.values()].filter(o => o.g.visible).length : -1);
       check('annotations drawn in 3D', n3 >= 1, n3); await h.shot('05-annotations-3d');
+      // 3.8: what lies on the grass is painted into one picture on the 3D pitch, clickable like the video
+      const g3 = await h.ev(() => ({ vis: !!(A3.ground && A3.ground.mesh.visible), hits: (A3.hits || []).length, w: A3.ground ? A3.ground.W : 0 }));
+      check('3D: annotations painted on the grass (3.8)', g3.vis && g3.hits >= 2 && g3.w > 200, JSON.stringify(g3));
       await page.click('#p3close');
+      // 3.8: an annotation typed in the command box
+      await page.fill('#cmdInput', 'caption Smoke Test | 3.8'); await page.press('#cmdInput', 'Enter'); await h.wait(500);
+      const cap = await h.ev(() => { const x = TR.anns[TR.anns.length - 1]; const ok = !!x && x.type === 'caption' && x.text === 'Smoke Test | 3.8'; if (ok) { TR.anns.pop(); annChanged(); } return ok ? 'ok' : JSON.stringify(x || null).slice(0, 200); });
+      check('typed annotation command (3.8 caption)', cap === 'ok', cap);
       // 3.3: the annotations drawn into the playlist export (a transparent layer ffmpeg lays over the clip)
       const clip = await h.ev(() => { const e = events.slice().sort((x, y) => x.t - y.t)[0]; PL.excluded = new Set(events.filter(x => x !== e).map(x => x.id)); return { s: e.start, e: e.end }; });
       await page.click('[data-tab=playlist]'); await h.wait(500);

@@ -17,7 +17,7 @@ function apGround(S, tk, t = S.t) {
 const apScreen = (S, P) => P ? g2s(S.G, P[0], P[1]) : null;
 const apGroundLayer = (S, bounds, draw, opt = {}) => arGround(S.R, bounds, draw, Object.assign({ alpha: S.al }, opt));
 // the keyed layer itself (pixels) – for upright things standing on the grass; the players in front are cut out of it
-const apKeyed = S => { S.R.keyAll = true; return S.R.kx; };
+const apKeyed = S => { S.R.keyAll = true; return S.R.top ? S.R.tx : S.R.kx; };
 const apHitGround = (S, pts, line) => { if (!S.hit) return; const P = gHit(S.G, pts); if (P && P.length > 1) S.hit.shapes.push(line ? { k: 'poly', P, open: true, line: true } : { k: 'poly', P }); };
 const apHitRect = (S, b) => { if (S.hit && b) S.hit.shapes.push(Object.assign({ k: 'rect' }, b)); };
 // the ground direction towards the camera at a point (for slab sides and text offsets)

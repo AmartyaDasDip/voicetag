@@ -1,5 +1,45 @@
 # TACTIQ ANALYST – changelog
 
+## 3.8.0 – the 3D view with the broadcast look, zones drawn in 3D, annotations by voice, the manuals back
+
+Asked for: the new look in 3D (and triangles, polygons and free zones drawn there), the User Guide brought up to date,
+adding zones, shapes, captions and the team shape by voice, and a check of the whole app.
+
+### 🧊 3D in the broadcast look
+- Everything that lies on the grass is now painted in 3D by the video's own painters: zones with stripes / grid and
+  their sizes, rings, bands with the gaps in metres, arrows and their shadow lines, the offside shade, the team shape.
+  The area the annotations cover becomes one top-down picture (up to 2048 px, 1280 px on quality Light) laid on the
+  grass; painted metres are turned to face the 3D camera.
+- What stands up is built in 3D: see-through zone walls with a white top edge and posts, the offside wall, the
+  spotlight's light column, a pass in the air (arc and head), ghosts, and broadcast callouts (name box with a colour
+  bar and a pointer) for tags, speed, back line and ring markers. Captions slide in over the 3D picture.
+- Clicking in 3D: standing parts are hit with a ray, the grass picture with the same hit shapes as the video.
+
+### △ ⬠ ✎ Zones drawn in 3D
+- Triangle: three clicks on the grass. Polygon: click the corners, Enter or a click near the first corner finishes,
+  Backspace takes one back, Esc starts again. Free: draw the outline. Rectangle, circle, diamond, hexagon: drag.
+  The shape being drawn is shown on the grass with a line to the mouse.
+
+### 🎤 Annotations by voice or typing
+- “circle nine” (8 m; “circle nine twelve metres”), “triangle nine four seven”, “zone between nine four seven and
+  eleven” / “polygon …”, “team shape home”, “arrow from nine to four”, “caption Build-up | Spain overload the left”
+  (typed text keeps its capitals). Listened for only while the ✨ palette is open, so tagging stays as accurate.
+
+### 📘 Manuals
+- New User Guide (33 pages) and Documentation (29 pages) for 3.8, with pictures from the app; opened from the Help
+  tab (📘 / 📗) and installed with the app. Their sources, the picture script, the reference-table script and the
+  PDF builder are in the repository (`docs/src`, `tools/docs`) so they are not lost again. Tutorial video
+  “What's new in 3.8”.
+
+### 🔍 Whole-app check
+- Every tab, window and export clicked through (no errors). Fixes: reports and exports are offered in the project's
+  `reports` folder and playlist videos in its `clips` folder (the folders were made but never used); the palette's
+  “track players first” hint was out of date since 3.5 (boxes on the players); the 3D grass picture is smaller on
+  quality Light (8 GB PCs).
+- Electron 44.11.5 → 44.13.3 (security fixes). adm-zip (only used by onnxruntime's install script; flagged by npm
+  audit) is no longer packed into the app.
+- The local end-to-end tests now live in `tests/e2e` (t15–t22, 133 checks, all pass).
+
 ## 3.7.0 – zone shapes (circle, triangle, polygon …) and a second pass over the graphics
 
 Asked for: check the graphics again and improve them more; add circle, triangle and other shapes to show zones on

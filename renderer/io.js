@@ -22,8 +22,10 @@ function eventRow(e) {
     n(e.x), n(e.y), n(e.x2), n(e.y2), ...labelGroupNames().map(g => (e.labels || {})[g] || ''), e.note || '', (e.drawings || []).length || '', e.source, e.heard];
 }
 function requireEvents() { if (!events.length) { toast('No tags to export yet', 'bad'); return false; } return true; }
+// save dialogs open in the project's own folder (reports/, screenshots/ …) when a project is open
+const inProj = (sub, name) => (project && project.dir ? project.dir + '/' + sub + '/' : '') + String(name).replace(/[\\/:*?"<>|]/g, '');
 async function saveText(name, data, ext, desc) {
-  const p = await api.saveFile({ defaultName: name, filters: [{ name: desc, extensions: [ext] }], data });
+  const p = await api.saveFile({ defaultName: inProj('reports', name), filters: [{ name: desc, extensions: [ext] }], data });
   if (p) toast('Saved ' + String(p).split(/[\\/]/).pop(), 'info');
   return p;
 }
@@ -166,7 +168,7 @@ function workbookSheets() {
 }
 $('#btnXlsx').onclick = async () => {
   if (!requireEvents()) return;
-  const p = await api.saveFile({ defaultName: matchBase() + ' tags.xlsx', filters: [{ name: 'Excel workbook', extensions: ['xlsx'] }], data: buildXlsx(workbookSheets()), encoding: 'binary' });
+  const p = await api.saveFile({ defaultName: inProj('reports', matchBase() + ' tags.xlsx'), filters: [{ name: 'Excel workbook', extensions: ['xlsx'] }], data: buildXlsx(workbookSheets()), encoding: 'binary' });
   if (p) toast('Saved Excel file', 'info');
 };
 

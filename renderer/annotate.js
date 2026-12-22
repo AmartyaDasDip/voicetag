@@ -305,6 +305,7 @@ function annShapeBtns() {
 function annSetZoneShape(sh) {
   if (!ANN_ZSHAPES[sh]) return;
   Ann.zshape = sh; Ann.zpts = null; Ann.drag = null; Ann.cursorPt = null;
+  if (typeof A3 !== 'undefined') { A3.zpts = null; A3.zoneDrag = null; if (typeof V3 !== 'undefined') V3.dirty = true; }
   if (Ann.tool !== 'zone') annSetTool('zone'); else { annShapeBtns(); $('#annHint').textContent = ANN_ZSHAPES[sh].hint; paintAnnotations(); }
 }
 
@@ -442,6 +443,7 @@ function annKick() { if (!Ann.raf) Ann.raf = requestAnimationFrame(annLoop); }
 /* ---------------------------------------------------------------- authoring */
 function annSetTool(tool) {
   Ann.tool = Ann.tool === tool ? null : tool; Ann.picks = []; Ann.drag = null; Ann.stage = null; Ann.fix = null; Ann.cursorPt = null; Ann.zpts = null;
+  if (typeof A3 !== 'undefined') { A3.zpts = null; A3.zoneDrag = null; }
   if (Ann.tool) annSelect(null);
   $$('#annBar [data-ann]').forEach(b => b.classList.toggle('on', b.dataset.ann === Ann.tool));
   annShapeBtns();
@@ -454,7 +456,7 @@ function annSetTool(tool) {
 }
 function annOpen() {
   if (!hasVideo()) { toast('Open a video first', 'bad'); return; }
-  if (!TR.tracks.some(tk => tk.kind === 'player' && tk.points.length)) toast('Annotations follow tracked players – track players first (🤖 Auto-detect or by hand). Zones work anyway.', 'info', 5000);
+  if (!TR.tracks.some(tk => tk.kind === 'player' && tk.points.length)) toast('No tracked players yet – choose a tool and click a player’s box: he is tracked from there (🤖 Auto-detect tracks everyone). Zones work anyway.', 'info', 5000);
   if (typeof Draw !== 'undefined' && Draw.editing) Draw.close();
   if (!Ann.on && typeof Voice !== 'undefined') setTimeout(() => Voice.refreshVocabulary(), 0);   // + the words of the new kinds
   Ann.on = true; $('#annBar').classList.remove('hidden'); $('#annInfo').classList.remove('hidden'); $('#btnAnn').classList.add('on'); annView.classList.add('live');
@@ -690,16 +692,20 @@ function annHit(e) {
 }
 // which annotation is under the mouse (topmost first), from the shapes recorded while drawing
 function annHitAnn(e, only) {
-  const m = annMouse(e), tol = Math.max(8, annView.width / 160);
-  const inPoly = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
-  const segD = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, u = l ? clamp(((x - a[0]) * dx + (y - a[1]) * dy) / l, 0, 1) : 0; return Math.hypot(x - a[0] - u * dx, y - a[1] - u * dy); };
-  for (let i = Ann.hits.length - 1; i >= 0; i--) {
-    const h = Ann.hits[i]; if (only && h.id !== only) continue;
+  const m = annMouse(e), h = annHitTest(Ann.hits, m.px, m.py, Math.max(8, annView.width / 160), only);
+  return h ? { h, m } : null;
+}
+// the topmost annotation whose drawn shapes (pixels of the picture they were drawn in) contain x, y
+function annHitTest(hits, x, y, tol, only) {
+  const inPoly = (P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+  const segD = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, u = l ? clamp(((x - a[0]) * dx + (y - a[1]) * dy) / l, 0, 1) : 0; return Math.hypot(x - a[0] - u * dx, y - a[1] - u * dy); };
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const h = hits[i]; if (only && h.id !== only) continue;
     for (const s of h.shapes) {
-      if (s.k === 'rect' && m.px >= s.x - 3 && m.px <= s.x + s.w + 3 && m.py >= s.y - 3 && m.py <= s.y + s.h + 3) return { h, m };
-      if (s.k === 'poly' && s.line) { for (let k = 1; k < s.P.length; k++) if (segD(m.px, m.py, s.P[k - 1], s.P[k]) < tol) return { h, m }; }
-      else if (s.k === 'poly' && inPoly(s.P, m.px, m.py)) return { h, m };
-      if (s.k === 'circle' && Math.hypot(m.px - s.x, m.py - s.y) < s.r + tol) return { h, m };
+      if (s.k === 'rect' && x >= s.x - 3 && x <= s.x + s.w + 3 && y >= s.y - 3 && y <= s.y + s.h + 3) return h;
+      if (s.k === 'poly' && s.line) { for (let k = 1; k < s.P.length; k++) if (segD(s.P[k - 1], s.P[k]) < tol) return h; }
+      else if (s.k === 'poly' && inPoly(s.P)) return h;
+      if (s.k === 'circle' && Math.hypot(x - s.x, y - s.y) < s.r + tol) return h;
     }
   }
   return null;
@@ -1004,6 +1010,86 @@ function annTrackFromText(text, t = video.currentTime) {
   if (byLabel.length > 1) return { err: `More than one track matches “${text}” – say the team (home / away)` };
   return { err: named ? `${playerLabel(named)} has no track at ${fmtTime(t)}` : `No tracked player matches “${text}”` };
 }
+// 3.8: several players in one breath – "nine four seven", "home nine and away four", "twenty one and six"
+function annPlayersFromText(text, t) {
+  const TEAM = new Set(['home', 'away', 'us', 'them', 'opposition', 'opponents', annNorm(teamName('Home')), annNorm(teamName('Away'))].filter(Boolean));
+  const TENS = new Set(['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety']);
+  const toks = annNorm(text).replace(/\b(and|between|with|to|around|round|players|player|number)\b/g, ' ').split(/[\s,]+/).filter(Boolean);
+  const out = []; let pre = '';
+  for (let i = 0; i < toks.length; i++) {
+    const w = toks[i];
+    if (TEAM.has(w)) { pre = w; continue; }
+    let ref = w;
+    if (TENS.has(w) && toks[i + 1] && NUM_WORDS[toks[i + 1]] != null && NUM_WORDS[toks[i + 1]] < 10) ref = w + ' ' + toks[++i];
+    let r = annTrackFromText((pre ? pre + ' ' : '') + ref, t);
+    // a name of two words ("de jong")
+    if (!r.tk && toks[i + 1] && !TEAM.has(toks[i + 1])) { const r2 = annTrackFromText((pre ? pre + ' ' : '') + ref + ' ' + toks[i + 1], t); if (r2.tk) { r = r2; i++; } }
+    if (!r.tk) return { err: r.err || `No tracked player matches “${ref}”` };
+    if (!out.includes(r.tk)) out.push(r.tk);
+    pre = '';
+  }
+  return { tks: out };
+}
+// where players stand at t: pitch metres with a calibration, picture coordinates without (and which of the two)
+function annSpotsOf(tks, t) {
+  const P = tks.map(tk => annPos(tk, t));
+  if (P.every(p => p && p.m)) return { pts: P.map(p => p.m.slice()), img: false };
+  if (P.every(p => p && Number.isFinite(p.x))) return { pts: P.map(p => [p.x, p.y]), img: true };
+  return null;
+}
+// 3.8: zones, shapes, arrows and captions said (palette open) or typed:
+// "circle around nine", "circle nine twelve metres", "triangle nine four seven", "zone between nine four seven and eleven",
+// "team shape home", "arrow nine to four", typed "caption Build-up | Through the middle"
+function annSayMore(s, raw, t, goTo) {
+  let m;
+  const done = a => { annSelect(a.id); return { ok: true, msg: `${annIcon(a)} ${ANN_TYPES[a.type].name}: ${annName(a)}` }; };
+  if ((m = /^\s*caption\s+(.+)$/i.exec(String(raw || '')))) {
+    if (!Ann.on) annOpen();
+    goTo(); return done(annAdd({ type: 'caption', tracks: [], text: m[1].trim().slice(0, 80) }));
+  }
+  if ((m = /^team shape\s+(.+)$/.exec(s))) {
+    const [team] = annTeamPrefix(m[1]);
+    if (!team) return { ok: false, msg: 'Say which team: “team shape home” or “… away”' };
+    if (!TR.cals.some(c => c.type !== 'none')) return { ok: false, msg: 'The team shape needs the pitch calibration' };
+    if (!Ann.on) annOpen();
+    goTo(); return done(annAdd({ type: 'shape', tracks: [], team, text: '' }));
+  }
+  if ((m = /^arrow(?: from)?\s+(.+?)\s+(?:to|towards)\s+(.+)$/.exec(s))) {
+    const A = annTrackFromText(m[1], t), B = annTrackFromText(m[2], t);
+    if (A.err || B.err) return { ok: false, msg: A.err || B.err };
+    if (A.tk === B.tk) return { ok: false, msg: 'Two different players, please' };
+    const sp = annSpotsOf([A.tk, B.tk], t); if (!sp) return { ok: false, msg: 'Both players need a position here' };
+    if (!Ann.on) annOpen();
+    goTo();
+    const pts = sp.img ? sp.pts.map(p => ({ i: p, t })) : sp.pts.map(p => ({ m: p.map(v => Math.round(v * 100) / 100) }));
+    return done(annAdd({ type: 'arrow', tracks: [], pts, text: '' }));
+  }
+  if ((m = /^circle(?: zone)?(?: around| round| on)?\s+(.+)$/.exec(s))) {
+    // an optional radius at the end: "… ten metres"
+    let who = m[1], r = 8;
+    const rm = /^(.*?)\s+((?:twenty|thirty|forty)(?: \w+)?|\w+)\s+(?:metres|meters|metre|meter|m)$/.exec(who);
+    if (rm) { const n = Number(wordsToNum(rm[2])); if (n > 0 && n <= 60) { r = n; who = rm[1]; } }
+    const P = annTrackFromText(who, t); if (P.err) return { ok: false, msg: P.err };
+    const sp = annSpotsOf([P.tk], t); if (!sp) return { ok: false, msg: 'That player has no position here' };
+    const c = sp.pts[0], f = sp.img ? annZoneFields('ellipse', [c, [c[0], c[1] + 0.09 * r / 8]], true) : annZoneFields('ellipse', [c, [c[0] + r, c[1]]], false);
+    if (!Ann.on) annOpen();
+    goTo(); const a = annAdd(Object.assign({ type: 'zone', tracks: [], text: '' }, f)); return a ? done(a) : { ok: false, msg: 'No zone' };
+  }
+  if ((m = /^(triangle|polygon|zone between|zone)\s+(.+)$/.exec(s))) {
+    const tri = m[1] === 'triangle', got = annPlayersFromText(m[2], t);
+    if (got.err) return { ok: false, msg: got.err };
+    const n = got.tks.length;
+    if (tri ? n !== 3 : n < 3) return { ok: false, msg: tri ? 'Say three players, e.g. “triangle nine four seven”' : 'Say at least three players, e.g. “zone between nine four seven and eleven”' };
+    const sp = annSpotsOf(got.tks, t); if (!sp) return { ok: false, msg: 'Every player needs a position here' };
+    // round the players in order (a clean outline whatever order they were said in)
+    const c = sp.pts.reduce((q, p) => [q[0] + p[0] / n, q[1] + p[1] / n], [0, 0]), pts = sp.pts.slice().sort((p, q) => Math.atan2(p[1] - c[1], p[0] - c[0]) - Math.atan2(q[1] - c[1], q[0] - c[0]));
+    const f = annZoneFields(tri ? 'tri' : 'poly', pts, sp.img);
+    if (!annZoneOK(f)) return { ok: false, msg: 'Those players stand almost in a line – no zone' };
+    if (!Ann.on) annOpen();
+    goTo(); return done(annAdd(Object.assign({ type: 'zone', tracks: [], text: '' }, f)));
+  }
+  return null;
+}
 // returns null when the words are not an annotation command, otherwise { ok, msg }. at = when the words began
 function annCommand(text, at) {
   const s = annNorm(text);
@@ -1018,6 +1104,11 @@ function annCommand(text, at) {
   if (Ann.on && /^(delete|remove) (the |this )?annotation$/.test(s)) {
     if (!Ann.sel) return { ok: false, msg: 'No annotation selected' };
     annDelete(Ann.sel); return { ok: true, msg: 'Annotation deleted' };
+  }
+  // 3.8: zones, shapes, arrows, captions (with the palette closed, a code word of your code window still tags)
+  if (/^(circle|triangle|polygon|zone|team shape|arrow|caption)\b/.test(s)) {
+    if (!Ann.on && !/^caption\b/.test(s)) { const first = s.split(' ')[0]; if (VOC.codes.some(k => k.words && k.words[0] === first)) return null; }
+    const r = annSayMore(s, text, t, goTo); if (r) return r;
   }
   let hit = null;
   for (const c of ANN_SAY) { const m = c.re.exec(s); if (m) { hit = { c, m }; break; } }
@@ -1046,7 +1137,8 @@ function annCommand(text, at) {
 }
 // 3.5: the words of the new kinds are only listened for while the palette is open – every extra word the
 // recogniser may hear changes what it makes of the tagging words (a test phrase “… pass …” was heard as “finished”)
-const ANN_GRAMMAR_OPEN = ['glow', 'ring', 'magnify', 'magnifier', 'zoom', 'in', 'on', 'speed', 'of'];
+const ANN_GRAMMAR_OPEN = ['glow', 'ring', 'magnify', 'magnifier', 'zoom', 'in', 'on', 'speed', 'of',
+  'circle', 'around', 'round', 'triangle', 'polygon', 'zone', 'team', 'shape', 'from', 'towards', 'metres', 'meters'];   // 3.8
 const ANN_GRAMMAR = ['spotlight', 'highlight', 'name', 'tag', 'run', 'arrow', 'distance', 'between', 'and', 'to', 'offside', 'line', 'back', 'four', 'defensive',
   'home', 'away', 'opposition', 'next', 'previous', 'last', 'annotation', 'delete', 'remove', 'this', 'that', 'selected'];
 
@@ -1118,6 +1210,12 @@ HOOKS.render.push(tab => { if (!tab || tab === 'resize') { annCount(); if (Ann.s
 HOOKS.key.push(e => {
   if (!Ann.on || e.ctrlKey || e.altKey || e.metaKey) return false;
   if (e.key === 'Enter' && Ann.tool === 'chain') { e.preventDefault(); annFinishChain(); return true; }
+  // corners clicked in 3D (3.8)
+  if (Ann.tool === 'zone' && typeof A3 !== 'undefined' && A3.zpts && A3.zpts.length) {
+    if (e.key === 'Enter') { e.preventDefault(); a3ZoneFinish(); return true; }
+    if (e.key === 'Backspace') { e.preventDefault(); A3.zpts.pop(); if (!A3.zpts.length) A3.zpts = null; V3.dirty = true; return true; }
+    if (e.key === 'Escape') { e.preventDefault(); A3.zpts = null; V3.dirty = true; return true; }
+  }
   if (Ann.tool === 'zone' && Ann.zpts && Ann.zpts.length) {
     if (e.key === 'Enter') { e.preventDefault(); annZoneFinishPts(); return true; }
     if (e.key === 'Backspace') { e.preventDefault(); Ann.zpts.pop(); if (!Ann.zpts.length) Ann.zpts = null; paintAnnotations(); return true; }

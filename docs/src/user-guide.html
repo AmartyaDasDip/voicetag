@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>TACTIQ ANALYST – User Guide</title>
+<link rel="stylesheet" href="book.css"><script src="book.js"></script></head>
+<body>
+<section class="cover">
+  <svg class="pitch" viewBox="0 0 210 297" preserveAspectRatio="none">
+    <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e1217"/><stop offset=".55" stop-color="#101820"/><stop offset="1" stop-color="#0b2a1c"/></linearGradient></defs>
+    <rect width="210" height="297" fill="url(#g)"/>
+    <g fill="none" stroke="#2ecc71" stroke-opacity=".22" stroke-width=".5">
+      <path d="M-20 297 L40 175 L170 175 L230 297"/><path d="M105 175 L105 297"/><ellipse cx="105" cy="230" rx="38" ry="14"/>
+      <path d="M15 215 L52 215 L44 245 L0 245"/><path d="M195 215 L158 215 L166 245 L210 245"/>
+    </g>
+    <g fill="none" stroke-width="1.4"><ellipse cx="72" cy="250" rx="11" ry="4" stroke="#ffd23b"/><ellipse cx="142" cy="236" rx="9" ry="3.3" stroke="#3ef0ff"/></g>
+    <path d="M72 250 L142 236" stroke="#3ef0ff" stroke-width="2.2" stroke-opacity=".8"/>
+  </svg>
+  <div class="title">
+    <div class="brand">TACTIQ <span>ANALYST</span></div>
+    <div class="book">User Guide<small>Tag, track and explain football matches – by voice, keys and clicks</small></div>
+    <div class="bar"><i style="background:#3ea6ff"></i><i style="background:#ffd23b"></i><i style="background:#ff9f1a"></i><i style="background:#2ecc71"></i><i style="background:#ff5a5f"></i></div>
+  </div>
+  <img class="shot" src="img/view3d.jpg" alt="">
+  <div class="ver">Version <b data-version>3.8.0</b> · Windows 10 / 11 · December 2026</div>
+</section>
+
+<nav class="toc"><h1 style="border:0">Contents</h1><ol class="top"></ol></nav>
+
+<main>
+<span class="mark">tqbodystart</span>
+
+<!-- =============================================================== 1 -->
+<h1 id="welcome">Welcome</h1>
+<p class="lead">TACTIQ ANALYST is a desktop app for football analysts. You watch a match video, tag what happens –
+by speaking, pressing keys or clicking buttons – and the app turns the tags into clips, statistics, maps,
+reports and highlight videos. With the tracking tools you can follow the players on the pitch and explain the
+game with broadcast-style graphics on the video, on a 2D pitch and in a 3D view.</p>
+<p>Everything runs on your own PC. The voice recognition and the player detection work offline; the internet is
+only used, if you allow it, to check once a day whether a newer version exists.</p>
+
+<h2 id="new38">What is new in 3.8 <span class="new">3.8</span></h2>
+<ul>
+  <li><b>The 3D view has the broadcast look of the video.</b> Everything that lies on the grass – zones, rings,
+  bands with the metres, arrows, offside shade, team shape – is now painted with exactly the same graphics as on the
+  video. Walls, light columns, passes in the air and name callouts stand up in 3D. Captions also appear over the 3D
+  picture.</li>
+  <li><b>Every zone shape can be drawn in 3D</b>: triangle and polygon by clicking corners, free outline by drawing,
+  rectangle / circle / diamond / hexagon by dragging (see <a href="#draw3d">Drawing in 3D</a>).</li>
+  <li><b>More annotations by voice or typing</b>: <span class="say">circle nine</span>,
+  <span class="say">triangle nine four seven</span>, <span class="say">zone between nine four seven and eleven</span>,
+  <span class="say">team shape home</span>, <span class="say">arrow from nine to four</span> and
+  <span class="say">caption …</span> (see <a href="#annvoice">Annotations by voice</a>).</li>
+  <li>Reports, exports and clips are offered in the project's own folders (<code>reports</code>, <code>clips</code>).</li>
+  <li>This guide and the Documentation are back, up to date, and open from the Help tab.</li>
+  <li>Electron 44.13.3 (security update); the whole app was checked again.</li>
+</ul>
+<h3>Since the last guide (3.3)</h3>
+<ul>
+  <li><b>3.4</b> – a new AI tracker (fewer swaps and broken tracks), camera movement with zoom, and
+  <b>🎯 follow a player from one click</b>.</li>
+  <li><b>3.5</b> – new annotations (ring, highlight, magnifier, speed, ghost, vision, arrow, zoom) and
+  <b>boxes on the players</b>: nobody has to be tracked before you annotate.</li>
+  <li><b>3.6</b> – <b>the broadcast look</b>: every annotation redrawn in true perspective, measured in metres, with
+  team shape and TV captions.</li>
+  <li><b>3.7</b> – <b>zone shapes</b>: circle, triangle, diamond, hexagon, polygon and free outlines, with their
+  sizes in metres and an optional wall.</li>
+</ul>
+
+<h2 id="pc">Your PC</h2>
+<table>
+  <tr><th>Part</th><th>Minimum</th><th>Recommended</th></tr>
+  <tr><td>System</td><td>Windows 10 64-bit</td><td>Windows 11 64-bit</td></tr>
+  <tr><td>Memory</td><td>8 GB – choose <b>Fast</b> AI and 3D quality <b>Light</b></td><td>16 GB – <b>Accurate</b> AI, 3D quality Auto / High</td></tr>
+  <tr><td>Processor</td><td>4 cores</td><td>6–8 cores (AI tracking is faster)</td></tr>
+  <tr><td>Disk</td><td>1 GB for the app + space for your videos and clips</td><td>SSD</td></tr>
+  <tr><td>Microphone</td><td colspan="2">Any; a headset microphone gives the best voice results</td></tr>
+</table>
+<p>Videos: MP4, MOV, AVI, MKV, WMV, MTS/M2TS, TS, MPG, WEBM and more. A file Windows cannot play directly is
+converted to MP4 once (H.264 is only re-wrapped, which takes seconds) and the copy is reused next time.</p>
+
+<h2 id="install">Install and update</h2>
+<ol class="steps">
+  <li>Download <code>TACTIQ-ANALYST-Setup-<span data-version>3.8.0</span>.exe</code> from the latest release and run it.</li>
+  <li>If Windows shows “Windows protected your PC”, click <b>More info → Run anyway</b> (the installer is not
+  code-signed).</li>
+  <li>Choose the folder, finish, and start TACTIQ ANALYST from the desktop icon.</li>
+  <li>If the microphone does not work: Windows Settings → Privacy &amp; security → Microphone → turn on
+  “Let desktop apps access your microphone”.</li>
+</ol>
+<p>To update, install the new version over the old one – your projects, settings and templates stay. When
+<b>Check for a new version once a day</b> is on (Settings → General), a bar at the top tells you when a newer
+installer exists.</p>
+
+<!-- =============================================================== 2 -->
+<h1 id="first">Your first match in ten minutes</h1>
+<p class="lead">The short way from a video to a highlight video and a report. Every step is explained in detail later.</p>
+<ol class="steps">
+  <li><b>New project.</b> On the dashboard press <b>+ New project</b>, type a name and both team names, choose a
+  folder and the match video, press <b>Create project</b>.</li>
+  <li><b>Squad.</b> Press <b>📋 Match</b>, type your players (or paste them from Excel in Settings → Players) and
+  choose the starting XI.</li>
+  <li><b>Kick-off.</b> Go to the kick-off in the video, choose the period and press <b>⏱ Kick-off</b>.</li>
+  <li><b>Tag.</b> Play the video and tag what happens: press a code key (<kbd>P</kbd> pass, <kbd>S</kbd> shot …)
+  and a player key, or press <kbd>F9</kbd> and say <span class="say">nine shot on target</span>, or type the
+  same words in the command box.</li>
+  <li><b>Where.</b> After a tag, click the small pitch where it happened (passes: start, then end).</li>
+  <li><b>Check.</b> The <b>Events</b> tab lists every tag; click one to jump there, fix the player or outcome.</li>
+  <li><b>Clips.</b> In <b>Playlist</b> filter (for example all successful passes of #8), press
+  <b>▶ Play selected</b>, then <b>🎞 One video</b> to save a highlight video.</li>
+  <li><b>Report.</b> <b>⬇ Export → 📄 Match report (PDF)</b> makes a report with statistics, KPIs and maps.</li>
+</ol>
+<figure><img src="img/main.jpg"><figcaption>The main window while tagging: video, timeline, the command box and the code window.</figcaption></figure>
+
+<!-- =============================================================== 3 -->
+<h1 id="projects">Projects</h1>
+<p>A project is a folder on your disk that holds everything of one match:</p>
+<table>
+  <tr><th>In the project folder</th><th>What is in it</th></tr>
+  <tr><td><code>project.tactiq</code></td><td>the project file: tags, clips, squad, tracking, calibrations, annotations, settings</td></tr>
+  <tr><td><code>videos/</code></td><td>the match video (if you chose to copy it into the project)</td></tr>
+  <tr><td><code>clips/</code></td><td>exported clips, highlight videos, 3D replays and annotated videos</td></tr>
+  <tr><td><code>reports/</code></td><td>PDF reports and exports (Excel, CSV, XML, JSON) <span class="new">3.8</span></td></tr>
+  <tr><td><code>screenshots/</code></td><td>📷 pictures of the video and of the 3D view</td></tr>
+  <tr><td><code>tracking_data/</code></td><td>tracking exports (CSV / JSON)</td></tr>
+  <tr><td><code>calibration/</code></td><td>pitch calibrations</td></tr>
+  <tr><td><code>backups/</code></td><td>a copy of the project file every 10 minutes</td></tr>
+</table>
+<h2 id="dashboard">The dashboard</h2>
+<p>The dashboard opens when the app starts and with <b>🏠</b>. From here you create or open projects, continue the
+last one, start a quick session (no project folder) or open the settings. The list shows your recent projects with
+date, opponent and number of tags; search it with the box at the top.</p>
+<div class="row"><figure><img src="img/dashboard_recent.jpg"><figcaption>The dashboard with a recent project.</figcaption></figure>
+<figure><img src="img/newproject.jpg"><figcaption>A new project: name, teams, colours, folder and video.</figcaption></figure></div>
+<h2 id="saving">Saving, backups and recovery</h2>
+<ul>
+  <li>The project saves itself every minute; <kbd>Ctrl</kbd>+<kbd>S</kbd> (or File → 💾 Save project) saves now.
+  A dot after the project name means “not saved yet”.</li>
+  <li><b>File → Save as</b> makes a copy under a new name; <b>File → ⟲ Restore a backup</b> goes back to one of the
+  10-minute backups.</li>
+  <li>After a crash or power cut the next start offers to restore what was not saved – at most a few seconds are lost.</li>
+  <li>Older <code>.vtproj</code> files and Sportscode / Nacsport XML timelines can be opened or imported from the File menu.</li>
+</ul>
+<h2 id="live">Live tagging without a video</h2>
+<p>At the ground, press <b>🔴 Live</b>, start the clock at kick-off and tag from the touchline exactly as with a
+video. Later open the match video in the same project and use <b>📋 Match → Sync tags to video</b>: pick one tag,
+move the video to where that moment really happens and press <b>Align</b> – every tag, kick-off and substitution
+moves by the same amount.</p>
+
+<!-- =============================================================== 4 -->
+<h1 id="window">The main window</h1>
+<figure><img src="img/main.jpg"><figcaption>Top bar, video with its controls, timeline, heard line and command box on the left; the tabs on the right.</figcaption></figure>
+<table class="wrap">
+  <tr><th style="width:30%">Area</th><th>What it does</th></tr>
+  <tr><td>Top bar</td><td>🏠 dashboard, project name, 📂 Video, period and match clock (⏱ Kick-off, ⏹ End period),
+  🎤 Voice on/off (<kbd>F9</kbd>), 🔴 Live, 📋 Match, File, Export and ⚙ Settings.</td></tr>
+  <tr><td>Video controls</td><td>Stop, back 5 s, one frame back, play, one frame forward, forward 5 s, time and frame,
+  ℹ video information, match time, speed, sound, ✏ draw, ✨ annotate, 📷 screenshot, full screen, 🗺 2D, 🧊 3D,
+  <kbd>[</kbd> clip in, <kbd>]</kbd> clip out and ✂ Clip.</td></tr>
+  <tr><td>Timeline</td><td>One row per code. Zoom with 🔍, click a bar to select a tag, drag its edges to change the
+  clip, drag the middle to move it.</td></tr>
+  <tr><td>Heard</td><td>What the voice engine heard and what it became.</td></tr>
+  <tr><td>Command box</td><td>Type the same words you would say and press Enter (<kbd>/</kbd> jumps into the box).</td></tr>
+  <tr><td>Right tabs</td><td>Code, Events, Playlist, Stats, Track, Maps, Positions, Season, Voice log and Help.</td></tr>
+</table>
+<figure><img src="img/timeline.jpg"><figcaption>Timeline, heard line and command box.</figcaption></figure>
+
+<!-- =============================================================== 5 -->
+<h1 id="tagging">Tagging</h1>
+<h2 id="codewindow">The code window</h2>
+<figure class="narrow"><img src="img/codewindow.jpg"><figcaption>The code window (Code tab).</figcaption></figure>
+<p>Every button is a <b>code</b> – an event such as Pass or Shot, or a <b>phase</b> such as Build-up or High Press.
+Click a button or press its key (shown on the button).</p>
+<ul>
+  <li>An <b>event</b> makes a clip around that moment: by default 5 s before and 5 s after (the code's lead and lag).</li>
+  <li>A <b>phase</b> starts with the first press and stops with the second (the button lights up while it runs).</li>
+  <li>After a code, click a <b>player</b>, an <b>outcome</b> (Successful, Won, On Target …) or a <b>label</b>
+  (Zone, Side) – or press its key. It goes to the latest tag; click a row in Events to change another one.</li>
+  <li><b>Team for new tags</b> chooses whose tags you are making; <b>⇄ Sub</b> records a substitution;
+  <b>✎ Edit buttons</b> opens Settings → Codes.</li>
+</ul>
+<h2 id="location">Where it happened</h2>
+<p>When <b>Ask for the location after each tag</b> is on, the small pitch at the top of the Code tab waits for a
+click. Passes, crosses and entries ask for the start and the end. <b>Zone</b> and <b>Side</b> labels are filled in
+from the location automatically. With ball tracking, new tags take the ball's position by themselves.</p>
+<div class="clear"></div>
+<h2 id="voice">Tagging by voice</h2>
+<p>Press <kbd>F9</kbd> (or 🎤 Voice) and speak in short phrases: player, code, outcome – in any order.</p>
+<table>
+  <tr><th>You say</th><th>The tag</th></tr>
+  <tr><td><span class="say">nine shot on target</span></td><td>#9 – Shot – On Target</td></tr>
+  <tr><td><span class="say">right back pass unsuccessful</span></td><td>#2 Right Back – Pass – Unsuccessful</td></tr>
+  <tr><td><span class="say">same player cross</span></td><td>the last player – Cross</td></tr>
+  <tr><td><span class="say">build up start</span> … <span class="say">build up stop</span></td><td>a Build-up phase</td></tr>
+  <tr><td><span class="say">undo</span>, <span class="say">pause</span>, <span class="say">play</span>, <span class="say">rewind</span></td><td>voice controls</td></tr>
+</table>
+<ul>
+  <li>The engine understands English words. Players can be said by number (<span class="say">number nine</span>,
+  <span class="say">player nine</span>), position or name.</li>
+  <li>A voice tag is placed at the moment you <i>started</i> speaking, minus the reaction offset (1 s by default).</li>
+  <li><b>Push-to-talk</b> (Settings → General): the app only listens while you hold the key (Right Ctrl by default) –
+  useful when people talk around you.</li>
+  <li>The <b>Voice log</b> tab shows every phrase and what it became. If a word is often misheard, add the misheard
+  word to that item's “Say” box in Settings → Voice commands.</li>
+</ul>
+<div class="row"><figure><img src="img/voicelog.jpg"><figcaption>Voice log: what was heard and what it became.</figcaption></figure>
+<figure><img src="img/settings_voice.jpg"><figcaption>Settings → Voice commands: your own phrases and a test box.</figcaption></figure></div>
+<h2 id="typing">Typing commands</h2>
+<p>Everything you can say you can also type in the command box (<kbd>/</kbd> to jump there, Enter to run):
+<code>9 shot on target</code>, <code>right back pass unsuccessful</code>, <code>spotlight 9</code>. Numbers may be typed
+as digits.</p>
+<h2 id="clock">Match clock, squad and substitutions</h2>
+<p>Choose the period, go to the kick-off and press <b>⏱ Kick-off</b>; press <b>⏹ End period</b> at half-time
+and full-time. Tags then carry the match minute. <b>📋 Match</b> holds the match details, the periods, both squads
+and the starting XI; with substitutions (⇄ Sub) the app counts the minutes played and the per-90 figures.</p>
+<figure><img src="img/match.jpg"><figcaption>📋 Match: match details, periods (video times) and squad.</figcaption></figure>
+<h2 id="editing">Changing and deleting tags</h2>
+<figure class="narrow"><img src="img/events.jpg"><figcaption>The Events tab.</figcaption></figure>
+<ul>
+  <li><b>Events</b> lists every tag with video time, match time, code, player and outcome. Filter by code and player.</li>
+  <li>Click a row to jump there and select it; ✎ opens the tag editor (player, outcome, labels, note, clip times,
+  duplicate, delete, 🧊 3D replay).</li>
+  <li>On the timeline, drag the edges of a selected bar to change the clip.</li>
+  <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo and redo everything – tags, tracking,
+  annotations.</li>
+</ul>
+<div class="clear"></div>
+
+<!-- =============================================================== 6 -->
+<h1 id="review">Clips, playlists and videos</h1>
+<h2 id="playlist">The playlist</h2>
+<figure class="narrow"><img src="img/playlist.jpg"><figcaption>Playlist: filters, clips and Export video.</figcaption></figure>
+<p>The <b>Playlist</b> tab shows the clips of your tags. Filter by code, player, outcome and label, tick the clips
+you want, then <b>▶ Play selected</b>; ⏮ ⏭ step through them and ■ stops.</p>
+<p><b>Saved clips</b> are your own clips: set <kbd>[</kbd> IN and <kbd>]</kbd> OUT under the video, press
+<b>✂ Clip</b>, give it a name, team, player and description. They appear under Playlist → Saved clips.</p>
+<h2 id="export">Exporting video</h2>
+<ul>
+  <li><b>🎞 One video</b> – one highlight video of the selected clips.</li>
+  <li><b>📁 Separate clips</b> – one MP4 per clip in a folder.</li>
+  <li><b>👤 One folder per player</b> – the clips sorted into a folder for every player.</li>
+  <li><b>Accurate cuts</b> re-encode at the exact frames; <b>Fast</b> cuts are approximate and skip the extras.</li>
+  <li>Extras: a <b>title card</b> before each clip, a <b>caption</b> on the clip, <b>freeze-frame drawings</b> and
+  <b>✨ annotations</b> drawn into the video, moving with the players.</li>
+</ul>
+<p>The save window starts in the project's <code>clips</code> folder.</p>
+<div class="clear"></div>
+<h2 id="draw">Drawing on a frozen picture</h2>
+<p><b>✏</b> under the video freezes the picture and opens simple drawing tools: arrow, line, dashed run, circle,
+zone, freehand and text in five colours. A drawing belongs to a tag; in playback and in exported clips the video
+stops on that picture for the freeze time (3 s by default) and shows the drawing. For drawings that move with the
+players and lie on the grass in perspective, use the annotations (chapter <a href="#annotations">Annotations</a>).</p>
+
+<!-- =============================================================== 7 -->
+<h1 id="analysis">Statistics, maps and reports</h1>
+<div class="row"><figure><img src="img/stats.jpg"><figcaption>Stats: players × codes, KPIs, halves, phases.</figcaption></figure>
+<figure><img src="img/maps.jpg"><figcaption>Maps: tag locations, passes and heat maps.</figcaption></figure>
+<figure><img src="img/positions.jpg"><figcaption>Positions: team shape and running from tracking.</figcaption></figure></div>
+<h2 id="stats">Stats</h2>
+<p>A table of every player and code (totals, successful, per 90 minutes), your <b>KPIs</b> with target and result,
+1st half against 2nd half, phase times, and – with ball tracking – an estimate of ball possession. Set your KPIs in
+Settings → KPIs (for example “Pass completion % ≥ 75”).</p>
+<h2 id="maps">Maps</h2>
+<p>Choose team, player, code and period: tag locations (passes and crosses with their line, green = successful,
+red = not), a heat map of the tags, and from tracking a tracking heat map, average positions and a ball heat map.</p>
+<h2 id="positions">Positions (from tracking)</h2>
+<p>With tracked players and a calibration: team width, length, defensive line height, distance between the lines
+and area (compactness), with a chart over time; average positions and heat maps; distance, metres per minute,
+maximum speed, high-intensity metres and sprints per player. Choose the moments – all, a half, in or out of
+possession, or during a phase such as Build-up. The box at the top says how much data the figures rest on; they are
+video estimates, not GPS.</p>
+<h2 id="season">Season</h2>
+<figure class="narrow"><img src="img/season.jpg"><figcaption>Season: totals, trends and clip search across matches.</figcaption></figure>
+<p>Every saved project is added to the season database. The Season tab adds totals per player across the matches
+you tick, draws the trend of a code over the matches and <b>finds clips across matches</b> (for example every shot of
+#9 this season).</p>
+<div class="clear"></div>
+<h2 id="report">The PDF match report</h2>
+<figure class="narrow"><img src="img/report.jpg"><figcaption>First page of a match report.</figcaption></figure>
+<p><b>Export → 📄 Match report (PDF)</b> makes an A4 report: match details, KPIs, team statistics, the players,
+shot and pass maps, heat maps and – with tracking – a positional section. It is saved in the project's
+<code>reports</code> folder.</p>
+<h2 id="exports">Data exports</h2>
+<table>
+  <tr><th>Export</th><th>For</th></tr>
+  <tr><td>Excel (.xlsx)</td><td>events, player × code, player totals, code totals, KPIs, substitutions, match info</td></tr>
+  <tr><td>CSV</td><td>one row per tag – for any spreadsheet or BI tool</td></tr>
+  <tr><td>XML timeline</td><td>Sportscode / Hudl / Nacsport timelines (rows per code, per player or both)</td></tr>
+  <tr><td>JSON</td><td>the whole project as data</td></tr>
+  <tr><td>Tracking CSV / JSON</td><td>tracked positions per frame (picture and pitch metres)</td></tr>
+  <tr><td>Positional CSV</td><td>the Positions tab figures</td></tr>
+</table>
+<div class="clear"></div>
+
+<!-- =============================================================== 8 -->
+<h1 id="tracking">Tracking the players</h1>
+<p class="lead">Tracking tells the app where every player is in every frame. It powers the 2D and 3D views, the
+Positions tab, the speed and distance figures and the annotations that follow players.</p>
+<figure class="narrow"><img src="img/track.jpg"><figcaption>The Track tab.</figcaption></figure>
+<h2 id="calibrate">Step 1 – calibrate the pitch</h2>
+<p>Pause on a picture of the wide camera, press <b>🎯 Calibrate at this frame</b> and click 4–6 or more pitch
+points you can see (corners of the boxes, the halfway line, the centre circle …), then save. The app now knows
+where every pixel lies on the pitch, in metres.</p>
+<ul>
+  <li>The calibration <b>follows the camera</b>: AI runs measure the pan and zoom and carry it along. Calibrate again
+  every few seconds of a long pan; the Track tab shows the estimated error.</li>
+  <li>TV footage: <b>📺 Scan camera shots</b> finds every cut and sorts the shots (wide, medium, close-up, other).
+  <b>🎯 Calibrate next shot</b> jumps to the next wide shot without a calibration. Mark replays in the shot list.</li>
+</ul>
+<div class="clear"></div>
+<figure><img src="img/calibrate.jpg"><figcaption>Calibration: click the landmarks on the picture, the pitch on the right shows where they are.</figcaption></figure>
+<h2 id="ai">Step 2 – let the AI find the players</h2>
+<p><b>🤖 Auto-detect players (AI)</b> asks for the range (from here for N seconds, the clip IN–OUT or the whole
+video), the model (<b>Fast</b> for 8 GB PCs, <b>Accurate</b> for 16 GB) and how many frames to look at. It runs in
+the background – keep tagging. Afterwards say which kit colour is which team. The app sorts who is who: players,
+goalkeepers, the referee (a black REF marker) and everyone off the pitch (left out).</p>
+<figure><img src="img/ai.jpg"><figcaption>The AI dialog.</figcaption></figure>
+<h2 id="follow">Following one player: boxes and 🎯</h2>
+<p>With the video paused, the AI puts a thin <b>box on every person</b> on the pitch (solid = tracked, dashed = not
+yet). Click a box: that player gets a track and is <b>followed</b> from there while you watch – until he is lost, two
+players of the same kit overlap, the camera cuts or he leaves the picture. The video then stops: check it and click
+him again to go on. <kbd>Esc</kbd> stops following.</p>
+<figure><img src="img/boxes.jpg"><figcaption>Boxes on the players: click one to track and follow that player.</figcaption></figure>
+<h2 id="manual">Tracking by hand and correcting</h2>
+<ul>
+  <li>Turn tracking on with <kbd>F8</kbd>, choose a player (<kbd>Tab</kbd>) and click his feet. Right-click or Delete
+  removes a point, drag moves it.</li>
+  <li><b>⚠ Next unsure point</b> jumps to places the AI was not sure about; <b>✂ Split</b>, <b>⇄ Join</b>,
+  <b>⇆ Swap with…</b>, <b>🔗 Auto-link broken tracks</b> and <b>⏭ Next track end</b> repair tracks;
+  <b>✎</b> says which squad player a track is (or say <span class="say">this is nine</span>).</li>
+  <li>The track timeline shows each track: green AI, orange unsure, blue by hand, magenta corrected, grey estimated.</li>
+  <li>Nothing the AI found is lost: corrected points keep the AI position (<b>↺ Restore AI track</b>) and
+  <b>📝 Corrections</b> lists every change.</li>
+  <li><b>⚽ Ball</b>: in Auto-detect choose “Ball: zoom in for a second look”; fix gaps with
+  <b>🎯 Fix ball by clicking</b>.</li>
+</ul>
+
+<!-- =============================================================== 9 -->
+<h1 id="annotations">Annotations</h1>
+<p class="lead">Annotations are broadcast-style graphics that explain a moment: a ring under a player, the distance
+between two players, the offside line, a zone of space. They follow the players, lie on the grass in true
+perspective and are measured in metres.</p>
+<figure><img src="img/annotations.jpg"><figcaption>The ✨ palette (left of the video) with a zone, a line of four with its gaps in metres, a ring, a name callout and an arrow.</figcaption></figure>
+<h2 id="annstart">Adding an annotation</h2>
+<ol class="steps">
+  <li>Pause where the annotation should start and press <b>✨</b> under the video. The palette opens on the left of
+  the video (drag its title to move it).</li>
+  <li>Choose a tool, a colour and how long it stays (2–10 s or to clip OUT).</li>
+  <li>Click the players (or their boxes) on the video or in the 3D view – or drag on the grass for zones and arrows.</li>
+</ol>
+<p>Paused, you see an annotation complete. While the video plays it fades in, draws itself and fades out. Without a
+pitch calibration, spotlights, tags and lines still follow the players; distances, runs, zones and the offside line
+need the calibration.</p>
+<h2 id="annkinds">The tools</h2>
+<table class="wrap">
+  <tr><th style="width:22%">Tool</th><th>What it shows</th></tr>
+  <tr><td>🔦 Spotlight</td><td>a pool of light at the player's feet and a see-through light column over him</td></tr>
+  <tr><td>🏷 Tag</td><td>a callout box with a pointer: name in orange, team or your text in grey (dark or light box)</td></tr>
+  <tr><td>➜ Run</td><td>the run he makes next: a flat ribbon with a big head; what he has already run is lighter</td></tr>
+  <tr><td>↔ Distance</td><td>two players: rings, a band between them and the live distance painted on the grass</td></tr>
+  <tr><td>〰 Line</td><td>several players (a back line, a press): rings, bands and every gap in metres; Enter finishes</td></tr>
+  <tr><td>▭ Zone</td><td>a space on the pitch in seven shapes (next page), named; a number is painted big</td></tr>
+  <tr><td>📏 Offside</td><td>the defending team's second-last player, every frame: a see-through wall and the shaded space behind it</td></tr>
+  <tr><td>🛡 Back line</td><td>the 4 deepest outfield players of a team, linked, with the line's height from its goal</td></tr>
+  <tr><td>◎ Ring</td><td>a ring under a player: holo (turning segments), two colours, thin, target or disc; marker, name or number above</td></tr>
+  <tr><td>🖍 Highlight</td><td>the player's own outline glowing, cut out of the picture while he moves</td></tr>
+  <tr><td>🔍 Magnifier</td><td>a round glass beside him shows him close up</td></tr>
+  <tr><td>⚡ Speed</td><td>his speed live and his top speed in a callout (km/h, m/s or mph)</td></tr>
+  <tr><td>👻 Ghost</td><td>a see-through copy of the player where he should be, with an arrow</td></tr>
+  <tr><td>👁 Vision</td><td>a cone of what he sees, towards a spot or another player</td></tr>
+  <tr><td>↗ Arrow</td><td>drag from where to where: solid, bars, wavy (dribble) or double; curved; on the grass or in the air</td></tr>
+  <tr><td>🎥 Zoom</td><td>the whole picture zooms in on a player, follows him and zooms out again</td></tr>
+  <tr><td>⬚ Shape</td><td>a team's block: shaded, framed, with its length and width in metres</td></tr>
+  <tr><td>🅃 Caption</td><td>a TV caption bar (lower third); “Title | smaller line” adds a second bar</td></tr>
+</table>
+<figure><img src="img/player_anns.jpg"><figcaption>Spotlight, speed callout, run and distance.</figcaption></figure>
+<figure><img src="img/offside_shape.jpg"><figcaption>Offside wall with the shaded space, the team shape and a caption.</figcaption></figure>
+<h2 id="zones">Zones and their shapes</h2>
+<p>The row under the tools chooses the shape of a zone:</p>
+<table>
+  <tr><th>Shape</th><th>How to draw it</th></tr>
+  <tr><td>▭ Rectangle</td><td>drag from corner to corner</td></tr>
+  <tr><td>○ Circle</td><td>press in the middle and drag out to the edge (radius in metres)</td></tr>
+  <tr><td>△ Triangle</td><td>click its three corners</td></tr>
+  <tr><td>◇ Diamond, ⬡ Hexagon</td><td>drag across their box</td></tr>
+  <tr><td>⬠ Polygon</td><td>click the corners; Enter, a double-click or a click on the first corner finishes; Backspace takes a corner back, Esc starts again</td></tr>
+  <tr><td>✎ Free</td><td>draw the outline; it is smoothed</td></tr>
+</table>
+<p>While you draw, the shape is shown on the grass in perspective with its size. Select a zone to change it: drag
+inside to move it, drag the round handles on its corners or sides (a circle becomes an oval).</p>
+<figure><img src="img/zones.jpg"><figcaption>A circle, a triangle and a polygon with a wall – all with their sizes in metres.</figcaption></figure>
+<h2 id="annedit">Selecting, styling and changing</h2>
+<p>With no tool chosen, click an annotation (on the video or in 3D) to select it. The bar under the palette then
+offers: a colour, <b>⚙ style</b>, <b>⇤ start here / end here ⇥</b>, −1 s / +1 s, ✎ text, 🎯 fix tracking and 🗑
+(or <kbd>Delete</kbd>). <kbd>Esc</kbd> deselects; <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes everything.</p>
+<p><b>⚙ style</b> differs per tool. For zones: the shape of box zones, area (stripes, grid, flat, edge only), edge
+(solid, dashed, none), a see-through <b>wall</b> on the edge, <b>sizes in metres</b> and <b>rest of the picture
+grey</b>. For lines and distances: the band, a raised edge, ring style, the metres and the width. For arrows: line
+style, curve, height (on the grass, in the air, a long ball), width and the length in metres.</p>
+<figure><img src="img/zonestyle.jpg"><figcaption>A selected zone with its ⚙ style options.</figcaption></figure>
+<ul>
+  <li><b>🧍 Players in front</b> (on by default) cuts the graphics away where a player stands – as on TV. Turn it off
+  when a team plays in green.</li>
+  <li><b>🎯 fix tracking</b>: when a player of the annotation is followed wrongly, go to that picture, press it and
+  click where he really is – he is followed again from there.</li>
+  <li><b>⏮ ⏭</b> step through the annotations like slides; <b>📋</b> lists them all.</li>
+</ul>
+<h2 id="annvoice">Annotations by voice or typing <span class="new">3.8</span></h2>
+<p>Say or type them – the player is found by the squad number of his track (✎ in the Track tab, or
+<span class="say">this is nine</span>); <span class="say">home</span>, <span class="say">away</span> or a team name
+before a number chooses the team.</p>
+<table class="wrap">
+  <tr><th style="width:44%">Say or type</th><th>Result</th></tr>
+  <tr><td><span class="say">spotlight nine</span>, <span class="say">spotlight away ten</span></td><td>spotlight</td></tr>
+  <tr><td><span class="say">name tag seven</span>, <span class="say">run arrow eleven</span></td><td>tag, run</td></tr>
+  <tr><td><span class="say">distance nine and four</span></td><td>distance between two players</td></tr>
+  <tr><td><span class="say">offside line away</span>, <span class="say">back line home</span></td><td>offside line, back line</td></tr>
+  <tr><td><span class="say">highlight four</span>, <span class="say">ring seven</span>, <span class="say">magnify nine</span>, <span class="say">zoom in on nine</span>, <span class="say">speed eleven</span></td><td>by voice only while the palette is open</td></tr>
+  <tr><td><span class="say">circle nine</span>, <span class="say">circle around nine twelve metres</span></td><td>a circle zone round the player (8 m unless you say the radius) <span class="new">3.8</span></td></tr>
+  <tr><td><span class="say">triangle nine four seven</span></td><td>a triangle between exactly three players <span class="new">3.8</span></td></tr>
+  <tr><td><span class="say">zone between nine four seven and eleven</span>, <span class="say">polygon …</span></td><td>a polygon round three or more players <span class="new">3.8</span></td></tr>
+  <tr><td><span class="say">team shape home</span></td><td>the team's block (needs the calibration) <span class="new">3.8</span></td></tr>
+  <tr><td><span class="say">arrow from nine to four</span></td><td>an arrow between two players <span class="new">3.8</span></td></tr>
+  <tr><td><span class="say">caption Build-up | Spain overload the left</span></td><td>a caption; typed, it keeps your capitals <span class="new">3.8</span></td></tr>
+  <tr><td><span class="say">next annotation</span>, <span class="say">previous annotation</span>, <span class="say">delete annotation</span></td><td>step and delete</td></tr>
+</table>
+<div class="note"><b>Note</b> An annotation said while the video plays starts at the moment you began speaking. Words that
+are one of your codes (for example “run …”) keep tagging while the palette is closed; the new 3.8 words (circle,
+triangle, polygon, zone, team shape, arrow …) are only listened for while the palette is open.</div>
+<h2 id="annvideo">Annotated videos</h2>
+<p><b>🎬</b> in the palette saves the clip IN–OUT (or the time around your annotations) as an MP4 with the
+annotations burnt in, with sound, in 720p or 1080p. In the Playlist export, tick <b>✨ Annotations</b> to have them in
+highlight videos and separate clips. They also appear on the 2D pitch, in the 3D view, in 3D replays and in 📷
+screenshots.</p>
+
+<!-- =============================================================== 10 -->
+<h1 id="views">The 2D pitch and the 3D view</h1>
+<h2 id="view2d">2D pitch</h2>
+<figure class="narrow"><img src="img/pitch2d.jpg"><figcaption>🗺 2D with zones, the offside line and a line of four.</figcaption></figure>
+<p><b>🗺 2D</b> under the video shows the tracked players on a pitch seen from above, with trails, the annotations and
+the part of the pitch that is not in the picture darkened. Choose the size, what to show and the trail length.</p>
+<div class="clear"></div>
+<h2 id="view3d">3D view</h2>
+<figure><img src="img/view3d.jpg"><figcaption>🧊 3D in 3.8: the same graphics as on the video painted on the grass; walls, the pass in the air and the callouts stand up.</figcaption></figure>
+<p><b>🧊 3D</b> shows the tracked players and the ball on a 3D pitch following the video. It needs tracking and a
+calibration.</p>
+<ul>
+  <li><b>Cameras</b>: TV camera (follows the play), Tactical, Top-down, behind either goal, Player view (through the
+  eyes of the selected track), Annotations (frames them) and Free – drag to turn, right-drag or Shift-drag to move,
+  wheel to zoom, double-click the grass to centre there.</li>
+  <li>Show or hide names, trails, the team shape, the team's lines and the tags.</li>
+  <li><b>Quality</b>: Auto, Light (8 GB PCs; the ground graphics are also painted smaller) or High.</li>
+  <li>Point at a figure to see who it is; a click selects that player.</li>
+</ul>
+<h3>The 3D look <span class="new">3.8</span></h3>
+<p>Everything that lies on the grass is painted with the video's own graphics – the striped zones and their sizes,
+rings, bands with the gaps in metres, arrows and their shadows, the offside shade, the team shape – and the painted
+metres turn to face the 3D camera. What stands up is built in 3D: the see-through walls of zones and of the offside
+line, the spotlight's light column, a pass in the air, ghosts and the broadcast name callouts. Captions slide in
+over the 3D picture.</p>
+<h2 id="draw3d">Drawing in 3D <span class="new">3.8</span></h2>
+<figure class="narrow"><img src="img/view3d_draw.jpg"><figcaption>Drawing a triangle in 3D: two corners set, the third follows the mouse.</figcaption></figure>
+<p>With the palette open and a tool chosen, work in the 3D view as on the video:</p>
+<ul>
+  <li>click figures for player tools;</li>
+  <li><b>△ triangle</b>: click three corners on the grass;</li>
+  <li><b>⬠ polygon</b>: click the corners; Enter, or a click near the first corner, finishes; Backspace removes the
+  last corner, Esc starts again;</li>
+  <li><b>✎ free</b>: draw the outline with the mouse held down;</li>
+  <li><b>▭ ○ ◇ ⬡</b>: drag across the grass; arrows by dragging.</li>
+</ul>
+<p>The shape being drawn is shown on the grass with a line to the mouse. Click an annotation to select it.</p>
+<div class="clear"></div>
+<h2 id="replay">3D replays and pictures</h2>
+<p><b>🎬 Replay</b> plays a tag, the last N seconds or any range in 3D from any camera at ¼× to 2× (Space =
+play/pause, Esc = back to the video), or saves it as an MP4 (720p or 1080p) into the project's <code>clips</code>
+folder. 📷 saves a 1920 × 1080 picture into <code>screenshots</code>.</p>
+<div class="note"><b>Note</b> Faded players are estimated between tracked points. Heights, body turn and ball height are
+not measured – the 3D view is a visualisation, not a measurement.</div>
+
+<!-- =============================================================== 11 -->
+<h1 id="settings">Settings</h1>
+<figure><img src="img/settings_codes.jpg"><figcaption>Settings → Codes.</figcaption></figure>
+<table class="wrap">
+  <tr><th style="width:22%">Tab</th><th>What you set</th></tr>
+  <tr><td>Codes</td><td>every code: name, category, event or phase, key, what to say, possible outcomes, default outcome, lead and lag (clip seconds), end location, colour</td></tr>
+  <tr><td>Players</td><td>squads of both teams: number, name, position, what to say, key; paste from Excel</td></tr>
+  <tr><td>Outcomes</td><td>Successful, Won, On Target …: positive or negative, what to say, key</td></tr>
+  <tr><td>Labels</td><td>label groups such as Zone and Side, with their labels</td></tr>
+  <tr><td>Voice commands</td><td>your own whole phrases, the “same player” words and a test box</td></tr>
+  <tr><td>KPIs</td><td>targets for the Stats tab and the report</td></tr>
+  <tr><td>Templates</td><td>ready code windows (own team match, opposition analysis, training) and your own; import / export</td></tr>
+  <tr><td>General</td><td>voice and key offsets, push-to-talk, voice strictness, beep, location, auto Zone / Side, update check, freeze and title times, XML rows</td></tr>
+</table>
+<div class="row"><figure><img src="img/settings_players.jpg"><figcaption>Players.</figcaption></figure>
+<figure><img src="img/settings_general.jpg"><figcaption>General.</figcaption></figure></div>
+
+<!-- =============================================================== 12 -->
+<h1 id="keys">Quick reference</h1>
+<h2 id="keyboard">Keyboard</h2>
+<div class="cols">
+<table>
+  <tr><th>Key</th><th>Action</th></tr>
+  <tr><td><kbd>Space</kbd></td><td>play / pause</td></tr>
+  <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>5 s back / forward (<kbd>Shift</kbd> 1 s)</td></tr>
+  <tr><td><kbd>,</kbd> <kbd>.</kbd></td><td>one frame back / forward</td></tr>
+  <tr><td><kbd>F9</kbd></td><td>voice on / off</td></tr>
+  <tr><td><kbd>F8</kbd></td><td>tracking mode</td></tr>
+  <tr><td><kbd>Tab</kbd></td><td>next track (tracking mode)</td></tr>
+  <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>clip IN / OUT</td></tr>
+  <tr><td><kbd>/</kbd></td><td>type a command</td></tr>
+</table>
+<table>
+  <tr><th>Key</th><th>Action</th></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td><td>undo / redo</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>save the project</td></tr>
+  <tr><td>letters, digits</td><td>code, player, outcome keys</td></tr>
+  <tr><td><kbd>Delete</kbd></td><td>delete the selected annotation / point</td></tr>
+  <tr><td><kbd>Enter</kbd></td><td>finish a line or polygon</td></tr>
+  <tr><td><kbd>Backspace</kbd></td><td>take back a polygon corner</td></tr>
+  <tr><td><kbd>Esc</kbd></td><td>stop following, deselect, close</td></tr>
+  <tr><td>Right <kbd>Ctrl</kbd></td><td>push-to-talk (if on)</td></tr>
+</table>
+</div>
+<h2 id="voiceref">Voice, at a glance</h2>
+<table class="wrap">
+  <tr><th style="width:34%">Kind</th><th>Examples</th></tr>
+  <tr><td>Tag</td><td><span class="say">nine shot on target</span> · <span class="say">left back cross successful</span> · <span class="say">same player dribble</span></td></tr>
+  <tr><td>Phase</td><td><span class="say">high press start</span> · <span class="say">high press stop</span></td></tr>
+  <tr><td>Control</td><td><span class="say">undo</span> · <span class="say">pause</span> · <span class="say">play</span> · <span class="say">rewind</span></td></tr>
+  <tr><td>Tracking</td><td><span class="say">this is nine</span> (selected track)</td></tr>
+  <tr><td>Annotation</td><td><span class="say">spotlight nine</span> · <span class="say">distance nine and four</span> · <span class="say">offside line away</span> · <span class="say">triangle nine four seven</span> · <span class="say">circle nine</span> · <span class="say">team shape home</span></td></tr>
+</table>
+
+<!-- =============================================================== 13 -->
+<h1 id="trouble">Troubleshooting</h1>
+<table class="wrap">
+  <tr><th style="width:34%">Problem</th><th>What to do</th></tr>
+  <tr><td>The voice hears nothing</td><td>Check Windows microphone access (see <a href="#install">Install</a>), the 🎤 state under the video and the Voice log. Use a headset.</td></tr>
+  <tr><td>Wrong words are heard</td><td>Add the misheard word to the item's “Say” box; raise “Voice matching strictness” if wrong tags appear, lower it if nothing is matched.</td></tr>
+  <tr><td>The video does not open</td><td>The app converts it once to MP4 – wait for the bar. Very old codecs may need converting with another tool.</td></tr>
+  <tr><td>Players missing after AI</td><td>Choose the Accurate model or “Look closer at far-away players”, analyse wide camera parts only, and calibrate first.</td></tr>
+  <tr><td>A track jumps to another player</td><td>✂ Split it there, or ⇆ Swap with… when two players crossed.</td></tr>
+  <tr><td>Annotations in the wrong place</td><td>Check the calibration at that moment (Track tab shows its error) and add one there.</td></tr>
+  <tr><td>3D is slow</td><td>Choose quality Light; close other programs; a smaller 3D panel size helps.</td></tr>
+  <tr><td>Something else went wrong</td><td>Help tab → 📂 Open the log folder or 📋 Copy diagnostic report and send it.</td></tr>
+</table>
+<figure class="half"><img src="img/help.jpg"><figcaption>The Help tab: troubleshooting, this guide, the keyboard and your codes.</figcaption></figure>
+</main>
+</body></html>

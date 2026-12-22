@@ -130,7 +130,7 @@ async function exportVideo(mode) {
   const job = PL.job = { cancel: false };
   try {
     const xmode = mode === 'player' ? 'separate' : mode;
-    const defaultName = (videoInfo.name || 'match').replace(/\.[^.]+$/, '') + ' - ' + [...new Set(clips.map(c => c.code))].join('+').replace(/[\\/:*?"<>|]/g, '') + '.mp4';
+    const defaultName = inProj('clips', (videoInfo.name || 'match').replace(/\.[^.]+$/, '') + ' - ' + [...new Set(clips.map(c => c.code))].join('+') + '.mp4');
     // 3.3: the annotations are drawn into the clips – first where to save, then the annotation layers, then the cut
     const spans = clips.map(c => wantAnn ? annSpan(Math.max(0, c.start), c.end) : null);
     const layers = [];

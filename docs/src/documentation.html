@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>TACTIQ ANALYST – Documentation</title>
+<link rel="stylesheet" href="book.css"><script src="book.js"></script>
+<style>.muted{color:var(--muted);font-weight:500}h4 code{font-size:8.6pt}</style></head>
+<body>
+<section class="cover">
+  <svg class="pitch" viewBox="0 0 210 297" preserveAspectRatio="none">
+    <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e1217"/><stop offset=".6" stop-color="#101820"/><stop offset="1" stop-color="#0c1d2c"/></linearGradient></defs>
+    <rect width="210" height="297" fill="url(#g)"/>
+    <g fill="none" stroke="#3ea6ff" stroke-opacity=".16" stroke-width=".4">
+      <rect x="20" y="170" width="170" height="110"/><path d="M105 170 V280"/><circle cx="105" cy="225" r="15"/>
+      <rect x="20" y="198" width="26" height="54"/><rect x="164" y="198" width="26" height="54"/>
+    </g>
+    <g stroke="#ffd23b" stroke-width=".8" fill="#ffd23b" fill-opacity=".12"><path d="M70 212 L92 196 L98 232 Z"/></g>
+    <g stroke="#3ef0ff" stroke-width=".8" fill="none"><circle cx="128" cy="236" r="9"/></g>
+  </svg>
+  <div class="title">
+    <div class="brand">TACTIQ <span>ANALYST</span></div>
+    <div class="book">Documentation<small>How the app works: files, formats, engines, settings and reference tables</small></div>
+    <div class="bar"><i style="background:#3ea6ff"></i><i style="background:#ffd23b"></i><i style="background:#ff9f1a"></i><i style="background:#2ecc71"></i><i style="background:#ff5a5f"></i></div>
+  </div>
+  <div class="ver">Version <b data-version>3.8.0</b> · for analysts who want the details, and for whoever builds the next version</div>
+</section>
+
+<nav class="toc"><h1 style="border:0">Contents</h1><ol class="top"></ol></nav>
+
+<main>
+<span class="mark">tqbodystart</span>
+
+<!-- =============================================================== -->
+<h1 id="about">About this document</h1>
+<p class="lead">The <b>User Guide</b> explains how to work with TACTIQ ANALYST. This <b>Documentation</b> explains how it
+works: where it keeps its files, what is in a project, how voice, tracking, calibration, annotations and the 3D view
+are computed, every default setting and option, the export formats, and how the app is built and tested.</p>
+<p>The reference tables (default codes, settings, annotation types and options, voice grammar) are read out of the
+running app by <code>tools/docs/dump-ref.js</code>, so they match the code of version <span data-version>3.8.0</span>.
+The sources of both manuals are in the repository under <code>docs/src</code>; chapter
+<a href="#build">Build, test and release</a> says how to rebuild them.</p>
+<h2 id="names">Names</h2>
+<p>The app was called <b>VoiceTag</b> until 2.0; some internal names keep it: the settings folder
+<code>%APPDATA%\VoiceTag</code>, the application id <code>com.voicetag.app</code>, the <code>app://voicetag</code>
+protocol and the repository <code>voicetag</code>. Project files say <code>"app": "VoiceTag", "product": "TACTIQ ANALYST"</code>.</p>
+
+<!-- =============================================================== -->
+<h1 id="files">Installation and files</h1>
+<h2 id="installdir">What is installed</h2>
+<table class="wrap">
+  <tr><th style="width:36%">Where</th><th>What</th></tr>
+  <tr><td>Install folder (chosen in the installer; default per user)</td><td><code>TACTIQ ANALYST.exe</code> (Electron 44), <code>resources/app.asar</code> (the app), <code>resources/app.asar.unpacked</code> (ffmpeg, ONNX Runtime, the AI engine scripts)</td></tr>
+  <tr><td><code>resources/model/model.tar.gz</code></td><td>the offline speech model (Vosk small English)</td></tr>
+  <tr><td><code>resources/ai-models/*.onnx</code></td><td>the detection models (YOLO11n, YOLO11s, YOLO11n 640×384 for following)</td></tr>
+  <tr><td><code>resources/docs/*.pdf</code></td><td>the User Guide and this Documentation (Help tab) <span class="new">3.8</span></td></tr>
+</table>
+<h2 id="userdata">The settings folder</h2>
+<p>Everything that is not part of a project lives in <code>%APPDATA%\VoiceTag</code>:</p>
+<table class="wrap">
+  <tr><th style="width:36%">Item</th><th>What</th></tr>
+  <tr><td>Local Storage (inside the folder)</td><td>settings <code>vt_config3</code>, recent projects <code>tq_recent</code> (40), season library <code>vt_library</code>, your templates <code>vt_templates</code>, window and panel preferences</td></tr>
+  <tr><td><code>logs/</code></td><td>the log files (Help → 📂 Open the log folder)</td></tr>
+  <tr><td><code>converted/</code></td><td>MP4 copies of videos Windows cannot play directly (reused)</td></tr>
+  <tr><td>recovery files</td><td>unsaved work written every few seconds; offered at the next start after a crash</td></tr>
+  <tr><td><code>running.lock</code></td><td>marks a running app; left behind after a crash, it triggers the recovery question</td></tr>
+</table>
+<h2 id="projfolder">A project folder</h2>
+<p>A project is a folder with <code>project.tactiq</code> and the sub-folders <code>videos</code>, <code>clips</code>,
+<code>tracking_data</code>, <code>calibration</code>, <code>reports</code>, <code>screenshots</code> and
+<code>backups</code>. The project file is written every minute (autosave) and on <kbd>Ctrl</kbd>+<kbd>S</kbd>; a copy goes
+to <code>backups/</code> at most every 10 minutes. Save dialogs for reports and exports start in <code>reports/</code>,
+playlist videos and 3D / annotated videos in <code>clips/</code>, pictures go straight to <code>screenshots/</code> and
+tracking exports to <code>tracking_data/</code>.</p>
+
+<!-- =============================================================== -->
+<h1 id="arch">Architecture</h1>
+<p>TACTIQ ANALYST is an Electron application: a <b>main process</b> (Node.js) that owns files, dialogs, ffmpeg and the
+AI engine, and one <b>window</b> (Chromium) that is the whole user interface. They talk only through the bridge in
+<code>preload.js</code>.</p>
+<h2 id="processes">Processes</h2>
+<table class="wrap">
+  <tr><th style="width:26%">Process</th><th>Job</th></tr>
+  <tr><td>Main (<code>main.js</code>)</td><td>window, <code>app://voicetag</code> protocol (serves the app and, with byte ranges, the video files), dialogs, project files, backups and recovery, logs, update check, PDF printing, video conversion and export (via <code>exporter.js</code>), frame pipeline for annotated / 3D videos</td></tr>
+  <tr><td>Window (<code>renderer/</code>)</td><td>everything you see: video, tagging, voice (Vosk in WebAssembly), tracking editor, annotations, 2D and 3D views, statistics, reports</td></tr>
+  <tr><td>AI worker (<code>engine/worker.js</code>)</td><td>an Electron utility process: decodes frames with ffmpeg, runs YOLO with ONNX Runtime on the CPU, tracks, measures the camera movement; also used for 🎯 following and the boxes on the players</td></tr>
+  <tr><td>ffmpeg</td><td>conversion, clip export, frame decoding, encoding of annotated and 3D videos</td></tr>
+</table>
+<h2 id="security">Security</h2>
+<ul>
+  <li>The window runs with <code>contextIsolation</code>, <code>sandbox</code> and no Node.js integration; it can only use the functions <code>preload.js</code> exposes.</li>
+  <li>A Content-Security-Policy allows only the app's own files, <code>blob:</code> and <code>data:</code>. <code>'unsafe-eval'</code> and <code>'wasm-unsafe-eval'</code> are needed by the offline speech engine.</li>
+  <li>The PDF report is printed in a separate sandboxed window with JavaScript switched off.</li>
+  <li>Video export only accepts annotation layers that this app run made itself (temp files are checked and deleted).</li>
+  <li>The only network request is the optional daily version check against the GitHub releases of the repository.</li>
+</ul>
+<h2 id="sources">Source files</h2>
+<table class="wrap">
+  <tr><th style="width:26%">File</th><th>What it does</th></tr>
+  <tr><td><code>main.js</code></td><td>Electron main process (see above)</td></tr>
+  <tr><td><code>preload.js</code></td><td>the bridge: about 70 functions such as <code>saveFile</code>, <code>exportClips</code>, <code>aiAnalyse</code>, <code>aiFollow</code>, <code>v3dBegin/Frame/End</code>, <code>openManual</code></td></tr>
+  <tr><td><code>exporter.js</code></td><td>ffmpeg: clip export with title cards, captions, freeze-frame drawings and annotation layers; import conversion</td></tr>
+  <tr><td><code>engine/detect.js</code></td><td>frame decoding (ffmpeg) and YOLO detection (ONNX Runtime)</td></tr>
+  <tr><td><code>engine/track.js</code></td><td>multi-player tracker (Kalman filter on the foot point, camera motion removed, Hungarian assignment)</td></tr>
+  <tr><td><code>engine/camera.js</code></td><td>camera pan / tilt / zoom between frames and camera cuts</td></tr>
+  <tr><td><code>engine/worker.js</code></td><td>the AI background process: analyse, scan shots, follow, detect one picture</td></tr>
+  <tr><td><code>renderer/core.js</code></td><td>helpers, settings model and defaults, voice-command matching</td></tr>
+  <tr><td><code>renderer/app.js</code></td><td>video, tagging, voice, code window, events, timeline, keyboard, help</td></tr>
+  <tr><td><code>renderer/draw.js</code></td><td>freeze-frame drawings</td></tr>
+  <tr><td><code>renderer/match.js</code></td><td>match info, periods, squad, substitutions, minutes, live sync, player import</td></tr>
+  <tr><td><code>renderer/playlist.js</code>, <code>clips.js</code></td><td>playlist and video export; tag editor and saved clips</td></tr>
+  <tr><td><code>renderer/analysis.js</code></td><td>stats, KPIs, maps, PDF report, season database</td></tr>
+  <tr><td><code>renderer/io.js</code></td><td>CSV / XML / Excel / JSON, project open and save, XML import, templates</td></tr>
+  <tr><td><code>renderer/settings.js</code>, <code>project.js</code></td><td>settings window; dashboard, project folders, autosave, backups, recovery</td></tr>
+  <tr><td><code>renderer/tracking.js</code></td><td>tracks, keyframes, interpolation, pitch calibration</td></tr>
+  <tr><td><code>renderer/ai.js</code>, <code>roles.js</code>, <code>ball.js</code></td><td>AI dialogs and import; who is who; ball tools</td></tr>
+  <tr><td><code>renderer/editor.js</code>, <code>follow.js</code>, <code>pick.js</code>, <code>shots.js</code></td><td>tracking corrections; 🎯 follow; 👥 boxes on the players; camera shots of TV footage</td></tr>
+  <tr><td><code>renderer/positions.js</code></td><td>2D analytics (team shape, distance, speed)</td></tr>
+  <tr><td><code>renderer/annotate.js</code></td><td>annotations: palette, drawing, selection, editing, voice, video export</td></tr>
+  <tr><td><code>renderer/annfx.js</code></td><td>⚙ style options and panel, 2D drawing of annotations</td></tr>
+  <tr><td><code>renderer/annrender.js</code></td><td>the ground renderer: pitch metres through the calibration, player keying</td></tr>
+  <tr><td><code>renderer/annpaint.js</code></td><td>how every annotation looks (broadcast style)</td></tr>
+  <tr><td><code>renderer/annotate3d.js</code></td><td>annotations in the 3D view (3.8: painted ground picture + standing parts)</td></tr>
+  <tr><td><code>renderer/view3d.js</code></td><td>the 3D view (three.js), cameras, replays, 3D video and pictures</td></tr>
+</table>
+<p>The window's scripts are classic scripts sharing one global scope, loaded in this order: core, app, draw, match,
+playlist, analysis, io, settings, project, clips, tracking, ai, ball, editor, follow, pick, shots, positions, roles,
+annotate, annfx, annrender, annpaint, annotate3d, view3d. Later files hook into earlier ones through
+<code>HOOKS</code> (render, afterTag, tick, key).</p>
+
+<!-- =============================================================== -->
+<h1 id="format">The project file</h1>
+<p><code>project.tactiq</code> is UTF-8 JSON (format version 4). Older <code>.vtproj</code> files are the same
+structure and open too.</p>
+<pre>{ "app": "VoiceTag", "product": "TACTIQ ANALYST", "version": 4, "appVersion": "3.8.0", "savedAt": "…",
+  "project":  { "info": { name, home, away, homeColor, awayColor, date, competition, venue, matchType, season,
+                          duration, periods, videoSource, analyst, notes, pitchL, pitchW } },
+  "video":    { path, name, size, meta },
+  "match":    { info, periods, squad, subs, … },
+  "config":   { the settings of this match: codes, outcomes, labelGroups, players, customPhrases, kpis, general },
+  "events":   [ tags ],  "nextId": 123,  "curTeam": "Home",
+  "tracking": { tracks, cals, settings, log, camera, shots, cuts, anns },
+  "clips":    [ saved clips ] }</pre>
+<h2 id="fevents">Tags (events)</h2>
+<table class="wrap">
+  <tr><th style="width:28%">Field</th><th>Meaning</th></tr>
+  <tr><td><code>id</code></td><td>number, unique in the project</td></tr>
+  <tr><td><code>codeId</code>, <code>code</code>, <code>type</code></td><td>the code; <code>instant</code> = event, <code>duration</code> = phase</td></tr>
+  <tr><td><code>t</code>, <code>start</code>, <code>end</code></td><td>moment and clip in video seconds</td></tr>
+  <tr><td><code>period</code></td><td>1, 2, ET1 … from the match clock</td></tr>
+  <tr><td><code>team</code>, <code>playerId</code>, <code>num</code>, <code>name</code>, <code>pos</code></td><td>team (Home / Away / Neutral) and player</td></tr>
+  <tr><td><code>outcomeId</code>, <code>outcome</code>, <code>success</code></td><td>outcome; success 1 / 0 / null from the outcome's kind</td></tr>
+  <tr><td><code>labels</code></td><td>{ group name: label name }, e.g. { "Zone": "Final Third" }</td></tr>
+  <tr><td><code>x</code>, <code>y</code>, <code>x2</code>, <code>y2</code></td><td>location (and end) on a 0–100 × 0–100 pitch, own team attacking to the right</td></tr>
+  <tr><td><code>note</code>, <code>drawings</code></td><td>note; freeze-frame drawings (tool, colour, coordinates 0–1)</td></tr>
+  <tr><td><code>source</code>, <code>heard</code></td><td>button, key, voice, typed, live …; what the voice engine heard</td></tr>
+</table>
+<h2 id="ftracks">Tracks and calibrations</h2>
+<table class="wrap">
+  <tr><th style="width:28%">Field</th><th>Meaning</th></tr>
+  <tr><td>track <code>id</code>, <code>kind</code></td><td>player, ball, referee, assistant, other</td></tr>
+  <tr><td><code>team</code>, <code>playerId</code>, <code>label</code>, <code>color</code></td><td>who it is</td></tr>
+  <tr><td><code>points</code></td><td>keyframes { <code>t</code>, <code>x</code>, <code>y</code> (picture 0–1, the feet), <code>src</code> (manual, ai, follow …), <code>vis</code> (visible / occluded / out), confidence }</td></tr>
+  <tr><td><code>interp</code></td><td>in-between positions allowed (short gaps only)</td></tr>
+  <tr><td>calibration <code>t</code>, <code>type</code></td><td>moment; <code>hom</code> (homography) or <code>none</code> (⛔ close-up / replay)</td></tr>
+  <tr><td><code>points</code>, <code>H</code></td><td>clicked landmarks { lm, img, pitch } and the 3×3 homography picture → pitch metres</td></tr>
+  <tr><td><code>camera</code>, <code>shots</code>, <code>cuts</code></td><td>measured camera movement per frame; camera shots and their kind; camera cuts</td></tr>
+</table>
+<h2 id="fanns">Annotations</h2>
+<table class="wrap">
+  <tr><th style="width:28%">Field</th><th>Meaning</th></tr>
+  <tr><td><code>id</code>, <code>type</code></td><td>see the table of types in <a href="#annref">Annotations reference</a></td></tr>
+  <tr><td><code>t0</code>, <code>t1</code></td><td>start and end (video seconds)</td></tr>
+  <tr><td><code>tracks</code>, <code>team</code></td><td>the tracks it follows; the team for offside, back line and team shape</td></tr>
+  <tr><td><code>color</code>, <code>text</code>, <code>opt</code></td><td>colour, text, ⚙ options (only those that differ from the default)</td></tr>
+  <tr><td><code>shape</code>, <code>zone</code>, <code>img</code></td><td>zone shape; a box [x0, y0, x1, y1] in pitch metres, or in the picture (0–1) without a calibration</td></tr>
+  <tr><td><code>poly</code>, <code>ipoly</code></td><td>points of a triangle, polygon or free shape (metres, or picture)</td></tr>
+  <tr><td><code>pts</code></td><td>points of an arrow, ghost or vision target ({ m: [x, y] } metres or { i, t } picture)</td></tr>
+</table>
+
+<!-- =============================================================== -->
+<h1 id="settingsref">Settings and defaults</h1>
+<p>Settings are kept in the settings folder and copied into each project (so a project opens with the codes it was
+tagged with). Templates save and load codes, outcomes, labels, phrases and KPIs (optionally players).</p>
+<h2 id="gen">General settings</h2>
+<!--#include ref/general.html-->
+<h2 id="defcodes">Default codes</h2>
+<p>The built-in template “Own team – match”. A code's <b>lead</b> and <b>lag</b> are the clip seconds before and after
+the moment; events default to 5 / 5 s, phases to 2 / 2 s. Codes with an end location ask for a start and end point.</p>
+<!--#include ref/codes.html-->
+<h2 id="defout">Outcomes, labels and KPIs</h2>
+<!--#include ref/outcomes.html-->
+<!--#include ref/labels.html-->
+<!--#include ref/kpis.html-->
+
+<!-- =============================================================== -->
+<h1 id="voiceref">Voice recognition</h1>
+<p>The speech engine is <b>Vosk</b> (vosk-browser, WebAssembly) with the small English model, running inside the
+window – nothing is sent anywhere. The microphone is opened in mono with echo cancellation, noise suppression and automatic gain.</p>
+<h2 id="grammar">Grammar and matching</h2>
+<ul>
+  <li>With <b>Only listen for my words</b> (default) the engine gets a word list made from your codes, players,
+  outcomes, labels, phrases, the control words, number words and the annotation words. It then only produces those
+  words, which makes it much more accurate.</li>
+  <li>Text (spoken or typed) is normalised: lower case, “centre” → “center”, digits up to 99 → words, filler words
+  (and, the, uh, um, is …) dropped.</li>
+  <li>Each item's “Say” phrases are compared word by word with a Levenshtein distance; <b>strictness</b> (0.72) is the
+  minimum similarity. Players are matched by number, “number nine”, “player nine”, position, name and surname.</li>
+  <li>Phrases from Settings → Voice commands are matched whole and win over the parts.</li>
+  <li>A spoken tag is placed at the start of the phrase minus the reaction offset; with push-to-talk only while the
+  key is held.</li>
+</ul>
+<h2 id="controls">Control words</h2>
+<!--#include ref/controls.html-->
+<h2 id="annsay">Annotation commands</h2>
+<p>Typed or spoken text first goes through the tagging parser; when it is not a tag, it is tried as an annotation
+command. These patterns make an annotation of the player(s) named (numbers of the tracks' squad players; “home”,
+“away”, “us”, “them”, “opposition” or a team name in front chooses the team; “this” = the selected track):</p>
+<!--#include ref/say.html-->
+<p>Added in 3.8 (palette open, or typed): <span class="say">circle (zone) (around | round | on) P [N metres]</span> –
+a circle zone round the player, radius N (default 8 m, at most 60); <span class="say">triangle A B C</span> – exactly
+three players; <span class="say">polygon …</span>, <span class="say">zone (between) …</span> – three or more players,
+the corners ordered round their centre; <span class="say">team shape home | away | team name</span>;
+<span class="say">arrow (from) A to | towards B</span>; <span class="say">caption text</span> (typed text keeps its
+capitals; at most 80 characters). Without a calibration the zones and arrows are placed in the picture.</p>
+<h3>Which words are listened for</h3>
+<!--#include ref/grammar.html-->
+<p>The open-palette words are added only while the palette is open so that the closed-palette grammar stays exactly
+as it was – a bigger grammar made the engine hear tags wrongly in tests (3.5).</p>
+
+<!-- =============================================================== -->
+<h1 id="tagref">Tagging rules</h1>
+<ul>
+  <li><b>Event</b>: clip = moment − lead … moment + lag. The moment is the video time of the click / key, or for
+  voice the start of the phrase minus the voice offset.</li>
+  <li><b>Phase</b>: the first press starts it, the second stops it; the clip runs from start − lead to stop + lag.
+  Spoken: “… start / begin / on” and “… stop / end / finished / off / over / done”.</li>
+  <li><b>Labels and outcomes</b> pressed after a tag go to the latest tag (or the one selected in Events).</li>
+  <li><b>Location</b>: the small pitch is 0–100 in both directions; Zone (thirds) and Side (left, centre, right
+  thirds of the width) are filled from it when <code>autoZone</code> is on.</li>
+  <li><b>Match clock</b>: Kick-off and End period store video times per period; a tag's match time is counted from
+  its period's kick-off (2nd half from 45:00 …).</li>
+  <li><b>Minutes played</b> come from the starting XI, the substitutions and the period times; per-90 = count ÷
+  minutes × 90.</li>
+  <li><b>Live</b> tags use the clock instead of the video. <b>Match → Sync tags to video</b>: pick one tag, move the
+  video to where that moment really happens and press Align – every tag, kick-off and substitution moves by the same
+  amount; or shift everything by a number of seconds.</li>
+</ul>
+
+<!-- =============================================================== -->
+<h1 id="exportref">Export formats</h1>
+<h2 id="csv">CSV and the Excel Events sheet</h2>
+<p>One row per tag, UTF-8 with BOM (Excel opens it directly). Columns: ID, Period, Match time, Code, Type (Event /
+Phase), Video time, Seconds, Clip start (s), Clip end (s), Duration (s), Team, Number, Player name, Position,
+Outcome, Success (1/0), X (0-100), Y (0-100), End X, End Y, one column per label group, Note, Drawings, Source,
+Heard.</p>
+<h2 id="xlsx">Excel workbook</h2>
+<table class="wrap">
+  <tr><th style="width:24%">Sheet</th><th>Columns</th></tr>
+  <tr><td>Events</td><td>as the CSV</td></tr>
+  <tr><td>Player x Code</td><td>Team, Number, Player name, Position, Code, Total, Per 90, Successful, Unsuccessful, Success %</td></tr>
+  <tr><td>Player totals</td><td>Team, Number, Player name, Position, Minutes, Total tags, Per 90, Successful, Unsuccessful, Success %</td></tr>
+  <tr><td>Code totals</td><td>Code, Type, Count, 1st half, 2nd half, Successful, Unsuccessful, Success %, Total time (s), Average time (s)</td></tr>
+  <tr><td>KPIs</td><td>KPI, Team, Target, Actual, Met</td></tr>
+  <tr><td>Substitutions</td><td>Match time, Video time, Off, On</td></tr>
+  <tr><td>Match info</td><td>Home, Opponent, Date, Competition, Venue, Video, Tags</td></tr>
+</table>
+<p>The workbook is written by the app itself (no library): a stored ZIP with the Office Open XML parts.</p>
+<h2 id="xml">XML timeline</h2>
+<p>The Sportscode / Hudl / Nacsport format: <code>&lt;file&gt;&lt;ALL_INSTANCES&gt;</code> with one
+<code>&lt;instance&gt;</code> per tag (ID, start, end, code and labels: Player, Player name, Team, Position, Code,
+Outcome, Period, Match time, Note and your label groups) and <code>&lt;ROWS&gt;</code> with the row colours (16-bit
+RGB). <code>xmlCode</code> chooses the rows: by code (default), by player, or “player – code”. The same format can be
+imported (File → Import XML).</p>
+<h2 id="trackexp">Tracking and positional exports</h2>
+<ul>
+  <li><b>Tracking CSV</b>: one row per track and frame – <code>track_id, kind, team, number, name, label, frame,
+  time_s, match_time, period, img_x, img_y, pitch_x_m, pitch_y_m, source, visibility, calibration_id,
+  ai_confidence</code>.</li>
+  <li><b>Tracking JSON</b>: the tracks with their keyframes, the calibrations and the camera movement.</li>
+  <li><b>Positional CSV</b>: the Positions tab figures for the chosen team and moments.</li>
+  <li><b>JSON</b> (Export menu): the whole project object as above.</li>
+</ul>
+<h2 id="pdf">PDF match report</h2>
+<p>Made from HTML and printed to A4 by Chromium: a header with the teams and the score from the tags, KPIs (target,
+actual, met), team statistics, phases, shot map, passes &amp; crosses, a heat map and a map of all actions, the
+players of each team, substitutions and coaching notes; with tracking also the positional section (team shape,
+average positions, distance and speed, how much of the pitch was visible).</p>
+
+<!-- =============================================================== -->
+<h1 id="videoref">Video export</h1>
+<h2 id="cuts">Cutting clips</h2>
+<ul>
+  <li><b>Fast</b>: stream copy (<code>-c:v copy</code>) – instant, but cuts land on key frames; no title cards,
+  captions, drawings or annotations.</li>
+  <li><b>Accurate</b>: every clip is re-encoded with libx264 (preset veryfast, CRF 20–21, yuv420p) at the exact
+  frames, with AAC sound; then the clips are joined.</li>
+  <li><b>Title card</b>: a still card with the clip name for <code>titleDur</code> seconds. <b>Caption</b>: a bar
+  with the clip name (code, player, outcome) and the match time over the clip. <b>Freeze-frame drawings</b>: the video stops on the drawn picture for
+  <code>freezeDur</code> seconds.</li>
+</ul>
+<h2 id="annlayers">Annotation layers</h2>
+<p>With ✨ Annotations ticked, the app first asks where to save, then draws for every clip only the seconds that have
+annotations into a transparent layer (QuickTime Animation with alpha, at the clip's frame rate, at most 1080 lines).
+ffmpeg then lays the layer over the cut clip (<code>overlay</code>) under the captions. The annotated-video button 🎬
+and the 3D replay MP4 use the same frame pipeline (<code>v3dBegin</code> / <code>v3dFrame</code> /
+<code>v3dEnd</code>): frames go from the window to ffmpeg as raw pictures, with the original sound added. Only one
+frame-pipeline export can run at a time.</p>
+<h2 id="convert">Importing videos</h2>
+<p>A video the window cannot play is converted once to MP4: H.264 is copied into an MP4 container (seconds), anything
+else is re-encoded. Copies are kept in <code>converted/</code> and reused. ffmpeg-static 5.3 is used everywhere.</p>
+
+<!-- =============================================================== -->
+<h1 id="trackref">Tracking engine</h1>
+<h2 id="detect">Detection</h2>
+<table class="wrap">
+  <tr><th style="width:26%">Model</th><th>Use</th></tr>
+  <tr><td>YOLO11n, 1280 × 736</td><td><b>Fast</b> – the default on 8 GB PCs</td></tr>
+  <tr><td>YOLO11s, 1280 × 736</td><td><b>Accurate</b> – finds far-away players better; 16 GB</td></tr>
+  <tr><td>YOLO11n, 640 × 384</td><td>🎯 following one player (a window round him at the video's own resolution) – about 3–4× faster</td></tr>
+</table>
+<p>The models run with ONNX Runtime 1.23 on the CPU. Frames are decoded by ffmpeg at the chosen stride. Weak
+detections (≥ 12 %) may only continue existing tracks. <b>Look closer</b> also gives the far half of the pitch to the
+model at full resolution (about 3× slower; +16 % people per frame on a far camera).</p>
+<h2 id="tracker">The tracker (3.4)</h2>
+<ul>
+  <li>Every player has a Kalman filter on his foot point in which the camera's pan and zoom are taken out.</li>
+  <li>Detections are assigned with the Hungarian method on distance, box size and kit colour (shirt and shorts).
+  Players seen recently are matched first, hidden ones after, against sure detections; weak detections only
+  continue tracks.</li>
+  <li>A hidden player is kept for two seconds, slowed down in the model, and only found again within the distance he
+  can really have run.</li>
+  <li>After the pass, pieces of one player that a longer hide cut apart are joined when the case is clear; foot
+  points are smoothed.</li>
+  <li>Measured on the Spain v England test clips: tracks 81 → 64 (clip 0) and 74 → 64 (clip 4), position jumps
+  94 → 4 and 86 → 6 compared with the 3.3 tracker.</li>
+</ul>
+<h2 id="camera">Camera movement and cuts</h2>
+<p>Each frame pair is matched at 320 × 180 near the expected movement, with zoom and a reference frame; cuts are
+judged on the median block so that a changing advertising board is not a cut. The movement carries a pitch
+calibration along with the camera; between two calibrations both are carried and blended. Carrying stops at camera
+cuts and when the estimated error would exceed 4 m.</p>
+<h2 id="roles">Who is who</h2>
+<p>After an AI run the kit colours are clustered (by hue) and you say which is which team. Inside the calibrated
+pitch: the two team kits are players; a third kit that stays in a penalty area is that end's goalkeeper; black is the
+referee (a REF marker, never a player); people on the touchlines are assistant referees; everyone outside the pitch
+(coaches, substitutes, ball boys, cameramen) is left out or kept as hidden tracks.</p>
+<h2 id="calib">Pitch calibration</h2>
+<p>A calibration is a homography between the picture (0–1) and the pitch in metres (length × width from the project,
+105 × 68 by default), fitted to 4 or more landmarks. The pitch is flat, so every point of the grass maps exactly;
+anything above the grass (heads, the ball in the air) does not. A calibration of type <code>none</code> marks a
+close-up or replay where nothing is placed on the pitch.</p>
+<h2 id="positionsref">Positions: how the figures are made</h2>
+<ul>
+  <li>Only clicked or detected positions are used (no straight-line estimates), smoothed over 1 s and measured every
+  0.4 s; jumps faster than 12 m/s are dropped as tracking errors.</li>
+  <li>High intensity from 5.5 m/s (19.8 km/h), sprints from 7.0 m/s (25.2 km/h).</li>
+  <li>Width and length of the outfield players' block, defensive line height (deepest outfield line from its own
+  goal), distance between the lines and the area of the block (compactness), normalised so that the team attacks to
+  the right.</li>
+  <li>Each figure says on how much data it rests (seconds tracked, share of the pitch visible, players at the edge of
+  the picture).</li>
+</ul>
+
+<!-- =============================================================== -->
+<h1 id="annref">Annotations reference</h1>
+<h2 id="anntypes">Types</h2>
+<!--#include ref/annTypes.html-->
+<h2 id="zshapes">Zone shapes</h2>
+<!--#include ref/zshapes.html-->
+<p>Box shapes (rectangle, circle / oval, diamond, hexagon) store a box and can be switched in ⚙; triangle, polygon
+and free shapes store their points. Free outlines are simplified with Douglas–Peucker (closed outlines are split at
+the farthest point first). Points in the stands (more than 15 m off the pitch) are refused.</p>
+<h2 id="annrender">How they are drawn</h2>
+<ul>
+  <li><b>Ground renderer</b> (<code>annrender.js</code>): everything on the grass is described in pitch metres and
+  projected point by point through the calibration (the inverse homography), so it has exact perspective, widths in
+  metres and stays sharp at any size; long lines are filled as one band; text on the grass is drawn in the local
+  perspective and stands up where the grass is seen very flatly.</li>
+  <li><b>Players in front</b>: where something is drawn, the players are keyed out of the picture and put back on top.</li>
+  <li><b>Look</b> (<code>annpaint.js</code>): flat solid colours, a thin dark edge, a soft shadow; broadcast fonts
+  Michroma, Barlow and Barlow Condensed (SIL OFL 1.1).</li>
+  <li><b>Animation</b>: annotations fade in and out over 0.35 s and draw themselves (edges run round, fills, text
+  pops) while the video plays; paused they are shown complete.</li>
+  <li>Without a calibration everything that follows players is drawn on a flat stand-in for the grass (no metres).</li>
+  <li>Cost per 1080p frame (measured in 3.6/3.7): ring ≈ 10 ms, line ≈ 10 ms, caption ≈ 8 ms, zone ≈ 58 ms with the
+  rest of the picture grey.</li>
+</ul>
+<h2 id="annopts">⚙ options of every type</h2>
+<p>Only the options that differ from their default are stored in <code>opt</code>.</p>
+<!--#include ref/annOpts.html-->
+
+<!-- =============================================================== -->
+<h1 id="v3ref">The 3D view</h1>
+<p>The 3D view is drawn with three.js (WebGL). It uses the same pitch positions as the 2D view, so it needs tracking
+and a calibration. It only draws when something changes (0 frames per second when idle).</p>
+<h2 id="v3cams">Cameras and quality</h2>
+<ul>
+  <li>Cameras: TV camera (follows the play), Tactical, Top-down, behind either goal, Player view, Annotations (frames
+  the annotations of the moment) and Free.</li>
+  <li>Quality <b>Light</b> renders at device pixel ratio 1; <b>Auto</b> chooses Light on PCs with 10 GB or less or with
+  2 or fewer processor threads.</li>
+</ul>
+<h2 id="v3look">Annotations in 3D (3.8)</h2>
+<p>Since 3.8 the 3D view uses the video's own painters for everything that lies on the grass:</p>
+<ol>
+  <li>The area the annotations cover (in 4 m steps, at most the pitch ± 12 m) gets a top-down picture with
+  <i>ppm</i> = 2048 ÷ the longer side pixels per metre (1280 in quality Light; between 6 and 36).</li>
+  <li>A top-down homography maps pitch metres onto that picture; the ground renderer then paints every annotation
+  exactly as on the video – zones with their sizes, rings, bands and painted metres, arrows and their shadow lines,
+  the offside shade, the team shape. Painted letters are turned to face the 3D camera.</li>
+  <li>The picture is laid on the grass as one texture (a little above it, drawn after the pitch lines).</li>
+  <li>The parts that stand up are three.js objects that follow the tracks: zone walls with a white top edge and posts,
+  the offside wall, the spotlight's light column, a pass in the air (tube and cone), ghosts, and broadcast callouts
+  (name, speed, back line, ring markers). Captions are drawn over the 3D picture.</li>
+  <li>Clicking: standing parts are hit with a ray; on the grass the click point is turned into texture pixels and
+  tested against the same hit shapes as on the video.</li>
+</ol>
+<p>Drawing in 3D: triangle and polygon corners are clicked on the grass (a polygon closes within 1.2 m of its first
+corner or with Enter), free outlines are drawn (a point every 0.4 m, simplified to 0.3 m), the other shapes and arrows
+are dragged.</p>
+<h2 id="v3replay">Replays and pictures</h2>
+<p>🎬 Replay plays a tag, the last N seconds or a range at ¼× to 2×, or records it as MP4 (720p or 1080p, at the frame rate you choose) with
+the frame pipeline. 📷 renders a 1920 × 1080 picture.</p>
+
+<!-- =============================================================== -->
+<h1 id="perf">Performance and memory</h1>
+<table class="wrap">
+  <tr><th style="width:30%">PC</th><th>Recommended choices</th></tr>
+  <tr><td>8 GB</td><td>AI model Fast; analyse in parts (10–15 minutes); 3D quality Light; close the browser while the AI runs</td></tr>
+  <tr><td>16 GB</td><td>AI model Accurate; whole halves; 3D Auto / High</td></tr>
+</table>
+<ul>
+  <li>The AI runs in its own background process (an Electron utility process); the window stays usable.</li>
+  <li>Tracking data is kept per track and only re-serialised when it changed, so saving a 90-minute project with AI
+  tracks stays fast.</li>
+  <li>Annotations are drawn only for the moments they cover; the 3D ground picture is repainted only when the 3D view
+  draws a frame.</li>
+</ul>
+
+<!-- =============================================================== -->
+<h1 id="build">Build, test and release</h1>
+<h2 id="ci">Continuous build</h2>
+<p>The repository is <code>AmartyaDasDip/voicetag</code>. Every push to <code>main</code> runs GitHub Actions:</p>
+<ol>
+  <li><b>Build</b> (<code>build-windows.yml</code>): installs the dependencies, fetches the voice model, builds the
+  NSIS installer with electron-builder 25.</li>
+  <li><b>Smoke test</b> (<code>win-smoke.yml</code>): installs the new installer silently on Windows and runs
+  <code>tests/smoke/smoke.js</code> against the installed app with Playwright – project, voice (a recorded phrase),
+  tagging, exports, report, clips, AI tracking and following, annotations, fonts, zone shapes and the 3D view.</li>
+  <li><b>Release</b>: only when the smoke test passes, a release <code>build-N</code> with the installer is published.</li>
+</ol>
+<p><code>export-models.yml</code> exports YOLO models to ONNX on request (listed in <code>engine/models/MODELS.txt</code>).</p>
+<h2 id="local">Local tests</h2>
+<p>Development runs on Linux with Xvfb. Besides the smoke test (<code>node tests/smoke/smoke.js
+node_modules/electron/dist/electron .</code>), the end-to-end tests in <code>tests/e2e</code> drive the app with
+Playwright: follow (11 checks), AI tracker in the app (8), smoke tracking (4), annotations 3.5 (32), zoom (11), the
+broadcast look (20), zone shapes (28) and 3.8 – voice annotations, 3D look and 3D drawing (19). All 133 checks pass on
+3.8.0.</p>
+<h2 id="docsbuild">Rebuilding these manuals</h2>
+<pre>xvfb-run -a node tools/docs/shots.js [clip.mp4]       # pictures → docs/src/img
+xvfb-run -a node tools/docs/dump-ref.js               # reference tables → docs/src/ref
+xvfb-run -a node_modules/electron/dist/electron --no-sandbox tools/docs/build-docs.js
+                                                      # → docs/*.pdf (contents with page numbers via pdftotext)</pre>
+<p>The PDFs in <code>docs/</code> are packed into the installer (<code>resources/docs</code>) and opened from the
+Help tab.</p>
+
+<!-- =============================================================== -->
+<h1 id="licences">Third-party parts</h1>
+<table class="wrap">
+  <tr><th style="width:30%">Part</th><th>Licence</th></tr>
+  <tr><td>Electron 44</td><td>MIT</td></tr>
+  <tr><td>three.js</td><td>MIT (<code>renderer/vendor/three.LICENSE.txt</code>)</td></tr>
+  <tr><td>vosk-browser, Vosk small English model</td><td>Apache-2.0</td></tr>
+  <tr><td>ONNX Runtime</td><td>MIT</td></tr>
+  <tr><td>YOLO11 models (Ultralytics)</td><td>AGPL-3.0 – this copy of the app is for personal, non-commercial use</td></tr>
+  <tr><td>ffmpeg (ffmpeg-static)</td><td>GPL builds of FFmpeg</td></tr>
+  <tr><td>Michroma, Barlow, Barlow Condensed</td><td>SIL Open Font License 1.1 (<code>renderer/fonts/OFL.txt</code>)</td></tr>
+</table>
+
+<!-- =============================================================== -->
+<h1 id="history">Version history</h1>
+<table class="wrap">
+  <tr><th style="width:13%">Version</th><th>What changed</th></tr>
+  <tr><td><b>3.8.0</b></td><td>3D view with the broadcast look (ground graphics painted by the video's painters, standing walls, columns, passes and callouts, captions); every zone shape drawn in 3D; annotations by voice: circle, triangle, polygon / zone between, team shape, arrow, caption; save dialogs in the project folders; User Guide and Documentation rebuilt and opened from Help; Electron 44.13.3; full app check</td></tr>
+  <tr><td>3.7.0</td><td>zone shapes – circle, triangle, diamond, hexagon, polygon, free – with sizes in metres and a wall; second pass over the graphics</td></tr>
+  <tr><td>3.6.0</td><td>the broadcast look after RT Software's Tactic: new ground renderer, every annotation redrawn, team shape, captions, broadcast fonts</td></tr>
+  <tr><td>3.5.0</td><td>players picked from AI boxes and tracked on the spot; ring, highlight, magnifier, speed, ghost, vision, arrow, zoom; players in front</td></tr>
+  <tr><td>3.4.0</td><td>new AI tracker, camera movement with zoom, 🎯 follow a player from one click, look closer</td></tr>
+  <tr><td>3.3.0</td><td>annotations in the playlist export, said / typed annotations, Electron 44</td></tr>
+  <tr><td>3.2.0</td><td>interactive, better-looking annotations (also in 3D); offside line and back line</td></tr>
+  <tr><td>3.1.0</td><td>who is who on the pitch; animated annotations</td></tr>
+  <tr><td>3.0.0</td><td>production release: fast 90-minute matches, crash recovery, error log, update check, Windows smoke test</td></tr>
+  <tr><td>2.6.0</td><td>3D tactical view</td></tr>
+  <tr><td>2.5.0</td><td>broadcast footage: camera shots, cuts, replays</td></tr>
+  <tr><td>2.4.0</td><td>end-to-end test with the Spain v England clips; calibration that follows the camera</td></tr>
+  <tr><td>2.3.0</td><td>hybrid tracking editor; 2D analytics (Positions)</td></tr>
+  <tr><td>2.2.0</td><td>AI ball tracking</td></tr>
+  <tr><td>2.1.0</td><td>AI player detection and tracking</td></tr>
+  <tr><td>2.0.0</td><td>VoiceTag becomes TACTIQ ANALYST: projects, tag editor, clips, manual tracking</td></tr>
+  <tr><td>1.x</td><td>VoiceTag: voice tagging, code window, match clock, live mode, playlist export, report, season database</td></tr>
+</table>
+</main>
+</body></html>

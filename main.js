@@ -257,7 +257,8 @@ async function askExportTarget(mode, defaultName) {
     const r = await dialog.showSaveDialog(win, { title: 'Save joined video', defaultPath: defaultName || 'clips.mp4', filters: [{ name: 'MP4 video', extensions: ['mp4'] }] });
     return r.canceled || !r.filePath ? null : r.filePath;
   }
-  const r = await dialog.showOpenDialog(win, { title: 'Choose a folder for the clips', properties: ['openDirectory', 'createDirectory'] });
+  const dir = defaultName && path.isAbsolute(defaultName) ? path.dirname(defaultName) : undefined;   // 3.8: start in the project's clips/ folder
+  const r = await dialog.showOpenDialog(win, { title: 'Choose a folder for the clips', defaultPath: dir, properties: ['openDirectory', 'createDirectory'] });
   return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
 }
 // 3.3: with annotations the window first asks where to save, then draws the annotation layers, then exports
@@ -402,6 +403,13 @@ ipcMain.on('log', (e, o) => { if (o && o.msg) logLine(o.level === 'error' ? 'err
 ipcMain.handle('startup-info', async () => ({ crashed: startState.crashed, previous: startState.previous, rendererCrashes: startState.rendererCrashes, logDir: logDir(), userData: app.getPath('userData') }));
 ipcMain.handle('crash-handled', async () => { startState.crashed = false; startState.rendererCrashes = 0; return true; });
 ipcMain.handle('open-log-folder', async () => { fs.mkdirSync(logDir(), { recursive: true }); return shell.openPath(logDir()); });
+// 3.8: the manuals (PDF) – resources/docs in the installed app, docs/ when run from the source folder
+ipcMain.handle('open-manual', async (e, which) => {
+  const name = which === 'docs' ? 'TACTIQ-ANALYST-Documentation.pdf' : 'TACTIQ-ANALYST-User-Guide.pdf';
+  const f = [path.join(process.resourcesPath || '', 'docs', name), path.join(__dirname, 'docs', name)].find(x => { try { return fs.statSync(x).isFile(); } catch (err) { return false; } });
+  if (!f) return 'not found';
+  return shell.openPath(f);
+});
 ipcMain.handle('diagnostics', async () => {
   const os = require('os'); let gpu = {}, gpuInfo = null;
   try { gpu = app.getGPUFeatureStatus(); } catch (e) { /* ignore */ }

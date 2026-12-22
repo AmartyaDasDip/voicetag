@@ -1,7 +1,7 @@
 {
   "name": "voicetag",
   "productName": "TACTIQ ANALYST",
-  "version": "3.7.0",
+  "version": "3.8.0",
   "description": "TACTIQ ANALYST – football video analysis: voice tagging, code window, manual tracking, pitch calibration",
   "main": "main.js",
   "author": "Dumitru Ciprian Lulciuc",
@@ -16,7 +16,7 @@
     "onnxruntime-node": "^1.23.2"
   },
   "devDependencies": {
-    "electron": "44.11.5",
+    "electron": "44.13.3",
     "electron-builder": "25.1.8",
     "playwright-core": "1.56.1"
   },
@@ -39,9 +39,18 @@
       "engine/*.js",
       "!node_modules/onnxruntime-node/bin/napi-v6/linux/**",
       "!node_modules/onnxruntime-node/bin/napi-v6/darwin/**",
-      "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**"
+      "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**",
+      "!node_modules/onnxruntime-node/script/**",
+      "!node_modules/adm-zip/**"
     ],
     "extraResources": [
+      {
+        "from": "docs",
+        "to": "docs",
+        "filter": [
+          "*.pdf"
+        ]
+      },
       {
         "from": "model",
         "to": "model",

@@ -177,7 +177,7 @@ function buildReportHTML() {
 $('#btnReport').onclick = async () => {
   if (!events.length && !(typeof hasPositionalData === 'function' && hasPositionalData())) { toast('No tags or tracking yet', 'bad'); return; }
   const name = [config.general.homeName, 'vs', match.info.opponent || config.general.awayName, match.info.date].filter(Boolean).join(' ') + ' - report.pdf';
-  const p = await api.exportPdf({ html: buildReportHTML(), defaultName: name.replace(/[\\/:*?"<>|]/g, '') });
+  const p = await api.exportPdf({ html: buildReportHTML(), defaultName: inProj('reports', name) });
   if (p) toast('Report saved', 'ok');
 };
 

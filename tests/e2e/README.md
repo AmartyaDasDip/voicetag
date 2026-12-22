@@ -1,0 +1,34 @@
+# Local end-to-end tests (development, Linux + Xvfb)
+
+These drive the real app with Playwright, like the Windows smoke test, but go deeper into one feature each.
+They were lost once with a workspace change (t01–t14), so they now live in the repository.
+
+| Test | Checks | What |
+|---|---|---|
+| t15_follow | 11 | 🎯 follow a player from one click |
+| t16_ai34 | 8 | the 3.4 AI tracker inside the app |
+| t17_smoke_tracking | 4 | the smoke test's tracking step |
+| t18_fx35 | 32 | 3.5 annotations, boxes on the players |
+| t19_zoom | 11 | 🎥 zoom annotation, on screen and in a saved video |
+| t20_look36 | 20 | 3.6 broadcast look |
+| t21_zones37 | 28 | 3.7 zone shapes (mouse-drawn, handles, ⚙, 2D, 3D) |
+| t22_v38 | 19 | 3.8 voice / typed annotations, 3D look, drawing in 3D |
+
+## Setup
+
+```sh
+mkdir -p /tmp/clips /tmp/cal /tmp/look /tmp/e2e
+cp testdata/clips/52_17_build-up_53_15_attacking_0.mp4 /tmp/clips/c0.mp4   # (a 1080p copy of clip 0 was used)
+cp testdata/clips/58_05_build-up_58_54_attacking_4.mp4 /tmp/clips/c4.mp4
+cp tools/docs/clip0-calibration.json /tmp/cal/c0_3.json
+cp tests/e2e/harness.js /tmp/e2e/
+```
+
+## Run
+
+```sh
+cd tests/e2e && TQ_REPO=$PWD/../.. xvfb-run -a node t22_v38.js
+```
+
+Results are appended to `/tmp/e2e/summary.txt`; pictures go to `/tmp/look`.
+The tests `require('./harness')`, so run them from this folder (or from /tmp/e2e with the harness copied there).

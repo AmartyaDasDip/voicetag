@@ -54,6 +54,7 @@ contextBridge.exposeInMainWorld('api', {
   startupInfo: () => ipcRenderer.invoke('startup-info'),
   crashHandled: () => ipcRenderer.invoke('crash-handled'),
   openLogFolder: () => ipcRenderer.invoke('open-log-folder'),
+  openManual: which => ipcRenderer.invoke('open-manual', which),
   diagnostics: () => ipcRenderer.invoke('diagnostics'),
   recoveryWrite: o => ipcRenderer.invoke('recovery-write', o),
   recoveryWriteSync: o => ipcRenderer.sendSync('recovery-write-sync', o),

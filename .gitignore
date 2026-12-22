@@ -3,3 +3,5 @@ dist/
 model/*.tar.gz
 renderer/_*.mp4
 renderer/_*.wmv
+docs/src/_build-*.html
+docs/*.mp4

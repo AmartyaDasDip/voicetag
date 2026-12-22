@@ -56,6 +56,8 @@ function gFrame(G, X, Y) {
   const a = g2s(G, X, Y); if (!a) return null;
   const rr = s2g(G, a[0] + 8, a[1]), uu = s2g(G, a[0], a[1] - 8); if (!rr || !uu) return null;
   const rx = rr[0] - X, ry = rr[1] - Y, rl = Math.hypot(rx, ry) || 1, ux = uu[0] - X, uy = uu[1] - Y, ul = Math.hypot(ux, uy) || 1;
+  // 3.8: a top-down picture for the 3D view reads "right" and "away" from the 3D camera, not from the picture
+  if (G.view) return { s: a, right: G.view.right, up: G.view.up, px: 8 / rl, py: 8 / ul };
   return { s: a, right: [rx / rl, ry / rl], up: [ux / ul, uy / ul], px: 8 / rl, py: 8 / ul };
 }
 // pixels per metre for things standing upright at a ground point (≈ the scale across the picture there)
@@ -273,11 +275,23 @@ function arBegin(W, H, t, frame) {
   R.g = new GroundCtx(R, kx);
   return R;
 }
+// 3.8: a top-down picture of part of the pitch for the 3D view (G maps metres to it). Only what lies on the grass is
+// painted into it; callouts, walls, columns and standing letters go to a scrap layer (the 3D view builds those itself)
+function arBeginTop(G, canvas, t) {
+  const W = canvas.width, H = canvas.height, kx = canvas.getContext('2d');
+  const T = afxLayer('arTopScrap', 4, 4), tx = T.getContext('2d');
+  [kx, tx].forEach(c => { c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; });
+  kx.clearRect(0, 0, W, H);
+  const R = { W, H, t, G, frame: null, K: canvas, T, kx, tx, drawn: [], keyAll: false, focus: null, top: true };
+  R.g = new GroundCtx(R, kx);
+  return R;
+}
 // draw(g) paints in ground units onto the keyed layer (or, with opt.focus, the zone that stays in colour);
 // bounds (ground units) set the scale for minimum line widths and blurs (g.px = one picture pixel there)
 function arGround(R, bounds, draw, opt = {}) {
   const cx = (bounds[0] + bounds[2]) / 2, cy = (bounds[1] + bounds[3]) / 2;
   let g = R.g;
+  if (opt.focus && R.top) return g;   // the 3D view has no picture to turn grey
   if (opt.focus) {
     const F = afxLayer('arFocusMask', R.W, R.H), fx = F.getContext('2d');
     if (!R.focus) { fx.setTransform(1, 0, 0, 1, 0, 0); fx.globalAlpha = 1; fx.clearRect(0, 0, R.W, R.H); }
