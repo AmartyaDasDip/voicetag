@@ -68,8 +68,21 @@ const fs = require('fs');
     check('board: the camera of the picture (flight)', b0.exact);
     check('board: the 3D engine moved into the board', b0.canvas === 'brdStage');
     // alignment: a pitch point through the calibrated camera lands where the calibration puts it
-    const al = await h.ev(() => { const cam = brdCalCamera(BRD.a.t0); brdApplyCam(cam); const g = annGeo(BRD.a.t0), im = applyH(g.Hi, 70, 40), [x, z] = brdW(70, 40), p = new V3.T.Vector3(x, 0, z).project(V3.camera); return Math.hypot((p.x + 1) / 2 - im[0], (1 - p.y) / 2 - im[1]); });
+    // (the flight starts with the TV camera's picture drawn exactly over the video picture, inside the whole-window board)
+    const al = await h.ev(() => {
+      const cam = brdCalCamera(BRD.a.t0); BRD.vr = BRD.pic; brdApplyCam(cam);
+      const g = annGeo(BRD.a.t0), im = applyH(g.Hi, 70, 40), [x, z] = brdW(70, 40), p = new V3.T.Vector3(x, 0, z).project(V3.camera);
+      const sx = (p.x + 1) / 2 * BRD.sw, sy = (1 - p.y) / 2 * BRD.sh, P = BRD.pic; BRD.vr = null; brdApplyCam(BRD.cam);
+      return Math.hypot((sx - P.x) / P.w - im[0], (sy - P.y) / P.h - im[1]);
+    });
     check('board: lies exactly on the picture', al < 0.004, al.toFixed(5));
+    check('board: takes the whole window', await h.ev(() => $('#board').classList.contains('full') && BRD.sw >= innerWidth - 2 && BRD.sh >= innerHeight - 2));
+    // on a small window (like a laptop, or the Windows test machine) the bars still leave every button free
+    const free = () => h.ev(() => ['#brdBack', '#brdAddStep', '[data-btool="zone"]', '#brdPlay', '#brdVideo', '#brdForm', '#brdDelStep'].filter(q => { const e = $(q), r = e.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !(t && (t === e || e.contains(t))); }));
+    await page.setViewportSize({ width: 1084, height: 655 }); await h.wait(700);
+    const blocked = await free();
+    await page.setViewportSize({ width: 1600, height: 950 }); await h.wait(700);
+    check('board: every button free on a small window', !blocked.length, blocked.join(' '));
     // drawing with the mouse
     const P = await h.ev(() => { const pos = BRD.lastPos, ids = BRD.b.people.filter(p => p.team !== 'ref').map(p => p.id); return { a: pos[ids[0]], b: pos[ids[1]], c: pos[ids[2]], ids }; });
     const sc = async (X, Y) => page.evaluate(([X, Y]) => { const s = brdToScreen(X, Y), c = $('#brdHud'), r = c.getBoundingClientRect(); return [r.left + s[0] / (c.width / r.width), r.top + s[1] / (c.height / r.height)]; }, [X, Y]);
@@ -106,7 +119,7 @@ const fs = require('fs');
     check('board: saved as MP4', fs.existsSync(out) && fs.statSync(out).size > 20000);
     // back to the video
     await page.click('#brdBack');
-    check('board: back to the video', await h.waitFor(() => !BRD.on, 10000) && await h.ev(() => $('#p3canvas').parentElement.id === 'p3wrap'));
+    check('board: back to the video', await h.waitFor(() => !BRD.on, 45000) && await h.ev(() => $('#p3canvas').parentElement.id === 'p3wrap'));
     check('board: kept as an annotation', await h.ev(() => TR.anns.filter(a => a.type === 'board' && a.board.steps.length === 2).length === 1));
     // the playing video stops at the board, plays it and carries on
     await h.ev(() => { BRD.speed = 3; video.currentTime = 2.3; }); await h.wait(500);

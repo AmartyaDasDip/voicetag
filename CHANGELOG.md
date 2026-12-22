@@ -12,6 +12,10 @@ players instead of everyone.
   place and turn, checked against it), so the virtual pitch lines and players lie exactly on the picture before the
   flight. The tracked players (and the ball, referee) stand where they were; without tracking both teams start in a
   formation (the squad's starters when the match sheet has them).
+- While it is edited the board takes the whole window: during the flight the picture grows from the video into the
+  window (the TV camera's view is drawn into the video's rectangle, so the start is still exact), and on the way back
+  it shrinks into the picture again. The tool rail and the step box always sit under the top bar, however many rows
+  it takes on a small window; ◀ Back to video stays at the right. Shown during playback it stays on the video.
 - Tools: move (drag players, the ball, the ends and the bend of arrows, zones), pass, run (dashed), dribble (wavy),
   rectangle / circle / free area zones, a line through players, the distance between two players (metres), highlight
   (ring and column of light), text, add a player (Home / Away / referee), delete; seven colours; ⚑ formations
@@ -60,6 +64,8 @@ players instead of everyone.
 
 ### Other
 - three.js bundle rebuilt with bloom, the studio light, rounded boxes and geometry merging (tools/three-entry.js).
+- 3D quality Auto also picks Light when the PC draws 3D without a graphics chip (SwiftShader, llvmpipe, Microsoft
+  Basic Render Driver).
 - Tests: new local E2E t23 (board, chosen players, looks); the Windows smoke test opens a board, saves it as MP4 and
   comes back.
 

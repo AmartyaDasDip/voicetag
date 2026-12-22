@@ -28,7 +28,8 @@ async function v3Load() {
 function v3Light() {
   if (V3.quality === 'light') return true;
   if (V3.quality === 'high') return false;
-  return V3.memGB <= 10 || (navigator.hardwareConcurrency || 4) <= 2;
+  // Auto: the light look on 8 GB PCs, small processors and PCs that draw 3D without a graphics chip
+  return V3.memGB <= 10 || (navigator.hardwareConcurrency || 4) <= 2 || !!V3.softGL;
 }
 function v3Init() {
   const T = V3.T, cv = $('#p3canvas');
@@ -36,6 +37,8 @@ function v3Init() {
   try { gl = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true }); }
   catch (e) { V3.failed = '3D needs graphics acceleration (WebGL), which is not available on this PC: ' + (e && e.message || e); return false; }
   V3.gl = gl;
+  try { const c = gl.getContext(), ext = c.getExtension('WEBGL_debug_renderer_info'); V3.glName = String(ext ? c.getParameter(ext.UNMASKED_RENDERER_WEBGL) : c.getParameter(c.RENDERER)); } catch (e) { V3.glName = ''; }
+  V3.softGL = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(V3.glName);
   gl.setPixelRatio(v3Light() ? 1 : Math.min(window.devicePixelRatio || 1, 2));
   V3.lightNow = v3Light();
   stgRenderer(T, gl, V3.lightNow);

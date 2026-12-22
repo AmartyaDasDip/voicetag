@@ -234,6 +234,9 @@ const step = async (name, fn) => { const t = Date.now(); try { await fn(); } cat
     const info = await h.ev(() => ({ people: BRD.b ? BRD.b.people.length : 0, steps: BRD.b ? BRD.b.steps.length : 0, failed: V3.failed, composer: !!V3.composer, light: V3.lightNow }));
     check('tactic board opens (4.0)', ok && info.people >= 2 && !info.failed, JSON.stringify(info));
     await h.shot('06-board');
+    // the board takes the whole window; on this small screen no bar may cover another's buttons
+    const blocked = await h.ev(() => ['#brdBack', '#brdAddStep', '#brdPlay', '#brdVideo', '[data-btool="zone"]'].filter(q => { const e = document.querySelector(q), r = e.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !(t && (t === e || e.contains(t))); }));
+    check('tactic board fills the window, every button free (4.0)', await h.ev(() => document.querySelector('#board').classList.contains('full')) && !blocked.length, blocked.join(' ') || 'ok');
     await h.ev(() => { const s = BRD.b.steps[0], b = s.pos.ball || [52.5, 34]; s.items.push({ id: 'sm', k: 'arrow', style: 'pass', pts: [b, [b[0] + 15, b[1] - 8]], ctrl: null, who: 'ball', s0: 0, s1: 0, col: '#ffffff' }); brdSave(); brdAddStep(); });
     const f = path.join(OUT, 'board.mp4'); await h.save(f);
     const pr = h.ev(() => brdExport()); await h.wait(800);

@@ -101,21 +101,43 @@ async function brdEngine() {
   return true;
 }
 // the board covers exactly the picture of the video (so the camera flight starts on the picture itself)
-function brdVideoRect() {
-  const wrap = $('#videoWrap').getBoundingClientRect(), vr = video.getBoundingClientRect();
+// the video picture on the screen (viewport px; the video keeps its shape inside its box)
+function brdPicRect() {
+  const vr = video.getBoundingClientRect();
   const vw = video.videoWidth || 16, vh = video.videoHeight || 9, s = Math.min(vr.width / vw, vr.height / vh);
   const w = vw * s, h = vh * s;
-  return { left: vr.left - wrap.left + (vr.width - w) / 2, top: vr.top - wrap.top + (vr.height - h) / 2, width: w, height: h };
+  return { left: vr.left + (vr.width - w) / 2, top: vr.top + (vr.height - h) / 2, width: w, height: h };
 }
+// The board takes the whole window while it is edited (it flies out of the picture and grows to the window), and
+// stays on the video picture while it is shown during playback. BRD.pic is the picture inside the stage: where the
+// flights start and end.
 function brdLayout() {
-  const st = $('#brdStage'); if (!st || !BRD.on) return;
-  const r = hasVideo() ? brdVideoRect() : (() => { const w = $('#videoWrap').getBoundingClientRect(); return { left: 0, top: 0, width: w.width, height: w.height }; })();
+  const st = $('#brdStage'), box = $('#board'); if (!st || !BRD.on) return;
+  const full = !BRD.present; box.classList.toggle('full', full);
+  let r;
+  if (full) r = { left: 0, top: 0, width: box.clientWidth || window.innerWidth, height: box.clientHeight || window.innerHeight };
+  else if (hasVideo()) { const wr = $('#videoWrap').getBoundingClientRect(), p = brdPicRect(); r = { left: p.left - wr.left, top: p.top - wr.top, width: p.width, height: p.height }; }
+  else { const wr = $('#videoWrap').getBoundingClientRect(); r = { left: 0, top: 0, width: wr.width, height: wr.height }; }
   Object.assign(st.style, { left: Math.round(r.left) + 'px', top: Math.round(r.top) + 'px', width: Math.round(r.width) + 'px', height: Math.round(r.height) + 'px' });
   const gl = V3.gl, w = Math.max(64, Math.round(r.width)), h = Math.max(36, Math.round(r.height));
-  gl.setPixelRatio(V3.lightNow ? 1 : Math.min(window.devicePixelRatio || 1, 2)); gl.setSize(w, h, false);
+  // sharp on high-dpi screens, but never more than ~4 million pixels a frame; without a graphics chip (3D drawn by
+  // the processor) at most ~0.7 million, so the whole-window board stays smooth enough
+  gl.setPixelRatio(V3.softGL ? clamp(Math.sqrt(7e5 / (w * h)), 0.5, 1) : V3.lightNow ? 1 : Math.min(window.devicePixelRatio || 1, 2, Math.max(1, Math.sqrt(4.2e6 / (w * h))))); gl.setSize(w, h, false);
   gl.domElement.style.width = w + 'px'; gl.domElement.style.height = h + 'px';
+  BRD.sw = w; BRD.sh = h; BRD.asp = w / h;
+  if (full && hasVideo()) { const p = brdPicRect(), b = box.getBoundingClientRect(); BRD.pic = { x: p.left - b.left - r.left, y: p.top - b.top - r.top, w: p.width, h: p.height }; }
+  else BRD.pic = { x: 0, y: 0, w, h };
   V3.camera.aspect = w / h; V3.camera.updateProjectionMatrix(); v3ComposerSize();
   const hud = $('#brdHud'), dpr = Math.min(window.devicePixelRatio || 1, 2); hud.width = w * dpr; hud.height = h * dpr; hud.style.width = w + 'px'; hud.style.height = h + 'px';
+  brdBars();
+}
+// the tool rail and the selection bar sit under the top bar, however many rows it takes on a narrow window
+function brdBars() {
+  const box = $('#board'), top = box.querySelector('.btop'), rail = box.querySelector('.bleft');
+  if (!top || !rail || BRD.present) return;
+  const y = top.offsetTop + top.offsetHeight + 8;
+  if (BRD.hudTop === y && rail.style.top) return;
+  BRD.hudTop = y; rail.style.top = y + 'px'; rail.style.maxHeight = Math.max(120, box.clientHeight - y - 8) + 'px'; $('#brdSel').style.top = y + 'px';
 }
 // take over the 3D view's renderer and scene: its canvas moves into the board, the tracking figures are hidden
 function brdAttach() {
@@ -143,7 +165,7 @@ function brdDetach() {
 const brdCamState = (pos, quat, fov) => ({ pos: pos.clone(), quat: quat.clone(), fov });
 // a named view of the board as a camera state
 function brdPreset(name) {
-  const T = V3.T, { L, W } = pitchDims(), asp = V3.camera.aspect || 16 / 9;
+  const T = V3.T, { L, W } = pitchDims(), asp = BRD.asp || V3.camera.aspect || 16 / 9;
   let pos, tgt, fov;
   if (name === 'top') {
     const hgt = 210, need = Math.max((W + 12) / 2, (L + 12) / 2 / asp) * (BRD.present || BRD.exporting ? 1.04 : 1.3);
@@ -185,7 +207,7 @@ function brdOrbitState() {
 // (then the board fades in instead of flying out of the picture).
 function brdCalCamera(t) {
   const T = V3.T, g = typeof annGeo === 'function' ? annGeo(t) : null; if (!g || !g.Hi) return null;
-  const { L, W } = pitchDims(), Wp = 1600, Hp = Wp / (V3.camera.aspect || 16 / 9), Hi = g.Hi;
+  const { L, W } = pitchDims(), Wp = 1600, Hp = Wp / (video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9), Hi = g.Hi;
   const h = [Hi[0] * Wp, Hi[1] * Wp, Hi[2] * Wp, Hi[3] * Hp, Hi[4] * Hp, Hi[5] * Hp, Hi[6], Hi[7], Hi[8]];
   const cx = Wp / 2, cy = Hp / 2, col = j => [h[j] - cx * h[6 + j], h[3 + j] - cy * h[6 + j], h[6 + j]];
   const c1 = col(0), c2 = col(1), c3 = col(2);
@@ -254,9 +276,18 @@ function brdRefineCam(st, Hi, asp) {
   return out.pos.y > 0.5 && Math.abs(q[7]) < 0.5 && Math.abs(q[8]) < 0.5 ? out : st;
 }
 function brdApplyCam(s) {
-  const c = V3.camera; c.position.copy(s.pos); c.quaternion.copy(s.quat); c.fov = s.fov; c.updateProjectionMatrix(); c.updateMatrixWorld();
+  const c = V3.camera, R = BRD.vr;
+  c.position.copy(s.pos); c.quaternion.copy(s.quat); c.fov = s.fov; c.aspect = R ? R.w / R.h : (BRD.asp || c.aspect);
+  c.updateProjectionMatrix(); c.updateMatrixWorld();
+  const e = c.projectionMatrix.elements;
   // the lens centre of the TV camera (when it is not the middle of the picture)
-  if (s.off && (s.off[0] || s.off[1])) { const e = c.projectionMatrix.elements; e[8] = -s.off[0]; e[9] = -s.off[1]; c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); }
+  if (s.off && (s.off[0] || s.off[1])) { e[8] = -s.off[0]; e[9] = -s.off[1]; }
+  // during the flights: the camera's picture fills the rectangle R of the stage (the video picture at the start)
+  if (R && BRD.sw && (R.w !== BRD.sw || R.h !== BRD.sh || R.x || R.y)) {
+    const sx = R.w / BRD.sw, sy = R.h / BRD.sh, tx = (R.x + R.w / 2) / BRD.sw * 2 - 1, ty = 1 - (R.y + R.h / 2) / BRD.sh * 2;
+    for (let col = 0; col < 4; col++) { const w = e[col * 4 + 3]; e[col * 4] = sx * e[col * 4] + tx * w; e[col * 4 + 1] = sy * e[col * 4 + 1] + ty * w; }
+  }
+  c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
 }
 function brdLerpCam(a, b, k) { const T = V3.T, ao = a.off || [0, 0], bo = b.off || [0, 0]; void T; return { pos: a.pos.clone().lerp(b.pos, k), quat: a.quat.clone().slerp(b.quat, k), fov: a.fov + (b.fov - a.fov) * k, off: [ao[0] + (bo[0] - ao[0]) * k, ao[1] + (bo[1] - ao[1]) * k] }; }
 // a camera flight: the start goes up and over (no flight through the grass), eased
@@ -309,6 +340,7 @@ async function brdOpen(a, opts = {}) {
   BRD.cam = start || brdLerpCam(brdPreset(brdView()), brdPreset(brdView()), 0);
   if (!start) BRD.cam.pos.multiplyScalar(1.18);
   BRD.morph = { dir: 'in', t: 0, fade: start ? 0.38 : 0.45, fly: start ? 1.55 : 0.8, a: BRD.cam, b: end, exact: !!start };
+  brdMorphRect(0);
   $('#brdStage').style.opacity = '0'; brdUi();
   BRD.last = performance.now();
   if (!BRD.raf) BRD.raf = requestAnimationFrame(brdLoop);
@@ -320,7 +352,7 @@ function brdClose(opts = {}) {
   if (!BRD.on || (BRD.morph && BRD.morph.dir === 'out')) return;
   BRD.playing = false; BRD.pend = null; BRD.drag = null;
   const back = brdCalCamera(BRD.a.t0);
-  BRD.morph = { dir: 'out', t: 0, fade: back ? 0.4 : 0.35, fly: back ? 1.25 : 0.01, a: BRD.cam, b: back || BRD.cam, exact: !!back, then: opts.then || null };
+  BRD.morph = { dir: 'out', t: 0, fade: back ? 0.4 : 0.35, fly: back ? 1.25 : (BRD.present ? 0.01 : 0.55), a: BRD.cam, b: back || BRD.cam, exact: !!back, then: opts.then || null };
   // the people go back to where they stood in the picture
   BRD.step = 0; BRD.tau = 0; BRD.posKey = '';
   brdUi();
@@ -329,7 +361,8 @@ function brdFinish() {
   const m = BRD.morph, then = m && m.then;
   BRD.on = false; BRD.morph = null; cancelAnimationFrame(BRD.raf); BRD.raf = 0;
   brdClearScene();
-  $('#board').classList.add('hidden'); $('#brdStage').style.opacity = '';
+  const box = $('#board'), st = $('#brdStage');
+  box.classList.add('hidden'); box.classList.remove('full'); box.style.background = ''; st.style.opacity = ''; st.style.clipPath = ''; BRD.vr = null;
   brdDetach();
   const present = BRD.present; BRD.present = null;
   if (typeof paintAnnotations === 'function') paintAnnotations();
@@ -686,20 +719,30 @@ function brdLoop(now) {
   brdRender();
   brdHud();
 }
+// g = 0: the board fills the video picture; 1: the whole stage (the window while editing)
+function brdMorphRect(g) {
+  const st = $('#brdStage'), box = $('#board'), P = BRD.pic, W = BRD.sw, H = BRD.sh;
+  if (!P || !W || g >= 1 || (P.w === W && P.h === H && !P.x && !P.y)) { BRD.vr = null; st.style.clipPath = ''; box.style.background = ''; return; }
+  const R = BRD.vr = { x: P.x * (1 - g), y: P.y * (1 - g), w: P.w + (W - P.w) * g, h: P.h + (H - P.h) * g };
+  st.style.clipPath = `inset(${R.y.toFixed(1)}px ${(W - R.x - R.w).toFixed(1)}px ${(H - R.y - R.h).toFixed(1)}px ${R.x.toFixed(1)}px round ${(8 * (1 - g)).toFixed(1)}px)`;
+  box.style.background = `rgba(3,6,11,${(0.94 * g).toFixed(3)})`;
+}
 function brdTick(dt) {
   const m = BRD.morph;
   if (m) {
     m.t += dt;
     const st = $('#brdStage');
     if (m.dir === 'in') {
-      // fade in on the TV camera (the board lies exactly on the picture), then fly up to the board view
+      // fade in on the TV camera (the board lies exactly on the picture), then fly up to the board view while the
+      // picture grows to the whole window
       st.style.opacity = String(clamp(m.t / m.fade, 0, 1));
       const k = clamp((m.t - m.fade * (m.exact ? 1 : 0)) / m.fly, 0, 1);
-      BRD.cam = brdFlight(m.a, m.b, k);
-      if (m.t >= m.fade + m.fly + (m.exact ? m.fade : 0)) { BRD.morph = null; st.style.opacity = '1'; brdUi(); if (BRD.present) brdPlay(true); }
+      BRD.cam = brdFlight(m.a, m.b, k); brdMorphRect(brdEase(clamp(k * 1.2, 0, 1)));
+      if (m.t >= m.fade + m.fly + (m.exact ? m.fade : 0)) { BRD.morph = null; brdMorphRect(1); st.style.opacity = '1'; brdUi(); if (BRD.present) brdPlay(true); }
     } else {
+      // the way back: the window shrinks into the picture while the camera flies into the TV camera, then the video
       const k = clamp(m.t / m.fly, 0, 1);
-      BRD.cam = brdFlight(m.a, m.b, k);
+      BRD.cam = brdFlight(m.a, m.b, k); brdMorphRect(1 - brdEase(clamp(k * 1.2, 0, 1)));
       st.style.opacity = String(1 - clamp((m.t - m.fly) / m.fade, 0, 1));
       if (m.t >= m.fly + m.fade) { brdFinish(); return; }
     }
@@ -744,7 +787,7 @@ function brdHud() {
   const label = `STEP ${w.k + 1} / ${st.length}`, sub = BRD.b.name || 'Tactic board';
   x.font = `700 ${Math.round(fs * 1.25)}px "TQ Barlow Condensed", "Arial Narrow", sans-serif`; const tw = x.measureText(label).width;
   x.font = `500 ${Math.round(fs * 0.9)}px "TQ Barlow", "Segoe UI", sans-serif`; const sw = x.measureText(sub).width;
-  const bw = Math.max(tw, sw) + fs * 2.2, bh = fs * 3.3, X0 = BRD.present || BRD.exporting ? fs * 0.9 : W - bw - fs * 0.9, Y0 = BRD.present || BRD.exporting ? fs * 0.9 : Math.min(H * 0.3, 62 * dpr);
+  const bw = Math.max(tw, sw) + fs * 2.2, bh = fs * 3.3, X0 = BRD.present || BRD.exporting ? fs * 0.9 : W - bw - fs * 0.9, Y0 = BRD.present || BRD.exporting ? fs * 0.9 : Math.max(fs * 0.9, (BRD.hudTop || 58) * dpr);
   const g = x.createLinearGradient(0, Y0, 0, Y0 + bh); g.addColorStop(0, 'rgba(22,30,44,0.9)'); g.addColorStop(1, 'rgba(8,11,17,0.92)');
   x.fillStyle = g; x.fillRect(X0, Y0, bw, bh); x.fillStyle = '#3ef0ff'; x.fillRect(X0, Y0, fs * 0.35, bh);
   x.fillStyle = 'rgba(62,240,255,0.85)'; x.fillRect(X0, Y0 + bh - 3 * dpr, bw * ((w.k + (w.u < 1 ? w.u : 1)) / Math.max(1, st.length)), 3 * dpr);
@@ -1029,6 +1072,7 @@ async function brdExport() {
   let res = null;
   try {
     gl.setPixelRatio(1); gl.setSize(o.w, o.h, false); V3.camera.aspect = o.w / o.h; V3.camera.updateProjectionMatrix(); v3ComposerSize();
+    BRD.sw = o.w; BRD.sh = o.h; BRD.asp = o.w / o.h; BRD.vr = null;
     const hud = $('#brdHud'), hw = hud.width, hh = hud.height; hud.width = o.w; hud.height = o.h;
     BRD.cam = brdPreset(brdView()); if (BRD.orbit) BRD.cam = brdOrbitState();
     BRD.playing = true; BRD.tau = 0; BRD.people.forEach(p => { p.last = null; });
@@ -1128,6 +1172,7 @@ function brdStepsUi() {
     BRD.orbit.r = clamp(BRD.orbit.r * Math.pow(1.0012, e.deltaY), 6, 260);
   }, { passive: false });
   new ResizeObserver(() => { if (BRD.on && !BRD.exporting) brdLayout(); }).observe($('#videoWrap'));
+  window.addEventListener('resize', () => { if (BRD.on && !BRD.exporting) brdLayout(); });
   // the buttons that open it
   const ob = $('#btnBoard'); if (ob) ob.onclick = () => brdOpenHere();
   const ab = $('#annBoard'); if (ab) ab.onclick = () => brdOpenHere();
