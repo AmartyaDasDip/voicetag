@@ -12,6 +12,7 @@
 'use strict';
 const AN_OPEN = '#35e07a', AN_TIGHT = '#ffb020', AN_CUT = '#ff4d4d';
 const AN_STATE_COL = { open: AN_OPEN, tight: AN_TIGHT, cut: AN_CUT };
+const AN_BALL_JUMP = 1.8;   // metres in 0.04 s (45 m/s) – faster than any shot: the tracking jumped
 
 /* ---------------------------------------------------------------- options (⚙) of the new kinds */
 Object.assign(ANN_OPTS, {
@@ -744,6 +745,8 @@ function apBallTrailP(S) {
   let cur = [];
   for (let s = s0; s <= t + 1e-6; s += 0.04) {
     const q = annPos(b, s), p = q ? gpt(G, q) : null;
+    // 4.2.1: a jump faster than a ball flies (a wrong find of the tracking) breaks the trail
+    if (p && cur.length && anD(cur[cur.length - 1].p, p) > AN_BALL_JUMP) { runs.push(cur); cur = []; }
     if (p) cur.push({ s, p }); else if (cur.length) { runs.push(cur); cur = []; }
   }
   if (cur.length) runs.push(cur);
@@ -850,8 +853,12 @@ function annSvgPlus(a, t, al, col) {
     if (annOpt(a, 'hi') === 'halfspaces') [[ys[0], ys[1]], [ys[2], ys[3]]].forEach(([y0, y1]) => { s += `<rect x="0" y="${f2(y0)}" width="${L}" height="${f2(y1 - y0)}" fill="${col}" fill-opacity=".12"/>`; });
   } else if (a.type === 'balltrail') {
     const b = typeof ballTrack === 'function' ? ballTrack() : null; if (!b) return '';
-    const len = Number(annOpt(a, 'len')), P = []; for (let q = len > 0 ? Math.max(a.t0 - 0.5, t - len) : a.t0; q <= t + 1e-6; q += 0.1) { const p = annPos(b, q); if (p && p.m) P.push(p.m); }
-    if (P.length > 1) s += `<polyline points="${pts(P)}" fill="none" stroke="${col}" stroke-width=".5" stroke-linecap="round"/>`;
+    const len = Number(annOpt(a, 'len')), runs = [[]];
+    for (let q = len > 0 ? Math.max(a.t0 - 0.5, t - len) : a.t0; q <= t + 1e-6; q += 0.04) {
+      const p = annPos(b, q), r = runs[runs.length - 1]; if (!p || !p.m) { if (r.length) runs.push([]); continue; }
+      if (r.length && anD(r[r.length - 1], p.m) > AN_BALL_JUMP) runs.push([p.m]); else r.push(p.m);
+    }
+    runs.filter(P => P.length > 1).forEach(P => { s += `<polyline points="${pts(P)}" fill="none" stroke="${col}" stroke-width=".5" stroke-linecap="round"/>`; });
   }
   return s ? `<g opacity="${al}">${s}</g>` : '';
 }

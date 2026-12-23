@@ -138,11 +138,14 @@ function annRunPath(a) {
 /* ---------------------------------------------------------------- team lines (offside line, back line) */
 // which goal a team defends at time t: where its goalkeeper is, otherwise from both teams' average positions
 function annOwnGoal(team, t) {
-  const { L } = pitchDims();
-  const gk = TR.tracks.find(tk => tk.kind === 'player' && tk.team === team && isKeeper(tk) && annPos(tk, t) && annPos(tk, t).m);
+  const { L } = pitchDims(), other = team === 'Home' ? 'Away' : 'Home';
+  const gkOf = tm => TR.tracks.find(tk => tk.kind === 'player' && tk.team === tm && isKeeper(tk) && annPos(tk, t) && annPos(tk, t).m);
+  const gk = gkOf(team);
   if (gk) return annPos(gk, t).m[0] < L / 2 ? 0 : L;
+  // 4.2.1: the other team's goalkeeper tells it too (the two teams never defend the same goal)
+  const og = gkOf(other);
+  if (og) return annPos(og, t).m[0] < L / 2 ? L : 0;
   const m = typeof teamSideMeans === 'function' ? teamSideMeans(t - 8, t + 8) : {};
-  const other = team === 'Home' ? 'Away' : 'Home';
   if (m[team] != null && m[other] != null) return m[team] < m[other] ? 0 : L;
   if (m[team] != null) return m[team] < L / 2 ? 0 : L;
   return 0;

@@ -975,6 +975,7 @@ function renderHelp() {
       <li><b>👁 Vision</b> reworked: a glass cone with a lighter beam, side vision, distance arcs, a light running out from the eye and (⚙) the blind side behind him.</li>
       <li><b>Zones</b>: the shapes are now under the tools with their own title – ▭ rectangle, ▢ rounded box (new), ○ circle / oval, △ triangle, ◇ diamond (rhombus), ⬡ hexagon, ⬠ polygon, ✎ free; a drawn box zone can change shape in ⚙. New ⚙ “Players inside (3 v 2)”: the players of each team inside the zone are counted in a score box over it.</li>
       <li>Say or type: “pressure nine”, “passing options four”, “shot angle ten”, “space control”, “pitch grid”.</li>
+      <li>4.2.1: the ball trail breaks where the tracked ball jumps; with one goalkeeper tracked both teams' directions follow from him.</li>
     </ul>
     <h3>✨ New in 4.1</h3>
     <ul class="small">

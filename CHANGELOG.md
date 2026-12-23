@@ -1,5 +1,13 @@
 # TACTIQ ANALYST – changelog
 
+## 4.2.1 – steadier ball trail, one attacking direction for both teams
+
+- ☄ Ball trail: where the tracked ball jumps faster than a ball can fly (a wrong find of the AI), the trail breaks
+  instead of drawing a long line across the pitch (video and 2D pitch).
+- When only one team's goalkeeper is tracked, the other team's goal is taken as the opposite one (before, both teams
+  could be worked out to defend the same goal) – for the shot angle, pass options, pitch grid, offside and back line.
+  Both found while filming the 4.2 showcase on an AI-tracked clip.
+
 ## 4.2.0 – analysis graphics: scanning, pass options, pressure, cover shadow, space, shot, free kick, grid, timer
 
 Asked for: more graphics like the vision cone – where a player looks, how he scans – and whatever else other analysis

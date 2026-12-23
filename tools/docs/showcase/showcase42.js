@@ -117,6 +117,8 @@ const BN_FONT = fs.readFileSync(path.join(REPO, 'tools', 'docs', 'tutorial-long'
       window.scNear = (m, t, f = () => true) => { let best = null, bd = 1e9; TR.tracks.forEach(tk => { if (tk.kind !== 'player' || (tk.team !== 'Home' && tk.team !== 'Away') || !f(tk)) return; const p = annPos(tk, t); if (!p || !p.m) return; const d = Math.hypot(p.m[0] - m[0], p.m[1] - m[1]); if (d < bd) { bd = d; best = tk; } }); return best; };
       const gk = scNear([97, 35], 3); if (gk && annPos(gk, 3).m[0] > 90) gk.label = 'GK';
       window.scA = (o, i, t0, t1) => Object.assign({ id: 'sc' + i, t0, t1, color: '#ffd23b', text: '' }, o);
+      // the team attacking the right-hand goal (the one in the picture)
+      window.scAtt = t => ['Home', 'Away'].find(tm => anGoal(tm, t).x > 52.5) || 'Home';
     });
 
     // ---- 0: title
@@ -152,26 +154,27 @@ const BN_FONT = fs.readFileSync(path.join(REPO, 'tools', 'docs', 'tutorial-long'
     await scene('space', S0, 4.4, { tag: 'SPACE CONTROL', bn: '🧩 Space: প্রত্যেক খেলোয়াড়ের জায়গা – দুই দলের সীমারেখা সাদা, ওপরে কার কত %', en: 'Space control: every player’s cell, the front line in white, each team’s share' }, `
       TR.anns = [scA({ type: 'space', tracks: [] }, 1, start + 0.15, start + 30)];`);
     await scene('shot', S0, 3.8, { tag: 'SHOT ANGLE', bn: '🥅 Shot: পোস্ট পর্যন্ত কোণ, দূরত্ব – গোলের কতটা খোলা (সবুজ) আর কতটা আটকানো (লাল)', en: 'Shot angle: the angle, the distance – how much of the goal is open (green) or blocked (red)' }, `
-      const gk = TR.tracks.find(tk => tk.label === 'GK'), att = gk ? (gk.team === 'Home' ? 'Away' : 'Home') : 'Home';
-      const all = TR.tracks.filter(tk => tk.kind === 'player' && tk.team === att && annPos(tk, start) && annPos(tk, start).m);
+      const att = scAtt(start);
+      const all = TR.tracks.filter(tk => tk.kind === 'player' && tk.team === att && tk.label !== 'GK' && annPos(tk, start) && annPos(tk, start).m);
       const a = all.sort((p, q) => annPos(q, start).m[0] - annPos(p, start).m[0])[0];
       if (!a) return false;
       TR.anns = [scA({ type: 'shot', tracks: [a.id] }, 1, start + 0.15, start + 30)];`);
     await scene('freekick', 3.0, 4.0, { tag: 'FREE KICK', bn: '🧱 Free kick: ৯.১৫ মিটারের বৃত্ত, দেয়াল, কোণ আর গোলের দূরত্ব', en: 'Free kick: the 9.15 m circle, the wall, the angle and the distance to goal' }, `
       TR.anns = [scA({ type: 'freekick', tracks: [], pt: { m: [84, 40] }, color: '#2f7bff' }, 1, start + 0.15, start + 30)];`);
     await scene('grid', S0, 4.0, { tag: 'PITCH GRID', bn: '▦ Grid: থার্ড, পাঁচটা লেন আর হাফ-স্পেস – নাম মাঠের ওপর লেখা', en: 'Pitch grid: thirds, five lanes and the half-spaces – named on the grass' }, `
-      const gk = TR.tracks.find(tk => tk.label === 'GK'), att = gk ? (gk.team === 'Home' ? 'Away' : 'Home') : 'Home';
-      TR.anns = [scA({ type: 'pitch', tracks: [], team: att }, 1, start + 0.15, start + 30)];`);
+      TR.anns = [scA({ type: 'pitch', tracks: [], team: scAtt(start) }, 1, start + 0.15, start + 30)];`);
     await scene('zones18', S0, 3.0, { tag: '18 ZONES', bn: '▦ ১৮টা জোন – জোন ১৪ আলোকিত', en: 'The 18 zones – zone 14 lit up' }, `
-      const gk = TR.tracks.find(tk => tk.label === 'GK'), att = gk ? (gk.team === 'Home' ? 'Away' : 'Home') : 'Home';
-      TR.anns = [scA({ type: 'pitch', tracks: [], team: att, color: '#3ef0ff', opt: { grid: 'zones18', hi: 'zone14' } }, 1, start + 0.15, start + 30)];`);
+      TR.anns = [scA({ type: 'pitch', tracks: [], team: scAtt(start), color: '#3ef0ff', opt: { grid: 'zones18', hi: 'zone14' } }, 1, start + 0.15, start + 30)];`);
     await scene('timer', S0, 6.2, { tag: 'TIMER', bn: '⏱ Timer: কাউন্টার-প্রেসের ৫ সেকেন্ড – সময় পার হলে লাল', en: 'Timer: the 5-second counter-press – red once it is over' }, `
       const all = TR.tracks.filter(tk => tk.kind === 'player' && (tk.team === 'Home' || tk.team === 'Away') && annPos(tk, start) && annPos(tk, start).m);
       const n = tk => all.filter(o => o.team !== tk.team && Math.hypot(annPos(o, start).m[0] - annPos(tk, start).m[0], annPos(o, start).m[1] - annPos(tk, start).m[1]) < 10).length;
       const a = all.slice().sort((p, q) => n(q) - n(p))[0];
       TR.anns = [scA({ type: 'timer', tracks: [], pos: [0.86, 0.15], text: 'Counter-press' }, 1, start + 0.15, start + 30), scA({ type: 'pressure', tracks: [a.id], opt: { circle: false } }, 2, start + 0.3, start + 30)];`);
     // the ball's trail: the 3 s in which the ball travels furthest (if the AI found it)
-    const bw = await ev(() => { const b = TR.tracks.find(tk => tk.kind === 'ball' && tk.points.length > 20); if (!b) return null; let best = null, bv = 0; for (let s = 0.6; s < 6.2; s += 0.2) { let d = 0, last = null; for (let q = s; q <= s + 3; q += 0.1) { const p = annPos(b, q); if (p && p.m) { if (last) d += Math.hypot(p.m[0] - last[0], p.m[1] - last[1]); last = p.m; } } if (d > bv) { bv = d; best = s; } } return best != null && bv > 8 ? { s: best, d: bv } : null; });
+    // (no jumps of the tracking in it: the trail would break there)
+    const bw = await ev(() => { const b = TR.tracks.find(tk => tk.kind === 'ball' && tk.points.length > 20); if (!b) return null; let best = null, bv = 0;
+      for (let s = 0.6; s < 6.2; s += 0.2) { let d = 0, last = null, ok = true, n = 0; for (let q = s; q <= s + 3; q += 0.04) { const p = annPos(b, q); if (p && p.m) { n++; if (last) { const j = Math.hypot(p.m[0] - last[0], p.m[1] - last[1]); if (j > AN_BALL_JUMP) ok = false; d += j; } last = p.m; } } if (ok && n > 50 && d > bv && d < 70) { bv = d; best = s; } }
+      return best != null && bv > 8 ? { s: best, d: bv } : null; });
     log('ball window', JSON.stringify(bw));
     if (bw) await scene('balltrail', bw.s, 3.2, { tag: 'BALL TRAIL', bn: '☄ Ball trail: বলের পথ জ্বলন্ত রেখায়', en: 'Ball trail: the ball’s path as a glowing comet' }, `
       TR.anns = [scA({ type: 'balltrail', tracks: [], opt: { len: 2 } }, 1, start, start + 30)];`);
