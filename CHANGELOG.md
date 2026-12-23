@@ -1,5 +1,12 @@
 # TACTIQ ANALYST – changelog
 
+## 4.4.1 – the replay bar on one line
+
+- The replay bar was centred with `left: 50%`, which gave it only half the video's width to lay out in, so it broke
+  into two lines even on a big screen; it is now centred between both edges (one line, wraps only when the video
+  area really is narrow).
+- During a live capture the ▶ / ⏸ button under the video shows whether the replay is playing.
+
 ## 4.4.0 – live capture: record and tag a live match
 
 - **🔴 Live → 📹 Record and tag** (and **🔴 Live match** on the start screen; renderer/livecap.js, capture.js): records

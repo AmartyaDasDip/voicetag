@@ -562,6 +562,7 @@ let capTickN = 0;
 HOOKS.tick.push(() => {
   if (!CAP.on && !RP.on) return;
   capTickN++;
+  if (capTickN % 6 === 0) { const pb = $('#btnPlay'), lbl = RP.on && RP.v && !RP.v.paused ? '⏸ Pause' : '▶ Play'; if (pb.textContent !== lbl) pb.textContent = lbl; }   // ▶ / ⏸ show the replay
   if (RP.on) {
     if (capTickN % 6 === 0) { rpTick(); rpRender(); }
     const h = $('#tlRpHead'); if (h && RP.v) h.style.left = (TL_NAME + RP.v.currentTime * tlPps()) + 'px';
