@@ -14,6 +14,8 @@ They were lost once with a workspace change (t01–t14), so they now live in the
 | t21_zones37 | 28 | 3.7 zone shapes (mouse-drawn, handles, ⚙, 2D, 3D) |
 | t22_v38 | 19 | 3.8 voice / typed annotations, 3D look, drawing in 3D |
 | t23_v40 | 25 | 4.0 tactic board (flight from the picture, drawing, steps, 2D, MP4, stop in the video), light look, 3D stadium, chosen players |
+| t24_v42 | 50 | 4.2 analysis graphics (scan, passes, pressure, shadow, space, shot, free kick, grid, timer, ball trail), vision, zone shapes |
+| t25_codewin | 61 | 4.3 code window: template, links (one undo step), labels / players / team, hotkeys and typed codes, edit mode, windows, export / import, pop-out window, panel width, saving |
 
 ## Setup
 

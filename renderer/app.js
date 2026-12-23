@@ -71,13 +71,14 @@ const CamJson = { arr: null, n: -1, json: '[]', get() { const c = typeof TR !== 
 
 /* ---------------------------------------------------------------- UNDO / REDO (session snapshots; unchanged tracks are shared) */
 const History = {
-  past: [], future: [], max: 60,
+  past: [], future: [], max: 60, hold: 0,
   snap() {
     const T = typeof TR !== 'undefined';
     return { light: JSON.stringify({ events, nextId, match, open, curTeam, cals: T ? TR.cals : [], trlog: T ? TR.log || [] : [], shots: T ? TR.shots || [] : [], cuts: T ? TR.cuts || [] : [], anns: T ? TR.anns || [] : [], clips: typeof clips !== 'undefined' ? clips : [] }),
       tracks: T ? TR.tracks.map(tk => TrackJson.json(tk)) : [], camera: CamJson.get() };
   },
-  checkpoint() { this.past.push(this.snap()); if (this.past.length > this.max) this.past.shift(); this.future = []; markDirty(); },
+  // 4.3: hold > 0 – one undo step for several changes (a code window button with its links)
+  checkpoint() { if (this.hold > 0) { markDirty(); return; } this.past.push(this.snap()); if (this.past.length > this.max) this.past.shift(); this.future = []; markDirty(); },
   restore(sn) {
     const o = JSON.parse(sn.light);
     events = o.events; nextId = o.nextId; match = o.match; open = o.open || {}; curTeam = o.curTeam || curTeam;
@@ -493,8 +494,10 @@ function handleParsed(parsed, snapFor, source) {
       const r = toggleDuration(c.code, t, opts, c.mode);
       msgs.push(r.action === 'started' ? '⏺ ' + c.code.name + ' started' : r.action === 'stopped' ? '⏹ ' + c.code.name + ' ' + fmtDur(r.ev.end - r.ev.start)
         : r.action === 'already' ? c.code.name + ' already running' : c.code.name + ' was not running');
+      if (r.action === 'started' && typeof cwAfterCode === 'function') cwAfterCode(c.code, t, msgs);
     } else {
       msgs.push(eventText(tagInstant(c.code, t, opts)));
+      if (typeof cwAfterCode === 'function') cwAfterCode(c.code, t, msgs);
     }
   });
   if (parsed.trailingControl) msgs.push('then ' + parsed.trailingControl);
@@ -682,6 +685,8 @@ $('#pitchIn').addEventListener('click', e => {
 
 /* ---------------------------------------------------------------- CODE WINDOW */
 function renderCodeWindow() {
+  // 4.3: a code window (codehost.js) draws the Code tab; the classic lists below only when it is chosen
+  if (typeof cwRenderDocked === 'function' && cwRenderDocked()) { $('#targetInfo').textContent = targetText(); renderPitchInput(); return; }
   const tg = currentTarget();
   const cur = { player: '', outcome: '', labels: {} };
   if (tg && tg.kind === 'event') { cur.player = tg.ref.playerId; cur.outcome = tg.ref.outcomeId; cur.labels = tg.ref.labels || {}; }
@@ -710,6 +715,7 @@ function renderCodeWindow() {
     html += `<div class="cwsec"><h4>${esc(g.name)}</h4><div class="lgrid">${g.labels.map(l => lbtn('label', g.id + '|' + l.id, l.name, l.hotkey, cur.labels[g.name] === l.name)).join('')}</div></div>`;
   });
   $('#codeWindow').innerHTML = html;
+  if (typeof cwClassicBar === 'function') cwClassicBar();
   $('#targetInfo').textContent = targetText();
   renderPitchInput();
 }
@@ -959,6 +965,15 @@ function renderHelp() {
   $('#tab-help').innerHTML = `
     <p class="muted">TACTIQ ANALYST ${APP_VERSION} · <a href="#" id="lnkUpdates">check for a newer version</a></p>
     <div class="toolbar"><button class="small" id="hlpGuide">📘 User Guide (PDF)</button><button class="small" id="hlpDocs">📗 Documentation (PDF)</button></div>
+    <h3>✨ New in 4.3 – the code window</h3>
+    <ul class="small">
+      <li><b>A code window like Sportscode's</b> in the Code tab: your own layout of big buttons – codes (events and ⏱ phases), outcome / label / player buttons and the team for new tags – in frames with titles. It starts from the <b>football template + your codes</b>: Possession (In / Out of possession), Phases, Set pieces, every event by category, Outcome, your label groups and the home players. A running phase glows with its timer; the labels of the tag they go to are lit.</li>
+      <li><b>Links</b> between buttons work when a button is pressed: <b>⟶ activation</b> (High press also starts Out of possession), <b>⟷ exclusive</b> (In possession stops Out of possession and the other way round), <b>⊣ deactivation</b> (Out of possession stops Build-up). The template comes with the usual football links. A press with all its links is one Ctrl+Z; labels still go to the button pressed. Hotkeys and voice / typed codes work the links too.</li>
+      <li><b>✎ Edit</b> (Ctrl+E): drag buttons, resize them from the corner, snap to the grid, select several (drag across the empty space, Shift+click), align / spread / colour them, ＋ Code / ＋ Label (from your codes and labels, or make a new one right there), ＋ Text, ＋ Frame, the links (choose the kind, click one button, then the other), Ctrl+Z / Ctrl+Y, Ctrl+C / Ctrl+V, Ctrl+D, Delete. On the right: the properties of what is selected and its links.</li>
+      <li><b>Several windows</b> (⋯): new, from the template, duplicate, rename, delete, ⬇ export / ⬆ import as a <i>.tqcw</i> file (its codes and labels come with it and are matched by name). “Classic” in the list shows the old button lists.</li>
+      <li><b>⧉ Pop out</b>: the code window in its own window – it opens on the second monitor when there is one (where you left it next time). Only the buttons are there; the video, the timeline and everything else stay in the main window. The keys work over there as here (hotkeys, Space, arrows, Ctrl+Z), F11 fills the screen, ⇲ brings it back.</li>
+      <li>The right panel is wider when you drag its left edge (double-click: the normal width) – the code window grows with it.</li>
+    </ul>
     <h3>✨ New in 4.2</h3>
     <ul class="small">
       <li><b>📊 Analysis graphics</b> (a new group in the ✨ palette – most need the pitch calibration, all of them follow the tracked players):
@@ -1197,6 +1212,8 @@ document.addEventListener('keydown', e => {
   const h = VOC.hotkeys[k];
   if (!h) return;
   e.preventDefault();
+  // 4.3: a code / label with a button on the code window is pressed as that button (with its links)
+  if (typeof cwHotkey === 'function' && cwHotkey(h.kind, h.kind === 'code' ? h.item.id : h.kind === 'label' ? h.item.group.id + '|' + h.item.label.id : h.item.id)) return;
   if (h.kind === 'code') pressCode(h.item, 'key');
   else applyLabel({ kind: h.kind, v: h.item });
 });

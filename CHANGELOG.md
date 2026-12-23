@@ -1,5 +1,34 @@
 # TACTIQ ANALYST – changelog
 
+## 4.3.0 – a Sportscode-style code window, also on a second monitor
+
+- **Code window** in the Code tab (renderer/codewin.js – the view, shared by both windows; renderer/codehost.js – the
+  main window's side): a free layout of big buttons – code buttons (events with lead / lag, ⏱ phases that run until
+  pressed again, glowing with their timer), outcome / label / player buttons, the team for new tags – with frames and
+  texts. Starts from the **football template + my codes**: Possession, Phases, Set pieces, the events by category,
+  Outcome, the label groups, the home players (codes it needs and the settings lack are added: In / Out of
+  possession, Attacking / Defensive transition, Throw-in, Goal kick, Penalty). Long names get a smaller font instead
+  of being cut.
+- **Links**: ⟶ activation, ⟷ exclusive, ⊣ deactivation. A press works its links at the same moment: exclusive and
+  deactivated phases stop, the button tags, activated buttons are pressed (in a chain); a running phase is left as it
+  is by an activation. One undo step for all of it (History.hold), labels stay on the tag of the button pressed. The
+  template brings the usual football links. Hotkeys of codes / labels on the window and voice or typed codes work
+  the links too.
+- **Edit mode** (✎ Edit, Ctrl+E): move (snap 8 px), resize, rubber-band and Shift selection, align / spread / colour
+  several, ＋ Code / ＋ Label from the codes and labels or a new one made there (into the settings), ＋ Text, ＋ Frame
+  (moves what is inside it), links drawn by clicking two buttons (under the buttons; those of the selected / pointed
+  button on top), properties panel, undo / redo, copy / paste / duplicate / delete, the window's size.
+- **Several windows**: new, from the template, duplicate, rename, delete, export / import as `.tqcw` (the window with
+  the codes, labels and outcomes it uses; on import they are matched by name and the missing ones made); “Classic”
+  shows the old lists. The windows are in the settings (`config.cw`), so they are kept and saved in the project.
+- **⧉ Pop out**: the code window in a window of its own (codewin.html, main.js `cw-*` IPC) – on a display other than the
+  main window's, or where it was last time (userData/codewindow.json). Buttons only; it gets the layout, the
+  codes / labels and the state from the main window and sends presses, edited layouts, questions and keys back (keys
+  work there as in the main window; F11 full screen). Closing it docks the window back into the Code tab.
+- The right panel's width can be dragged at its left edge (kept; double-click: normal) – the code window grows with it.
+- A click on the code window takes the keys back from the command box (hotkeys work again at once).
+- Tests: e2e t25_codewin (61 checks); the Windows smoke test opens the code window in its own window.
+
 ## 4.2.1 – steadier ball trail, one attacking direction for both teams
 
 - ☄ Ball trail: where the tracked ball jumps faster than a ball can fly (a wrong find of the AI), the trail breaks

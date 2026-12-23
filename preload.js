@@ -69,5 +69,14 @@ contextBridge.exposeInMainWorld('api', {
   onAiProgress: cb => { ipcRenderer.removeAllListeners('ai-progress'); ipcRenderer.on('ai-progress', (e, p) => cb(p)); },
   pendingFile: () => ipcRenderer.invoke('pending-file'),
   onOpenFile: cb => ipcRenderer.on('open-file', (e, f) => cb(f)),
-  onClosing: cb => ipcRenderer.on('app-closing', () => cb())
+  onClosing: cb => ipcRenderer.on('app-closing', () => cb()),
+  // 4.3: the code window in its own window (second monitor)
+  cwOpen: () => ipcRenderer.invoke('cw-open'),
+  cwClose: () => ipcRenderer.invoke('cw-close'),
+  cwFullscreen: () => ipcRenderer.invoke('cw-fullscreen'),
+  cwToWin: m => ipcRenderer.send('cw-to-win', m),
+  cwToMain: m => ipcRenderer.send('cw-to-main', m),
+  onCwFromWin: cb => { ipcRenderer.removeAllListeners('cw-from-win'); ipcRenderer.on('cw-from-win', (e, m) => cb(m)); },
+  onCwMsg: cb => { ipcRenderer.removeAllListeners('cw-msg'); ipcRenderer.on('cw-msg', (e, m) => cb(m)); },
+  onCwClosed: cb => { ipcRenderer.removeAllListeners('cw-closed'); ipcRenderer.on('cw-closed', () => cb()); }
 });

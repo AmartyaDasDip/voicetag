@@ -407,6 +407,26 @@ const step = async (name, fn) => { const t = Date.now(); try { await fn(); } cat
       await h.ev(() => annClose());
     }
   });
+  // 4.3: the code window in the Code tab and in a window of its own (a second monitor)
+  await step('code window (4.3)', async () => {
+    await page.click('#rightTabs [data-tab="code"]'); await h.wait(600);
+    const d = await h.ev(() => ({ docked: document.querySelectorAll('#codeWindow .cwl-code').length, links: cwActive() ? cwActive().links.length : 0 }));
+    note('code window', d);
+    const pr = h.app.waitForEvent('window', { timeout: 30000 });
+    await page.click('#codeWindow .cwl-popbtn');
+    const pop = await pr; await pop.waitForLoadState('domcontentloaded'); await pop.waitForTimeout(2000);
+    const n0 = await h.ev(() => events.length);
+    const pid = await pop.evaluate(() => { const L = POP.layout, C = POP.cat; const it = L && C && L.items.find(i => i.kind === 'code' && C.codes[i.ref] && C.codes[i.ref].type === 'instant'); return it ? it.id : null; });
+    if (pid) await pop.click(`[data-id="${pid}"]`);
+    await pop.waitForTimeout(800);
+    const n1 = await h.ev(() => events.length), btns = await pop.evaluate(() => document.querySelectorAll('.cwl-code').length);
+    const f = path.join(OUT, '07-code-window.jpg');
+    await pop.screenshot({ path: f, type: 'jpeg', quality: 40 }).catch(() => {});
+    if (GH && fs.existsSync(f)) console.log('SMOKE-SHOT 07-code-window ' + fs.readFileSync(f).toString('base64'));
+    await pop.click('.cwl-popbtn').catch(() => {});
+    const back = await h.waitFor(() => !CWH.popped && !!document.querySelector('#codeWindow .cwl-docked'), 15000);
+    check('🎛 code window: in the Code tab and in its own window (a press there tags here)', d.docked > 20 && d.links > 10 && btns === d.docked && n1 === n0 + 1 && back, JSON.stringify({ d, btns, n0, n1, back }));
+  });
   await h.close();
   const failed = results.filter(r => !r.ok);
   const total = ((Date.now() - T0) / 1000).toFixed(0);

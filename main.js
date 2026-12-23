@@ -1,6 +1,6 @@
 // VoiceTag – Electron main process
 'use strict';
-const { app, BrowserWindow, protocol, ipcMain, dialog, session, Menu, shell, utilityProcess } = require('electron');
+const { app, BrowserWindow, protocol, ipcMain, dialog, session, Menu, shell, utilityProcess, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { Readable } = require('stream');
@@ -140,6 +140,8 @@ function createWindow() {
     startState.rendererCrashes++;
     if (startState.rendererCrashes <= 3) setTimeout(() => { try { win.webContents.reload(); } catch (err) { logLine('error', 'main', 'reload failed: ' + err.message); } }, 600);
   });
+  // 4.3: the code window goes with the main window
+  win.on('closed', () => { if (cwWin && !cwWin.isDestroyed()) cwWin.destroy(); cwWin = null; });
   win.on('unresponsive', () => logLine('warn', 'main', 'window not responding'));
   win.on('responsive', () => logLine('info', 'main', 'window responding again'));
 }
@@ -223,6 +225,44 @@ ipcMain.handle('read-text-files', async (e, paths) => {
 });
 ipcMain.handle('open-external', async (e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
 ipcMain.handle('app-version', async () => app.getVersion());
+
+/* ---------------------------------------------------------------- 4.3: the code window on a second monitor */
+// It opens on a display other than the main window's (the whole of it), or where it was last time; the main window
+// and it talk through here (cw-to-win / cw-to-main). Closing it docks the code window back into the Code tab.
+let cwWin = null;
+const cwPlaceFile = () => path.join(app.getPath('userData'), 'codewindow.json');
+ipcMain.handle('cw-open', async () => {
+  const displays = screen.getAllDisplays();
+  if (cwWin && !cwWin.isDestroyed()) { if (cwWin.isMinimized()) cwWin.restore(); cwWin.show(); cwWin.focus(); return { ok: true, displays: displays.length, again: true }; }
+  let saved = null; try { saved = JSON.parse(fs.readFileSync(cwPlaceFile(), 'utf8')); } catch (e) { /* first time */ }
+  const mainD = win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay();
+  const other = displays.find(d => d.id !== mainD.id);
+  const fits = b => b && displays.some(d => b.x >= d.workArea.x - 8 && b.y >= d.workArea.y - 8 && b.x + b.width <= d.workArea.x + d.workArea.width + 8 && b.y + b.height <= d.workArea.y + d.workArea.height + 8);
+  let b, max = false;
+  if (saved && fits(saved.bounds)) { b = saved.bounds; max = !!saved.max; }
+  else if (other) { b = other.workArea; max = true; }
+  else { const wa = mainD.workArea; b = { x: wa.x + Math.round(wa.width * 0.3), y: wa.y + 40, width: Math.round(wa.width * 0.66), height: Math.round(wa.height * 0.78) }; }
+  cwWin = new BrowserWindow({
+    x: b.x, y: b.y, width: b.width, height: b.height, minWidth: 480, minHeight: 320, backgroundColor: '#06090d', title: 'TACTIQ ANALYST – Code window',
+    icon: path.join(__dirname, 'build', 'icon.png'), autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  cwWin.setMenuBarVisibility(false);
+  if (max) cwWin.maximize();
+  cwWin.loadURL('app://voicetag/codewin.html');
+  cwWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  let t = null;
+  const keep = () => { clearTimeout(t); t = setTimeout(() => { try { if (cwWin && !cwWin.isDestroyed() && !cwWin.isFullScreen()) fs.writeFileSync(cwPlaceFile(), JSON.stringify({ bounds: cwWin.isMaximized() ? cwWin.getNormalBounds() : cwWin.getBounds(), max: cwWin.isMaximized() })); } catch (e) { /* not kept */ } }, 400); };
+  cwWin.on('resize', keep); cwWin.on('move', keep); cwWin.on('maximize', keep); cwWin.on('unmaximize', keep);
+  cwWin.on('closed', () => { cwWin = null; if (win && !win.isDestroyed()) win.webContents.send('cw-closed'); });
+  const onOther = displays.length > 1 && screen.getDisplayMatching(cwWin.getBounds()).id !== mainD.id;
+  logLine('info', 'main', `code window opened (${displays.length} display${displays.length > 1 ? 's' : ''}${onOther ? ', on another one' : ''})`);
+  return { ok: true, displays: displays.length, onOther };
+});
+ipcMain.handle('cw-close', async () => { if (cwWin && !cwWin.isDestroyed()) cwWin.close(); return true; });
+ipcMain.handle('cw-fullscreen', async () => { if (cwWin && !cwWin.isDestroyed()) cwWin.setFullScreen(!cwWin.isFullScreen()); return true; });
+ipcMain.on('cw-to-win', (e, m) => { if (cwWin && !cwWin.isDestroyed()) cwWin.webContents.send('cw-msg', m); });
+ipcMain.on('cw-to-main', (e, m) => { if (win && !win.isDestroyed()) win.webContents.send('cw-from-win', m); });
 ipcMain.handle('export-pdf', async (e, { html, defaultName }) => {
   const r = await dialog.showSaveDialog(win, { title: 'Save match report', defaultPath: defaultName || 'match report.pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
   if (r.canceled || !r.filePath) return null;
