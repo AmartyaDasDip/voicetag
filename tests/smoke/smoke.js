@@ -378,6 +378,32 @@ const step = async (name, fn) => { const t = Date.now(); try { await fn(); } cat
         TR.anns = keep; return out;
       });
       check('zone shapes draw (rectangle, circle, diamond, hexagon, triangle, polygon)', Object.values(zs).every(n => n > 200), JSON.stringify(zs));
+      // 4.2: the analysis graphics (scan, passes, pressure, shadow, space, shot, free kick, grid, timer, ball trail,
+      // vision 2.0, players inside a zone) – two made-up teams on a made-up calibration, each graphic drawn alone
+      const an = await h.ev(() => {
+        const t = video.currentTime, W = 1280, H = 720, keep = { anns: TR.anns, tracks: TR.tracks.slice(), cals: TR.cals.slice() }, out = {};
+        const img = [[0.1, 0.3], [0.9, 0.3], [0.95, 0.95], [0.05, 0.95]], pit = [[20, 10], [85, 10], [85, 60], [20, 60]], Hc = solveHomography(img, pit), Hi = inv3(Hc);
+        TR.cals = [{ id: 'smk42', t: 0, type: 'hom', points: img.map((q, i) => ({ img: q, pitch: pit[i] })), H: Hc }];
+        const at = (X, Y) => { const r = applyH(Hi, X, Y); return { x: r[0], y: r[1] }; };
+        const mk = (team, X, Y, kind = 'player') => { const tk = newTrack({ team, kind, label: team[0] + X }); [-1, 0, 1, 3].forEach(d => { const q = at(X, Y); setPoint(tk, t + d, { x: q.x, y: q.y, src: 'manual', vis: 'v' }); }); return tk; };
+        const H1 = mk('Home', 50, 35), H2 = mk('Home', 62, 25), H3 = mk('Home', 60, 48), H4 = mk('Home', 40, 30), A1 = mk('Away', 53, 33), A2 = mk('Away', 66, 38), A3 = mk('Away', 45, 45), A4 = mk('Away', 70, 20);
+        const ball = newTrack({ kind: 'ball', label: 'Ball' }); [[-1.2, 45, 30], [-0.6, 48, 33], [0, 50, 35]].forEach(([d, X, Y]) => { const q = at(X, Y); setPoint(ball, t + d, { x: q.x, y: q.y, src: 'manual', vis: 'v' }); });
+        const kinds = { scan: { tracks: [H1.id], pt: { m: [70, 35] } }, passes: { tracks: [H1.id] }, pressure: { tracks: [H1.id] }, cover: { tracks: [A1.id, H1.id] }, space: {}, shot: { tracks: [H3.id] },
+          freekick: { pt: { m: [70, 30] } }, pitch: { team: 'Home' }, timer: { pos: [0.85, 0.15], text: 'Counter-press' }, balltrail: {}, vision: { tracks: [H2.id, H3.id], opt: { blind: true } },
+          zone: { shape: 'rounded', zone: [44, 28, 58, 42], opt: { count: true } } };
+        let ms = 0;
+        Object.entries(kinds).forEach(([k, f]) => {
+          TR.anns = [Object.assign({ id: 'an' + k, type: k, tracks: [], t0: t - 1, t1: t + 3, color: '#ffd23b', text: '' }, f)];
+          const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.drawImage(video, 0, 0, W, H);
+          const base = g.getImageData(0, 0, W, H).data, t1 = performance.now(); drawAnnotations(g, W, H, t, { frame: video }); ms += performance.now() - t1; const d = g.getImageData(0, 0, W, H).data;
+          let n = 0; for (let i = 0; i < d.length; i += 16) if (Math.abs(d[i] - base[i]) + Math.abs(d[i + 1] - base[i + 1]) + Math.abs(d[i + 2] - base[i + 2]) > 30) n++;
+          out[k] = n;
+        });
+        TR.anns = keep.anns; TR.tracks = keep.tracks; TR.cals = keep.cals;
+        return { out, ms: Math.round(ms) };
+      });
+      note('analysis graphics (4.2), pixels changed', an);
+      check('📊 analysis graphics draw (scan, passes, pressure, shadow, space, shot, free kick, grid, timer, ball trail, vision, 3 v 2)', Object.values(an.out).every(n => n > 150) && an.ms < 4000, JSON.stringify(an));
       await h.ev(() => annClose());
     }
   });

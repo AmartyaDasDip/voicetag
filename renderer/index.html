@@ -168,14 +168,29 @@
             <button data-ann="shape" title="Team shape: click any player of a team – its outfield block shaded, with its length and width in metres"><span>⬚</span><i>Shape</i></button>
             <button data-ann="caption" title="Caption bar (lower third): click on the video and type the text – “Title | smaller line”"><span>🅃</span><i>Caption</i></button>
           </div>
+          <div class="asub" title="Choose a shape, then draw the zone on the pitch – the shape of a drawn zone can be changed in ⚙">Zone shapes</div>
           <div class="ashapes" title="Zone shapes – choose one, then draw it on the pitch">
             <button data-zshape="rect" title="Rectangle zone: drag from one corner to the opposite corner">▭</button>
+            <button data-zshape="rounded" title="Rounded box: drag from one corner to the opposite corner">▢</button>
             <button data-zshape="ellipse" title="Circle zone: press in the middle, drag out to the edge (drag its handles afterwards to make it oval)">○</button>
             <button data-zshape="tri" title="Triangle zone: click its three corners">△</button>
-            <button data-zshape="diamond" title="Diamond zone: drag across its box">◇</button>
+            <button data-zshape="diamond" title="Diamond (rhombus) zone: drag across its box">◇</button>
             <button data-zshape="hex" title="Hexagon zone: drag across its box">⬡</button>
             <button data-zshape="poly" title="Polygon zone: click its corners, then Enter (or click the first corner)">⬠</button>
             <button data-zshape="free" title="Free zone: draw its outline with the mouse">✎</button>
+          </div>
+          <div class="asub" title="Graphics worked out from where the players are – most need the pitch calibration">📊 Analysis</div>
+          <div class="atools">
+            <button data-ann="scan" title="Scanning: click a player, then where he faces – his checks over the shoulders sweep round him, counted"><span>👀</span><i>Scan</i></button>
+            <button data-ann="passes" title="Pass options: click the player on the ball – lanes to his team-mates, open (green), tight (amber), cut out (red), the best one pulsing"><span>🔀</span><i>Passes</i></button>
+            <button data-ann="pressure" title="Pressure: click a player – the opponents closing him down within 10 m, their distance and how hot it is"><span>🔥</span><i>Pressure</i></button>
+            <button data-ann="cover" title="Cover shadow: click the pressing player, then the player on the ball – the shadow behind the presser and who it cuts off"><span>🌓</span><i>Shadow</i></button>
+            <button data-ann="space" title="Space control: click on the pitch – every tracked player’s space (Voronoi cells) and each team’s share"><span>🧩</span><i>Space</i></button>
+            <button data-ann="shot" title="Shot angle: click the player shooting – his angle to the posts, the distance, how much of the goal is blocked"><span>🥅</span><i>Shot</i></button>
+            <button data-ann="freekick" title="Free kick: click where the ball lies – 9.15 m circle, the wall, angle and distance to goal"><span>🧱</span><i>Free kick</i></button>
+            <button data-ann="pitch" title="Pitch grid: click on the pitch – thirds, five lanes with the half-spaces, or the 18 zones"><span>▦</span><i>Grid</i></button>
+            <button data-ann="timer" title="Timer: click where the clock goes – it counts the seconds, with a target (5 s counter-press …)"><span>⏱</span><i>Timer</i></button>
+            <button data-ann="balltrail" title="Ball trail: click on the video – the ball’s path as a glowing trail (needs the ball tracked)"><span>☄</span><i>Ball trail</i></button>
           </div>
           <div class="acols">
             <button data-acolor="#ffd23b" class="sw on" style="background:#ffd23b" title="Yellow"></button>
@@ -454,6 +469,7 @@
 <script src="annfx.js"></script>
 <script src="annrender.js"></script>
 <script src="annpaint.js"></script>
+<script src="annanalysis.js"></script>
 <script src="stage3d.js"></script>
 <script src="annotate3d.js"></script>
 <script src="view3d.js"></script>

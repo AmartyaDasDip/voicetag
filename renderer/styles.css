@@ -278,25 +278,26 @@ button.chip.cutchip { border-color: #8e44ad; }
 #annView.live{pointer-events:auto}
 
 /* annotation palette (3.2): a compact tool panel on the left of the video, hints and the selected annotation below */
-#annBar{position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:7;width:162px;display:flex;flex-direction:column;gap:6px;background:rgba(12,16,22,.94);border:1px solid rgba(255,210,59,.75);border-radius:12px;padding:7px;box-shadow:0 6px 24px rgba(0,0,0,.45);max-height:calc(100% - 16px);overflow-y:auto}
+#annBar{position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:7;width:204px;display:flex;flex-direction:column;gap:6px;background:rgba(12,16,22,.94);border:1px solid rgba(255,210,59,.75);border-radius:12px;padding:7px;box-shadow:0 6px 24px rgba(0,0,0,.45);max-height:calc(100% - 16px);overflow-y:auto}
 #annBar.dim{opacity:.16;transition:opacity .35s}
 #annBar.dim:hover{opacity:1}
 #annInfo.dim{opacity:0;transition:opacity .35s}
 #annBar .atitle{font-size:11px;font-weight:700;color:#ffd23b;text-align:center;letter-spacing:.3px;cursor:move;user-select:none;padding:2px 0}
-#annBar .atools{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px}
+#annBar .atools{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+#annBar .asub{font-size:9.5px;font-weight:700;color:#9fb3c8;letter-spacing:.4px;text-transform:uppercase;margin:1px 2px -3px;user-select:none}
 #annBar .atools button{display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 1px;border-radius:8px;min-height:38px;min-width:0}
 #annBar .atools button span{font-size:16px;line-height:18px}
-#annBar .atools button i{font-style:normal;font-size:9px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#annBar .atools button i{font-style:normal;font-size:9px;letter-spacing:-.2px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 #annBar .atools button.on{background:#ffd23b;border-color:#ffd23b}
 #annBar .atools button.on i{color:#14110a}
-#annBar .ashapes{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;padding:3px 2px;border-radius:8px;background:rgba(255,255,255,.04)}
-#annBar .ashapes button{padding:2px 0;min-width:0;min-height:22px;font-size:14px;line-height:16px;border-radius:6px}
+#annBar .ashapes{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;padding:3px 2px;border-radius:8px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}
+#annBar .ashapes button{padding:2px 0;min-width:0;min-height:25px;font-size:16px;line-height:18px;border-radius:6px}
 #annBar .ashapes button.on{background:#ffd23b;border-color:#ffd23b;color:#14110a}
 #annBar .acols{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;justify-items:center}
 #annBar .sw{width:14px;height:14px;padding:0;border-radius:50%;border:1px solid rgba(0,0,0,.4)}
 #annBar .sw.on{outline:2px solid #fff;outline-offset:1px}
 #annBar select{width:100%}
-#annBar .aact{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px}
+#annBar .aact{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
 #annBar .aact button{padding:4px 2px}
 #annBar #annDone{grid-column:1/-1}
 #annPop{position:fixed;width:360px;max-height:300px;overflow:auto;background:rgba(14,18,23,.98);border:1px solid var(--line,#333);border-radius:8px;padding:6px;z-index:30;box-shadow:0 6px 24px rgba(0,0,0,.5)}
@@ -309,7 +310,7 @@ button.chip.cutchip { border-color: #8e44ad; }
 #annBar #annKey.on{background:rgba(46,204,113,.25);border-color:#2ecc71}
 #annFol{color:#7fd6ff;pointer-events:auto}
 #annFol.hidden{display:none}
-#annInfo{position:absolute;left:180px;bottom:10px;z-index:7;max-width:calc(100% - 194px);display:flex;flex-direction:column;gap:4px;pointer-events:none}
+#annInfo{position:absolute;left:222px;bottom:10px;z-index:7;max-width:calc(100% - 236px);display:flex;flex-direction:column;gap:4px;pointer-events:none}
 #annInfo>div{background:rgba(12,16,22,.9);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:4px 9px;align-self:flex-start}
 #annInfo #annHint{color:#dfe6ee}
 #annInfo #annHint:empty{display:none}
@@ -357,7 +358,7 @@ button.chip.cutchip { border-color: #8e44ad; }
 #board.present #brdSkip{display:block!important}
 #board.present .bbar{display:none}
 #brdExp{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(3,6,11,.82);color:#e6ebf1;font-size:15px}
-#annBar .aact .abig{grid-column:1 / -1}
+#annBar .aact .abig{grid-column:span 2}
 #btnBoard{color:#3ef0ff}
 /* 4.0: 2D pitch tokens */
 .pitchsvg.pro .p2num{font-family:"TQ Barlow Condensed","Arial Narrow",sans-serif;font-weight:700}

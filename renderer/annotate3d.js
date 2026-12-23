@@ -77,7 +77,18 @@ function a3GroundBounds(list, t) {
   const { L, W } = pitchDims(), b = [Infinity, Infinity, -Infinity, -Infinity];
   const add = (p, r = 7) => { if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return; b[0] = Math.min(b[0], p[0] - r); b[1] = Math.min(b[1], p[1] - r); b[2] = Math.max(b[2], p[0] + r); b[3] = Math.max(b[3], p[1] + r); };
   list.forEach(a => {
-    if (a.type === 'caption' || a.type === 'zoom') return;
+    if (a.type === 'caption' || a.type === 'zoom' || a.type === 'timer') return;
+    // 4.2: the whole pitch (grid, cells), the ball's spot and the goal, a player's team-mates and opponents
+    if (a.type === 'pitch' || a.type === 'space') { add([0, 0], 1); add([L, W], 1); return; }
+    if (a.type === 'freekick') { if (a.pt && a.pt.m) { add(a.pt.m, 11); add([a.pt.m[0] < L / 2 ? 0 : L, W / 2], 6); } return; }
+    if (a.type === 'balltrail') { const b = typeof ballTrack === 'function' && ballTrack(); if (b) for (let s = Math.max(a.t0, t - 3); s <= t; s += 0.25) { const q = annPos(b, s); if (q && q.m) add(q.m, 3); } return; }
+    if (a.type === 'passes' || a.type === 'pressure' || a.type === 'shot' || a.type === 'cover' || a.type === 'scan') {
+      const p = a3Pos(a.tracks[0], t); if (!p) return;
+      add(p.m, a.type === 'passes' ? 42 : a.type === 'pressure' ? 13 : a.type === 'scan' ? 18 : a.type === 'cover' ? 20 : 4);
+      if (a.type === 'shot') add([annOwnGoal(annTrack(a.tracks[0]).team, t) === 0 ? L : 0, W / 2], 6);
+      (a.tracks || []).slice(1).forEach(id => { const q = a3Pos(id, t); if (q) add(q.m, 4); }); if (a.pt && a.pt.m) add(a.pt.m, 4);
+      return;
+    }
     if (a.type === 'zone') { const Z = annZoneOutline(a, 24); if (Z && !Z.img) Z.P.forEach(p => add(p, 7)); return; }
     if (a.type === 'offside') { const o = annOffside(a, t); if (o) { add([o.x, 0], 3); add([o.x, W], 3); add([o.goal, W / 2], 1); } return; }
     if (a.type === 'backline') { const bl = annBackLine(a, t); if (bl) bl.nodes.forEach(n => add(n.p.m, 8)); return; }
@@ -100,7 +111,7 @@ function a3View() {
   ax /= l; ay /= l;
   return { up: [ax, ay], right: [-ay, ax] };
 }
-const A3_ORDER = { zone: 0, shape: 0.5, offside: 1, vision: 1.5, chain: 2, backline: 2, link: 3, arrow: 3.5, run: 4, ghost: 4.5, ring: 4.8, spot: 5, speed: 5.5, glow: 5.8, label: 6, lens: 7 };
+const A3_ORDER = ANN_ORDER;
 function a3PaintGround(list, t, clk) {
   const T = V3.T, b = a3GroundBounds(list, t);
   let gr = A3.ground;
@@ -119,7 +130,7 @@ function a3PaintGround(list, t, clk) {
   const G = { Hi: [sx, 0, -b[0] * sx, 0, sy, -b[1] * sy, 0, 0, 1], H: [w, 0, b[0], 0, h, b[1], 0, 0, 1], real: true, sg: 1, wmin: 1e-12, W, Hh: H, view: a3View(), top: true };
   const R = arBeginTop(G, gr.c, t), fs = Math.max(11, Math.round(ppm * 1.2)), lw = Math.max(2, ppm * 0.1), hits = [];
   list.slice().sort((a, b2) => (A3_ORDER[a.type] || 0) - (A3_ORDER[b2.type] || 0)).forEach(a => {
-    const fn = window[ANN_PAINT[a.type]]; if (!fn || a.type === 'caption' || a.type === 'zoom') return;
+    const fn = window[ANN_PAINT[a.type]]; if (!fn || a.type === 'caption' || a.type === 'zoom' || a.type === 'timer') return;
     const al = annAlpha(a, t), hit = { id: a.id, shapes: [] };
     [R.tx, R.kx].forEach(c => { c.save(); c.globalAlpha = al; c.lineCap = 'round'; c.lineJoin = 'round'; });
     try {
@@ -356,7 +367,7 @@ function annotate3dPointer(type, e, cv) {
     if (A3.hover) { A3.hover.x = e.clientX; A3.hover.y = e.clientY; V3.dirty = true; }
     if (Ann.on && Ann.tool === 'zone' && A3.zpts && A3.zpts.length) { const g = a3Ground(a3Ray(e, cv)); A3.cursor = g ? a3Pitch(g) : null; V3.dirty = true; }
     if (Ann.on && Ann.tool && Ann.tool !== 'zone' && Ann.tool !== 'arrow') { Ann.hover = id; }
-    cv.style.cursor = Ann.on && (Ann.tool === 'zone' || Ann.tool === 'arrow' || (Ann.stage && Ann.stage.where)) ? 'crosshair' : tk || ann ? 'pointer' : 'grab';
+    cv.style.cursor = Ann.on && ((Ann.tool && annFreeClick(Ann.tool)) || (Ann.stage && Ann.stage.where)) ? 'crosshair' : tk || ann ? 'pointer' : 'grab';
     return false;
   }
   if (type === 'down') {
@@ -378,12 +389,14 @@ function annotate3dPointer(type, e, cv) {
     if (Ann.on && Ann.tool === 'arrow') { const g = a3Ground(a3Ray(e, cv)); if (!g) return false; A3.zoneDrag = { a: g, b: g.clone(), arrow: true }; return true; }
     // 3.5: the second click of a ghost / vision cone: a spot on the grass (or, for the vision cone, a player)
     if (Ann.on && Ann.stage && Ann.stage.where) {
-      const tk2 = Ann.tool === 'vision' ? a3PickTrack(e, cv) : null;
+      const tk2 = ANN_WHERE_PLAYER.has(Ann.tool) ? a3PickTrack(e, cv) : null;
       const st = Ann.stage, type = Ann.tool; Ann.stage = null;
       if (tk2 && tk2.id !== st.tracks[0]) annAdd({ type, tracks: [st.tracks[0], tk2.id], text: '' });
       else { const g = a3Ground(a3Ray(e, cv)); if (!g) { Ann.stage = st; return true; } annAdd({ type, tracks: st.tracks.slice(), pt: { m: a3Pitch(g) }, text: '' }); }
       $('#annHint').textContent = ANN_TYPES[type].hint; V3.dirty = true; return true;
     }
+    // 4.2: one click on the grass (space control, free kick, pitch grid, timer, ball trail)
+    if (Ann.on && Ann.tool && ANN_TYPES[Ann.tool] && ANN_TYPES[Ann.tool].click) { const g = a3Ground(a3Ray(e, cv)), tk = a3PickTrack(e, cv); annClickAddAt(Ann.tool, g ? a3Pitch(g) : null, Ann.tool === 'freekick' ? null : tk, null); V3.dirty = true; return true; }
     if (Ann.on && Ann.tool) { const tk = a3PickTrack(e, cv); if (tk) { annPickTrack(tk); V3.dirty = true; return true; } toast('Click a player figure', 'bad', 1500); return true; }
     return false;
   }
@@ -435,9 +448,9 @@ function annotate3dHud(x, w, h) {
   x.restore();
   // captions over the 3D picture, as on the video
   const t = V3.t < 0 ? curT() : V3.t;
-  annActive(t).filter(a => a.type === 'caption').forEach(a => {
+  annActive(t).filter(a => a.type === 'caption' || a.type === 'timer').forEach(a => {
     x.save(); x.globalAlpha = annAlpha(a, t);
-    try { apCaptionP({ a, ctx: x, W: w, H: h, t, col: a.color || '#d62b2b', fs: Math.max(11, Math.round(h * 0.026)), lw, hit: null, al: 1, clk: annClock(t) }); } catch (e) { /* not drawn */ }
+    try { window[a.type === 'timer' ? 'apTimerP' : 'apCaptionP']({ a, ctx: x, W: w, H: h, t, col: a.color || '#d62b2b', fs: Math.max(11, Math.round(h * 0.026)), lw, hit: null, al: 1, clk: annClock(t), R: { top: true } }); } catch (e) { /* not drawn */ }
     x.restore();
   });
   if (A3.hover) {

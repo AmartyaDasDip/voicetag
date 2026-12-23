@@ -959,6 +959,23 @@ function renderHelp() {
   $('#tab-help').innerHTML = `
     <p class="muted">TACTIQ ANALYST ${APP_VERSION} · <a href="#" id="lnkUpdates">check for a newer version</a></p>
     <div class="toolbar"><button class="small" id="hlpGuide">📘 User Guide (PDF)</button><button class="small" id="hlpDocs">📗 Documentation (PDF)</button></div>
+    <h3>✨ New in 4.2</h3>
+    <ul class="small">
+      <li><b>📊 Analysis graphics</b> (a new group in the ✨ palette – most need the pitch calibration, all of them follow the tracked players):
+        <b>👀 Scan</b> – click a player, then where he faces: his checks over both shoulders sweep round him on a dial and are counted (⚙ how many, how far round, which shoulder first);
+        <b>🔀 Passes</b> – click the player on the ball: lanes to his team-mates, green open, amber tight, red cut out by an opponent (with a cross where it is cut), the best one forward pulses;
+        <b>🔥 Pressure</b> – the opponents closing him down within 10 m, hotter and wider the closer they are, the heat round him and “pressure · 2 · 1.8 m” over his head;
+        <b>🌓 Shadow</b> – click the presser, then the player on the ball: the cover shadow behind the presser and the players it cuts off;
+        <b>🧩 Space</b> – every tracked player's space (Voronoi cells) in his team's colour, the front line between the teams in white and each team's share in a bar at the top;
+        <b>🥅 Shot</b> – the shooter's angle to the posts, the distance and how much of the goal the defenders block (green open, red blocked, their shadows);
+        <b>🧱 Free kick</b> – click where the ball lies: the 9.15 m circle, the wall standing (⚙ 2–6 players), the angle and distance to goal;
+        <b>▦ Grid</b> – thirds, the five lanes with the half-spaces, or the 18 zones (zone 14), named on the grass from the attacking team's view;
+        <b>⏱ Timer</b> – a clock that counts the seconds with a target (5 s counter-press, 3 s, 6 s …) and turns red after it;
+        <b>☄ Ball trail</b> – the ball's path as a glowing comet trail (needs the ball tracked).</li>
+      <li><b>👁 Vision</b> reworked: a glass cone with a lighter beam, side vision, distance arcs, a light running out from the eye and (⚙) the blind side behind him.</li>
+      <li><b>Zones</b>: the shapes are now under the tools with their own title – ▭ rectangle, ▢ rounded box (new), ○ circle / oval, △ triangle, ◇ diamond (rhombus), ⬡ hexagon, ⬠ polygon, ✎ free; a drawn box zone can change shape in ⚙. New ⚙ “Players inside (3 v 2)”: the players of each team inside the zone are counted in a score box over it.</li>
+      <li>Say or type: “pressure nine”, “passing options four”, “shot angle ten”, “space control”, “pitch grid”.</li>
+    </ul>
     <h3>✨ New in 4.1</h3>
     <ul class="small">
       <li><b>The graphics on the video as broadcast plates</b> (after RT's Tactic Pro): rings, lines, arrows and zone edges lie on the grass as thin glossy plates – a soft shadow, a visible edge, a sheen and a crisp outline; bigger rings with a turning ring of segments; chunky arrows with big heads; distances painted bigger; a zone's number stands big on the grass; a clearer offside wall.</li>

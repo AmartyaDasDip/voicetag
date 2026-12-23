@@ -357,7 +357,7 @@ function apZoneP(S) {
   const Z = annZoneOutline(a); if (!Z) return;
   const toG = p => Z.img ? gpt(G, { x: p[0], y: p[1] }) : (G.real ? p : null);
   const P = Z.P.map(toG); if (P.some(q => !q)) return;
-  const curvy = Z.sh === 'ellipse' || Z.sh === 'free';
+  const curvy = Z.sh === 'ellipse' || Z.sh === 'free' || Z.sh === 'rounded';
   // it builds itself: the edge runs round, the inside fades in, then the text and the sizes pop up
   const kE = ease.inOut(annIn(a, t, 0.55)), kF = ease.out(annIn(a, t, 0.5, 0.25)), kT = annIn(a, t, 0.4, 0.5), kTb = ease.back(kT);
   const area = annOpt(a, 'area'), edge = annOpt(a, 'edge'), sizes = annOpt(a, 'lengths') && G.real && !Z.img;
@@ -384,6 +384,7 @@ function apZoneP(S) {
     const sp = P.map(q => apScreen(S, q)).filter(Boolean);
     if (sp.length) { const top = Math.min(...sp.map(q => q[1])), xs = sp.map(q => q[0]), cx = (Math.min(...xs) + Math.max(...xs)) / 2; S.ctx.save(); S.ctx.globalAlpha *= clamp(kT * 1.5, 0, 1); apHitRect(S, apPill(S, cx, top - S.fs * 1.25, a.text)); S.ctx.restore(); }
   }
+  if (annOpt(a, 'count') && typeof apZoneCount === 'function') apZoneCount(S, P, kT);
   if (annOpt(a, 'focus')) apGroundLayer(S, gBounds(P, 0.5), g => { gPath(g, P); g.fillStyle = '#ffffff'; g.fill(); }, { focus: 0.95 * S.al, alpha: 1 });
   const Hs = gHit(G, P);
   if (S.hit && Hs) {
@@ -491,7 +492,7 @@ function apZoneSizes(g, S, Z, P, k) {
     const h = sz(l * 1.4); gText(g, G, mx + nx * (h * 0.75 + 0.3), my + ny * (h * 0.75 + 0.3), fmtMs(l), h, '#ffffff', { dir: [dx, dy] });
   };
   const b = gBounds(P), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, rx = (b[2] - b[0]) / 2, ry = (b[3] - b[1]) / 2, txt = !!S.a.text;
-  if (Z.sh === 'rect') {
+  if (Z.sh === 'rect' || Z.sh === 'rounded') {
     // the side nearest the camera and the side on the right of the picture
     const tw = apToward(S, cx, cy), yS = tw[1] > 0 ? b[3] : b[1];
     const r0 = g2s(G, b[0], cy), r1 = g2s(G, b[2], cy), xS = r0 && r1 && r0[0] > r1[0] ? b[0] : b[2];
@@ -560,9 +561,9 @@ function apOffsideP(S) {
   }
 }
 // a small label (pixels): dark glass, a colour block on the left, capitals
-function apPill(S, x, y, text) {
-  const { ctx, fs, col } = S; ctx.save();
-  const t = String(text).toUpperCase(), f = Math.round(fs * 0.92);
+function apPill(S, x, y, text, o = {}) {
+  const { ctx, fs } = S, col = o.col || S.col; ctx.save();
+  const t = o.raw ? String(text) : String(text).toUpperCase(), f = Math.round(fs * 0.92);
   ctx.font = `700 ${f}px ${AR_FONT_COND}`; const cb = fs * 0.32, w = ctx.measureText(t).width + t.length * f * 0.04 + fs * 1.2 + cb, h = fs * 1.55;
   const x0 = x - w / 2, y0 = y - h / 2;
   roundRect(ctx, x0, y0, w, h, fs * 0.14);
@@ -693,25 +694,7 @@ function apGhostP(S) {
   apHitGround(S, apShapePts(Q, 1.1, 'circle', 0, 16));
 }
 
-/* ---------------------------------------------------------------- 👁 vision: a wedge on the grass */
-function apVisionP(S) {
-  const { a, t, col, G, tk } = S, P = apGround(S, tk); if (!P) return;
-  const q = annVisionTarget(a, t, annGeo(t)); if (!q) return;
-  const Q = a.tracks[1] ? apGround(S, annTrack(a.tracks[1])) : (G.real ? q.m : gpt(G, q)); if (!Q) return;
-  const k = ease.out(annIn(a, t, 0.5)), half = (annOpt(a, 'angle') || 36) / 2 * Math.PI / 180;
-  const d0 = Math.hypot(Q[0] - P[0], Q[1] - P[1]) || 1, len = (annOpt(a, 'len') || Math.max(6, d0 * 1.04)) * k, an = Math.atan2(Q[1] - P[1], Q[0] - P[0]);
-  const W3 = [P]; for (let i = 0; i <= 24; i++) { const b = an - half + 2 * half * i / 24; W3.push([P[0] + Math.cos(b) * len, P[1] + Math.sin(b) * len]); }
-  apGroundLayer(S, gBounds(W3, 1.5), g => {
-    const rg = g.createRadialGradient(P[0], P[1], 0, P[0], P[1], len);
-    rg.addColorStop(0, hexA(col, 0.55)); rg.addColorStop(0.6, hexA(col, 0.2)); rg.addColorStop(1, hexA(col, 0.02));
-    gPath(g, W3); g.fillStyle = rg; g.fill();
-    const edgeL = [W3[1], P, W3[W3.length - 1]];
-    gRibbon(g, [P, W3[1]], 0.14, col, { grad: [W3[1], P], halo: 0.1 }); gRibbon(g, [P, W3[W3.length - 1]], 0.14, col, { grad: [W3[W3.length - 1], P], halo: 0.1 }); void edgeL;
-    apRing(g, P, 0.85 * apPop(S), 'classic', col, '#ffffff');
-  });
-  apHitGround(S, W3);
-  if (a.text && k >= 1) { const m = apScreen(S, [P[0] + Math.cos(an) * len * 0.55, P[1] + Math.sin(an) * len * 0.55]); if (m) apHitRect(S, apPill(S, m[0], m[1], a.text)); }
-}
+/* 👁 vision: annanalysis.js (4.2) */
 
 /* ---------------------------------------------------------------- ↗ arrow: flat and chunky on the grass, or a pass in the air */
 function apArrowP(S) {

@@ -33,14 +33,28 @@ const ANN_TYPES = {
   shape: { name: 'Team shape', icon: '⬚', picks: 1, hint: 'Click any player of a team – its outfield block is shaded, with its length and width in metres (needs the pitch calibration).' },
   caption: { name: 'Caption', icon: '🅃', picks: 0, hint: 'Click on the video – a caption bar (lower third) with your text; “Title | smaller line” gives two lines.' },
   // 4.0 (board.js): a tactic board at this moment of the video
-  board: { name: 'Tactic board', icon: '📋', picks: 0, hint: 'A tactic board at this moment – 📋 Board opens it.' }
+  board: { name: 'Tactic board', icon: '📋', picks: 0, hint: 'A tactic board at this moment – 📋 Board opens it.' },
+  // 4.2 (annanalysis.js): analysis graphics worked out from where the players are
+  scan: { name: 'Scanning', icon: '👀', picks: 1, where: 'Now click where he faces – a spot or a player (the ball). He checks over his shoulders from there.', hint: 'Click a player, then where he faces: his head checks over both shoulders sweep round him, counted (⚙ how many, how far round).' },
+  passes: { name: 'Pass options', icon: '🔀', picks: 1, hint: 'Click the player on the ball – lanes to his team-mates: green open, amber tight, red cut out by an opponent; the best one pulses (needs the pitch calibration).' },
+  pressure: { name: 'Pressure', icon: '🔥', picks: 1, hint: 'Click a player (on the ball) – the opponents pressing him within 10 m, their distance and how hot it is (needs the pitch calibration).' },
+  cover: { name: 'Cover shadow', icon: '🌓', picks: 1, where: 'Now click the player on the ball (or where the ball is) – the shadow falls behind the presser.', hint: 'Click the pressing player, then the player on the ball: the cover shadow behind the presser and who it cuts off (needs the pitch calibration).' },
+  space: { name: 'Space control', icon: '🧩', picks: 0, click: true, hint: 'Click on the pitch – every tracked player’s space (Voronoi cells) in his team’s colour, and each team’s share (needs the pitch calibration).' },
+  shot: { name: 'Shot angle', icon: '🥅', picks: 1, hint: 'Click the player shooting – his angle to the posts, the distance, and how much of the goal the defenders block (needs the pitch calibration).' },
+  freekick: { name: 'Free kick', icon: '🧱', picks: 0, click: true, hint: 'Click where the ball lies – the 9.15 m circle, the wall, the angle and distance to goal (needs the pitch calibration).' },
+  pitch: { name: 'Pitch grid', icon: '▦', picks: 0, click: true, hint: 'Click on the pitch (on a player: seen from his team) – thirds, five lanes with the half-spaces, or the 18 zones (⚙ grid, what is lit, names).' },
+  timer: { name: 'Timer', icon: '⏱', picks: 0, click: true, hint: 'Click where the clock goes – it counts the seconds of the annotation, with a target (⚙: 5 s counter-press, 3 s, 6 s, 10 s …).' },
+  balltrail: { name: 'Ball trail', icon: '☄', picks: 0, click: true, hint: 'Click on the video – the ball leaves a glowing trail of where it went (needs the ball tracked: Ball tab or 🤖).' }
 };
 const Ann = { on: false, tool: null, color: '#ffd23b', picks: [], drag: null, raf: 0, exporting: null, sel: null, hover: null, hits: [], edit: null, cursor: null, stage: null, fix: null, zshape: 'rect', zpts: null };
 const ANN_SHOW = [];   // run when the palette opens
 const annView = $('#annView');
 const FADE = 0.35;
 const ANN_TEAM_TYPES = new Set(['offside', 'backline', 'shape']);
-const ANN_FX_TYPES = new Set(['ring', 'glow', 'lens', 'speed', 'ghost', 'vision', 'arrow', 'zoom', 'shape', 'caption']);   // 3.5 / 3.6 (annfx.js)
+const ANN_FX_TYPES = new Set(['ring', 'glow', 'lens', 'speed', 'ghost', 'vision', 'arrow', 'zoom', 'shape', 'caption',   // 3.5 / 3.6 (annfx.js)
+  'scan', 'passes', 'pressure', 'cover', 'space', 'shot', 'freekick', 'pitch', 'timer', 'balltrail']);                       // 4.2 (annanalysis.js)
+// 4.2: the kinds worked out in metres (they need the pitch calibration), and the ones made by one click
+const ANN_NEEDS_CAL = new Set(['passes', 'pressure', 'cover', 'space', 'shot', 'freekick', 'pitch']);
 
 /* ---------------------------------------------------------------- timing */
 // While the video stands still (making or checking annotations) they are shown complete; while it plays, in a
@@ -59,7 +73,8 @@ const annTrack = id => TR.tracks.find(x => x.id === id);
 // the icon of an annotation (a zone shows its shape)
 const annIcon = a => a.type === 'zone' ? ANN_ZSHAPES[annZShape(a)].icon : ANN_TYPES[a.type].icon;
 const annTeamName = a => a.team ? teamName(a.team) : '?';
-const annName = a => a.type === 'board' ? (a.board && a.board.name || 'Tactic board') : a.type === 'zone' ? (a.text || (annZShape(a) === 'rect' ? 'Zone' : ANN_ZSHAPES[annZShape(a)].name + ' zone')) : a.type === 'arrow' ? (a.text || 'Arrow') : a.type === 'caption' ? String(a.text || 'Caption').split('|')[0].trim() : ANN_TEAM_TYPES.has(a.type) ? `${ANN_TYPES[a.type].name} – ${annTeamName(a)}` : a.tracks.map(id => { const tk = annTrack(id); return tk ? trackLabel(tk) : '?'; }).join(' – ');
+const ANN_NAMES42 = { space: 'Space control', freekick: 'Free kick', pitch: 'Pitch grid', timer: 'Timer', balltrail: 'Ball trail' };
+const annName = a => ANN_NAMES42[a.type] ? (a.text ? String(a.text).split('|')[0].trim() : ANN_NAMES42[a.type]) : a.type === 'board' ? (a.board && a.board.name || 'Tactic board') : a.type === 'zone' ? (a.text || (annZShape(a) === 'rect' ? 'Zone' : ANN_ZSHAPES[annZShape(a)].name + ' zone')) : a.type === 'arrow' ? (a.text || 'Arrow') : a.type === 'caption' ? String(a.text || 'Caption').split('|')[0].trim() : ANN_TEAM_TYPES.has(a.type) ? `${ANN_TYPES[a.type].name} – ${annTeamName(a)}` : a.tracks.map(id => { const tk = annTrack(id); return tk ? trackLabel(tk) : '?'; }).join(' – ');
 
 /* ---------------------------------------------------------------- geometry: image ↔ pitch */
 // a calibration for time t with its inverse (pitch → image); null without calibration
@@ -167,8 +182,12 @@ function annBackLine(a, t) {
 // highlight / magnifier / ghost show him
 const ANN_PAINT = { zone: 'apZoneP', run: 'apRunP', link: 'apLinksP', chain: 'apLinksP', offside: 'apOffsideP', backline: 'apBackP',
   spot: 'apSpotP', label: 'apTagP', zoom: 'annZoomNone', ring: 'apRingP', glow: 'apGlowP', lens: 'apLensP', speed: 'apSpeedP', ghost: 'apGhostP', vision: 'apVisionP', arrow: 'apArrowP',
-  shape: 'apShapeP', caption: 'apCaptionP', board: 'apBoardP' };
-const ANN_NEEDS_PLAYER = new Set(['spot', 'label', 'ring', 'glow', 'lens', 'speed', 'ghost', 'vision']);
+  shape: 'apShapeP', caption: 'apCaptionP', board: 'apBoardP',
+  scan: 'apScanP', passes: 'apPassesP', pressure: 'apPressureP', cover: 'apCoverP', space: 'apSpaceP', shot: 'apShotP', freekick: 'apFreeKickP', pitch: 'apPitchP', timer: 'apTimerP', balltrail: 'apBallTrailP' };
+const ANN_NEEDS_PLAYER = new Set(['spot', 'label', 'ring', 'glow', 'lens', 'speed', 'ghost', 'vision', 'scan', 'passes', 'pressure', 'cover', 'shot']);
+// the order things are laid on the picture (lowest first): grids and cells under everything, labels and clocks on top
+const ANN_ORDER = { pitch: -0.6, space: -0.4, zone: 0, shape: 0.5, offside: 1, cover: 1.2, freekick: 1.3, shot: 1.4, vision: 1.5, scan: 1.55, passes: 1.8, pressure: 1.9, chain: 2, backline: 2, link: 3,
+  arrow: 3.5, run: 4, balltrail: 4.2, ghost: 4.5, ring: 4.8, spot: 5, speed: 5.5, glow: 5.8, label: 6, lens: 7, caption: 8, timer: 8.5 };
 function annZoomNone() { /* the zoom is the whole picture (annDrawZoomed) */ }
 function drawAnnotations(ctx, W, H, t, opts = {}) {
   const list = annActive(t); if (!list.length) return 0;
@@ -177,7 +196,7 @@ function drawAnnotations(ctx, W, H, t, opts = {}) {
   if (zoom) return annDrawZoomed(ctx, W, H, t, opts, zoom);
   const R = arBegin(W, H, t, opts.frame);
   const clk = annClock(t), fs = Math.max(11, Math.round(H * 0.026)), lw = Math.max(2, W * 0.0028);
-  const order = { zone: 0, shape: 0.5, offside: 1, vision: 1.5, chain: 2, backline: 2, link: 3, arrow: 3.5, run: 4, ghost: 4.5, ring: 4.8, spot: 5, speed: 5.5, glow: 5.8, label: 6, lens: 7, caption: 8 };
+  const order = ANN_ORDER;
   const sel = [];
   list.slice().sort((a, b) => (order[a.type] || 0) - (order[b.type] || 0)).forEach(a => {
     const al = annAlpha(a, t), col = a.color || '#ffd23b', hit = opts.hits ? { id: a.id, shapes: [] } : null;
@@ -217,6 +236,7 @@ function annZoneCorners(a) { const [x0, y0, x1, y1] = a.zone; return [[x0, y0], 
 // triangle, polygon or free outline through points (poly: metres, ipoly: picture) – on the grass, in perspective.
 const ANN_ZSHAPES = {
   rect: { icon: '▭', name: 'Rectangle', hint: 'Drag from one corner of the zone to the opposite corner – it lies on the grass and stays there when the camera moves.' },
+  rounded: { icon: '▢', name: 'Rounded box', hint: 'Drag from one corner of the box to the opposite corner – a rectangle with round corners.' },
   ellipse: { icon: '○', name: 'Circle', hint: 'Press in the middle of the circle and drag out to its edge (its radius, in metres). Select it and drag its handles to make it oval.' },
   tri: { icon: '△', name: 'Triangle', hint: 'Click the three corners of the triangle on the pitch.' },
   diamond: { icon: '◇', name: 'Diamond', hint: 'Drag from one corner of the diamond’s box to the opposite corner.' },
@@ -235,6 +255,11 @@ function annZoneOutline(a, n = 96) {
   let P;
   if (sh === 'ellipse') { P = []; for (let i = 0; i < n; i++) { const an = i / n * Math.PI * 2; P.push([cx + Math.cos(an) * rx, cy + Math.sin(an) * ry]); } }
   else if (sh === 'diamond') P = [[cx, y0], [x1, cy], [cx, y1], [x0, cy]];
+  else if (sh === 'rounded') {
+    // 4.2: round corners, a third of the shorter side
+    const r = Math.min(rx, ry) * 0.66, m = 8; P = [];
+    [[x1 - r, y0 + r, -Math.PI / 2], [x1 - r, y1 - r, 0], [x0 + r, y1 - r, Math.PI / 2], [x0 + r, y0 + r, Math.PI]].forEach(([qx, qy, a0]) => { for (let i = 0; i <= m; i++) { const an = a0 + i / m * Math.PI / 2; P.push([qx + Math.cos(an) * r, qy + Math.sin(an) * r]); } });
+  }
   else if (sh === 'hex') P = [[x0, cy], [x0 + rx * 0.5, y0], [x1 - rx * 0.5, y0], [x1, cy], [x1 - rx * 0.5, y1], [x0 + rx * 0.5, y1]];
   else P = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
   return { P, img: !a.zone, sh };
@@ -246,7 +271,7 @@ function annZoneHandles(a) {
   if (pts) return sh === 'free' ? [] : pts.map((p, i) => ({ p, v: i }));
   const b = a.zone || a.img; if (!b) return [];
   const [x0, y0, x1, y1] = b, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-  if (sh === 'rect') return [{ p: [x0, y0], xi: 0, yi: 1 }, { p: [x1, y0], xi: 2, yi: 1 }, { p: [x1, y1], xi: 2, yi: 3 }, { p: [x0, y1], xi: 0, yi: 3 }];
+  if (sh === 'rect' || sh === 'rounded') return [{ p: [x0, y0], xi: 0, yi: 1 }, { p: [x1, y0], xi: 2, yi: 1 }, { p: [x1, y1], xi: 2, yi: 3 }, { p: [x0, y1], xi: 0, yi: 3 }];
   return [{ p: [x1, cy], xi: 2 }, { p: [cx, y1], yi: 3 }, { p: [x0, cy], xi: 0 }, { p: [cx, y0], yi: 1 }];
 }
 // the middle of an outline: the centre of its area (the mean of its points when it has none)
@@ -494,6 +519,10 @@ async function annPickTrack(tk) {
     annAdd({ type: Ann.tool, tracks: [tk.id], team: tk.team, text: '' });
     return true;
   }
+  // 4.2: the analysis graphics are worked out in metres, from a player of one of the teams
+  if (ANN_NEEDS_CAL.has(Ann.tool) && !TR.cals.some(c => c.type !== 'none')) { toast(`${T.icon} ${T.name} needs the pitch calibration`, 'bad', 3200); return true; }
+  if (ANN_TEAM_PICK.has(Ann.tool) && !Ann.picks.length && (tk.kind !== 'player' || (tk.team !== 'Home' && tk.team !== 'Away'))) { toast('Click a player of one of the two teams', 'bad', 2000); return true; }
+  if (T.click) { annClickAddAt(Ann.tool, null, tk, null); return true; }
   if (Ann.picks.includes(tk.id)) { Ann.picks = Ann.picks.filter(id => id !== tk.id); paintAnnotations(); return true; }
   Ann.picks.push(tk.id); paintAnnotations(); if (typeof V3 !== 'undefined') V3.dirty = true;
   annEnsureFollow(tk);
@@ -527,15 +556,47 @@ function annPlayerAt(e, create = true) {
   }
   return annHit(e).tk;
 }
-// the second click of a ghost (where he should be) or a vision cone (where he looks: a spot or a player)
+// the second click of a ghost (where he should be), a vision cone / scan (where he looks: a spot or a player) or a
+// cover shadow (the player on the ball, or where the ball is)
 async function annWhereClick(e) {
   const st = Ann.stage, m = annMouse(e), t = video.currentTime, type = Ann.tool;
   let target = null;
-  if (type === 'vision') { const tk2 = annPlayerAt(e, true); if (tk2 && tk2.id !== st.tracks[0]) target = tk2; }
+  if (ANN_WHERE_PLAYER.has(type)) { const tk2 = annPlayerAt(e, true); if (tk2 && tk2.id !== st.tracks[0]) target = tk2; }
   Ann.stage = null; Ann.cursorPt = null;
   if (target) { annEnsureFollow(target); annAdd({ type, tracks: [st.tracks[0], target.id], text: '' }); }
   else annAdd({ type, tracks: st.tracks.slice(), pt: annStorePoint(m.x, m.y, t), text: '' });
   $('#annHint').textContent = ANN_TYPES[type].hint;
+}
+// 4.2: kinds whose second click can be a player, kinds that start from a player of one of the teams
+const ANN_WHERE_PLAYER = new Set(['vision', 'scan', 'cover']);
+const ANN_TEAM_PICK = new Set(['passes', 'pressure', 'shot', 'cover']);
+const annFreeClick = tool => tool === 'zone' || tool === 'arrow' || tool === 'caption' || !!(ANN_TYPES[tool] && ANN_TYPES[tool].click);
+// 4.2: the kinds made with one click – space control, free kick (where the ball lies), pitch grid (seen from the team
+// of the player clicked), timer (where the clock goes), ball trail. m: pitch metres of the click (or null), tk: the
+// player clicked (or null), pic: the click in the picture (0–1, or null)
+async function annClickAddAt(type, m, tk, pic) {
+  const T = ANN_TYPES[type], t = video.currentTime, { L, W } = pitchDims();
+  if (ANN_NEEDS_CAL.has(type) && !annGeo(t)) { toast(`${T.icon} ${T.name} needs the pitch calibration`, 'bad', 3200); return null; }
+  if (type === 'freekick') {
+    if (!m && tk) { const p = annPos(tk, t); m = p && p.m; }
+    if (!m || m[0] < -2 || m[0] > L + 2 || m[1] < -2 || m[1] > W + 2) { toast('Click where the ball lies, on the pitch', 'bad', 2200); return null; }
+    return annAdd({ type, tracks: [], pt: { m: [Math.round(m[0] * 100) / 100, Math.round(m[1] * 100) / 100] }, text: '' });
+  }
+  if (type === 'balltrail' && !(typeof ballTrack === 'function' && ballTrack())) { toast('No ball track yet – track the ball first (Ball tab, or 🤖 Auto-detect)', 'bad', 3500); return null; }
+  if (type === 'timer') {
+    const text = await Dlg.ask('Timer', 'Text under the clock (optional) – e.g. “Counter-press”, “Ball won back”:', '');
+    if (text == null) { paintAnnotations(); return null; }
+    const q = pic || [0.86, 0.15];
+    return annAdd({ type, tracks: [], pos: [Math.round(clamp(q[0], 0.04, 0.96) * 1000) / 1000, Math.round(clamp(q[1], 0.06, 0.94) * 1000) / 1000], text: text.trim().slice(0, 40) });
+  }
+  const team = tk && tk.kind === 'player' && (tk.team === 'Home' || tk.team === 'Away') ? tk.team : null;
+  if (type === 'pitch') return annAdd({ type, tracks: [], team: team || 'Home', text: '' });
+  return annAdd({ type, tracks: [], text: '' });
+}
+function annClickAdd(e) {
+  const h = annMouse(e), t = video.currentTime, type = Ann.tool;
+  const tk = type === 'pitch' || type === 'freekick' ? annHit(e).tk : null;
+  return annClickAddAt(type, toPitch(t, h.x, h.y), type === 'freekick' ? null : tk, [h.x, h.y]);
 }
 /* 🎯 fix tracking (3.5): the selected annotation's player is somewhere else – click where he really is; he is set
    there and followed again from that picture to the end of the annotation */
@@ -796,6 +857,7 @@ annView.addEventListener('mousedown', async e => {
   if (Ann.tool === 'zone') { annZoneDown(e); return; }
   if (Ann.tool === 'arrow') { const h = annMouse(e); Ann.drag = { x0: h.x, y0: h.y, x1: h.x, y1: h.y, type: Ann.tool }; return; }
   if (Ann.tool === 'caption') { annAddCaption(); return; }
+  if (Ann.tool && ANN_TYPES[Ann.tool].click) { annClickAdd(e); return; }
   if (Ann.tool) {
     const tk = annPlayerAt(e, !ANN_TEAM_TYPES.has(Ann.tool));
     if (!tk) { toast(typeof pickBoxes === 'function' && pickBoxes().length ? 'Click a player – his box or his marker' : 'Click a tracked player (their marker on the video)', 'bad', 1800); return; }
@@ -817,8 +879,8 @@ annView.addEventListener('mousedown', async e => {
 annView.addEventListener('mousemove', e => {
   if (!Ann.on || Ann.drag || Ann.edit) return;
   let cur = 'default';
-  if (Ann.stage && Ann.stage.where) { const m = annMouse(e); Ann.cursorPt = [m.x, m.y]; if (typeof pickHover === 'function' && Ann.tool === 'vision') pickHover(e, annView); paintAnnotations(); cur = 'crosshair'; }
-  else if (Ann.fix || (Ann.tool && Ann.tool !== 'zone' && Ann.tool !== 'arrow' && Ann.tool !== 'caption')) {
+  if (Ann.stage && Ann.stage.where) { const m = annMouse(e); Ann.cursorPt = [m.x, m.y]; if (typeof pickHover === 'function' && ANN_WHERE_PLAYER.has(Ann.tool)) pickHover(e, annView); paintAnnotations(); cur = 'crosshair'; }
+  else if (Ann.fix || (Ann.tool && !annFreeClick(Ann.tool))) {
     const boxHov = typeof pickHover === 'function' && pickBoxes().length ? pickHover(e, annView) : false;
     const b = PK.hover >= 0 ? pickBoxes()[PK.hover] : null, btk = b ? pickTrackOf(b) : null;
     const h = btk ? { tk: btk } : annHit(e), id = h.tk ? h.tk.id : null;
@@ -826,7 +888,7 @@ annView.addEventListener('mousemove', e => {
     cur = id || b ? 'pointer' : 'crosshair';
   }
   else if (Ann.tool === 'zone') { if (Ann.zpts && Ann.zpts.length) { const m = annMouse(e); Ann.cursorPt = [m.x, m.y]; paintAnnotations(); } cur = 'crosshair'; }
-  else if (Ann.tool === 'arrow' || Ann.tool === 'caption') cur = 'crosshair';
+  else if (Ann.tool && annFreeClick(Ann.tool)) cur = 'crosshair';
   else if (Ann.sel && (() => { const a = annById(Ann.sel), h = Ann.hits.find(x => x.id === Ann.sel); return a && a.type === 'zone' && annHandleAt(h, annMouse(e)) >= 0; })()) cur = 'grab';
   else { const hit = annHitAnn(e); if (hit) { const a = annById(hit.h.id), corner = a && a.type === 'zone' && Ann.sel === a.id && annHandleAt(hit.h, hit.m) >= 0; cur = corner ? 'grab' : a && a.type === 'zone' && Ann.sel === a.id ? 'move' : 'pointer'; } }
   if (Ann.cursor !== cur) { annView.style.cursor = cur; Ann.cursor = cur; }
@@ -982,7 +1044,11 @@ const ANN_SAY = [
   { re: /^run(?: arrow)?\s+(.+)$/, type: 'run' },
   { re: /^distance(?: between)?\s+(.+?)\s+(?:and|to|with)\s+(.+)$/, type: 'link' },
   { re: /^offside line\s+(.+)$/, type: 'offside' },
-  { re: /^(?:back line|backline|defensive line|back four)\s+(.+)$/, type: 'backline' }
+  { re: /^(?:back line|backline|defensive line|back four)\s+(.+)$/, type: 'backline' },
+  // 4.2
+  { re: /^(?:pressure|pressing)(?: on)?\s+(.+)$/, type: 'pressure' },
+  { re: /^(?:passing options|passing lanes|pass options)(?: for| of)?\s+(.+)$/, type: 'passes' },
+  { re: /^(?:shot angle|shooting angle)(?: of| for)?\s+(.+)$/, type: 'shot' }
 ];
 const annNorm = s => String(s || '').toLowerCase().replace(/[.,!?;:]/g, ' ').replace(/\s+/g, ' ').trim();
 // "home …", "away …", "opposition …" or a team's own name in front of the words → [team, rest]
@@ -1052,6 +1118,12 @@ function annSayMore(s, raw, t, goTo) {
     if (!Ann.on) annOpen();
     goTo(); return done(annAdd({ type: 'caption', tracks: [], text: m[1].trim().slice(0, 80) }));
   }
+  // 4.2: space control (Voronoi cells) and the pitch grid of thirds and lanes
+  if (/^(space control|pitch grid)$/.test(s)) {
+    if (!TR.cals.some(c => c.type !== 'none')) return { ok: false, msg: `${s === 'space control' ? 'Space control' : 'The pitch grid'} needs the pitch calibration` };
+    if (!Ann.on) annOpen();
+    goTo(); return done(annAdd({ type: s === 'space control' ? 'space' : 'pitch', tracks: [], team: s === 'pitch grid' ? 'Home' : undefined, text: '' }));
+  }
   if ((m = /^team shape\s+(.+)$/.exec(s))) {
     const [team] = annTeamPrefix(m[1]);
     if (!team) return { ok: false, msg: 'Say which team: “team shape home” or “… away”' };
@@ -1111,7 +1183,7 @@ function annCommand(text, at) {
     annDelete(Ann.sel); return { ok: true, msg: 'Annotation deleted' };
   }
   // 3.8: zones, shapes, arrows, captions (with the palette closed, a code word of your code window still tags)
-  if (/^(circle|triangle|polygon|zone|team shape|arrow|caption)\b/.test(s)) {
+  if (/^(circle|triangle|polygon|zone|team shape|arrow|caption|space control|pitch grid)\b/.test(s)) {
     if (!Ann.on && !/^caption\b/.test(s)) { const first = s.split(' ')[0]; if (VOC.codes.some(k => k.words && k.words[0] === first)) return null; }
     const r = annSayMore(s, text, t, goTo); if (r) return r;
   }
@@ -1130,6 +1202,7 @@ function annCommand(text, at) {
     const a = annAdd({ type, tracks: [], team, text: '' });
     return { ok: true, msg: `${T.icon} ${annName(a)}` };
   }
+  if (ANN_NEEDS_CAL.has(type) && !TR.cals.some(c => c.type !== 'none')) return { ok: false, msg: `${T.name} needs the pitch calibration` };
   const picks = (type === 'link' ? [hit.m[1], hit.m[2]] : [hit.m[1]]).map(w => annTrackFromText(w, t));
   const bad = picks.find(x => x.err); if (bad) return { ok: false, msg: bad.err };
   if (type === 'link' && picks[0].tk === picks[1].tk) return { ok: false, msg: 'Two different players, please' };
@@ -1143,7 +1216,8 @@ function annCommand(text, at) {
 // 3.5: the words of the new kinds are only listened for while the palette is open – every extra word the
 // recogniser may hear changes what it makes of the tagging words (a test phrase “… pass …” was heard as “finished”)
 const ANN_GRAMMAR_OPEN = ['glow', 'ring', 'magnify', 'magnifier', 'zoom', 'in', 'on', 'speed', 'of',
-  'circle', 'around', 'round', 'triangle', 'polygon', 'zone', 'team', 'shape', 'from', 'towards', 'metres', 'meters'];   // 3.8
+  'circle', 'around', 'round', 'triangle', 'polygon', 'zone', 'team', 'shape', 'from', 'towards', 'metres', 'meters',   // 3.8
+  'pressure', 'pressing', 'passing', 'options', 'lanes', 'shot', 'shooting', 'angle', 'for', 'space', 'control', 'grid'];   // 4.2
 const ANN_GRAMMAR = ['spotlight', 'highlight', 'name', 'tag', 'run', 'arrow', 'distance', 'between', 'and', 'to', 'offside', 'line', 'back', 'four', 'defensive',
   'home', 'away', 'opposition', 'next', 'previous', 'last', 'annotation', 'delete', 'remove', 'this', 'that', 'selected'];
 

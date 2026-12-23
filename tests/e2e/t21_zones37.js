@@ -25,7 +25,7 @@ const fs = require('fs');
 
     // the shape buttons
     const nb = await h.ev(() => $$('#annBar [data-zshape]').length);
-    check('7 zone shapes in the palette', nb === 7, nb);
+    check('8 zone shapes in the palette (4.2: + rounded box)', nb === 8, nb);
     await page.click('[data-zshape=ellipse]'); await h.wait(200);
     const st = await h.ev(() => ({ tool: Ann.tool, sh: Ann.zshape, on: $('#annBar [data-zshape=ellipse]').classList.contains('on'), icon: $('#annBar [data-ann=zone] span').textContent, hint: $('#annHint').textContent }));
     check('a shape button picks the zone tool with that shape', st.tool === 'zone' && st.sh === 'ellipse' && st.on && st.icon === '○' && /middle/.test(st.hint), JSON.stringify(st));

@@ -44,7 +44,11 @@ const ANN_OPTS = {
   ],
   vision: [
     { k: 'angle', label: 'Width', type: 'sel', def: 36, choices: [[20, 'narrow'], [36, 'normal'], [60, 'wide']] },
-    { k: 'len', label: 'Length', type: 'sel', def: 0, choices: [[0, 'to the target'], [15, '15 m'], [30, '30 m']] }
+    { k: 'len', label: 'Length', type: 'sel', def: 0, choices: [[0, 'to the target'], [15, '15 m'], [30, '30 m']] },
+    { k: 'side', label: 'Side vision (wide, faint)', type: 'bool', def: true },
+    { k: 'arcs', label: 'Distance arcs', type: 'bool', def: true },
+    { k: 'pulse', label: 'Light running out', type: 'bool', def: true },
+    { k: 'blind', label: 'Blind side behind him', type: 'bool', def: false }
   ],
   arrow: [
     { k: 'style', label: 'Line', type: 'sel', def: 'solid', choices: [['solid', '━ solid'], ['dashed', '┅ bars'], ['wavy', '〰 wavy (dribble)'], ['double', '═ double']] },
@@ -64,12 +68,13 @@ const ANN_OPTS = {
   ],
   zone: [
     // the shape of a box zone can be changed afterwards (a triangle, polygon or free shape keeps its points)
-    { k: 'shape', label: 'Shape', type: 'sel', def: 'rect', field: true, when: a => !(a.poly || a.ipoly), choices: [['rect', '▭ rectangle'], ['ellipse', '○ circle / oval'], ['diamond', '◇ diamond'], ['hex', '⬡ hexagon']] },
+    { k: 'shape', label: 'Shape', type: 'sel', def: 'rect', field: true, when: a => !(a.poly || a.ipoly), choices: [['rect', '▭ rectangle'], ['rounded', '▢ rounded box'], ['ellipse', '○ circle / oval'], ['diamond', '◇ diamond (rhombus)'], ['hex', '⬡ hexagon']] },
     { k: 'area', label: 'Area', type: 'sel', def: 'glass', choices: AP_AREAS.concat([['none', '□ edge only']]) },
     { k: 'edge', label: 'Edge', type: 'sel', def: 'solid', choices: [['solid', '━ solid'], ['dashed', '┅ dashed'], ['none', 'none']] },
     { k: 'wall', label: 'See-through wall on the edge', type: 'bool', def: false },
     { k: 'lengths', label: 'Sizes in metres (sides, radius, area)', type: 'bool', def: false },
-    { k: 'focus', label: 'Rest of the picture grey', type: 'bool', def: false }
+    { k: 'focus', label: 'Rest of the picture grey', type: 'bool', def: false },
+    { k: 'count', label: 'Players inside (3 v 2)', type: 'bool', def: false }
   ],
   shape: [
     { k: 'area', label: 'Area', type: 'sel', def: 'glass', choices: AP_AREAS },
@@ -347,7 +352,7 @@ function annSvgFx(a, t, al, col) {
     const hull = apHull(pts), xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     return `<g opacity="${al}"><polygon points="${hull.map(q => f2(q[0]) + ',' + f2(q[1])).join(' ')}" fill="${col}" fill-opacity=".25" stroke="${col}" stroke-width=".35"/><rect x="${f2(x0 - 1)}" y="${f2(y0 - 1)}" width="${f2(x1 - x0 + 2)}" height="${f2(y1 - y0 + 2)}" fill="none" stroke="${esc(annOpt(a, 'col2') || '#ffd23b')}" stroke-width=".3"/><text x="${f2((x0 + x1) / 2)}" y="${f2(y1 + 3)}" font-size="2" text-anchor="middle" fill="#fff" font-weight="700" stroke="#000" stroke-width=".3" paint-order="stroke">${fmtMs(x1 - x0)} × ${fmtMs(y1 - y0)}</text></g>`;
   }
-  return '';
+  return typeof annSvgPlus === 'function' ? annSvgPlus(a, t, al, col) : '';
 }
 
 /* ---------------------------------------------------------------- ⚙ style of the selected annotation */

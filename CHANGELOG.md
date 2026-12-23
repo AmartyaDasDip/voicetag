@@ -1,5 +1,70 @@
 # TACTIQ ANALYST – changelog
 
+## 4.2.0 – analysis graphics: scanning, pass options, pressure, cover shadow, space, shot, free kick, grid, timer
+
+Asked for: more graphics like the vision cone – where a player looks, how he scans – and whatever else other analysis
+software has, made to look as good as the 4.1 graphics or better; zones as circles, rhombus or other shapes, not only
+triangles. Looked at KlipDraw (vision angle, measurements, route simulator), Coach Paint (ball trajectory, zone disc /
+polygon, column zone, pass / time counters, wall tool), Once Sport (vision and scanning, passing option evaluation,
+field mapping, timer), Viz Libero (spaces, defensive lines, virtual runs, blocking wall) and the pitch-control
+pictures of data analysts.
+
+### 📊 Analysis – a new group in the ✨ palette (`renderer/annanalysis.js`)
+All of them follow the tracked players, are drawn with the plates, glass and light of 4.1, come in with an animation
+in a saved video and stand complete while the video is paused. Most need the pitch calibration (they work in metres).
+- **👀 Scan** – click a player, then where he faces (a spot or a player). A dial round him (ticks every 15°) and his
+  head checks over the shoulders: the look cone sweeps out to each side and back (a radar fan behind it), what he saw
+  stays as a fading fan, curved arrows on the dial show the turns, “SCAN 1 / 2 …” over his head. ⚙ checks 1–6, how far
+  round (90° / 120° / 150°), which shoulder first, how far he looks. Paused: a calm loop of one check each way.
+- **🔀 Passes** – click the player on the ball: lanes to every team-mate within 40 m – green plate arrows (open: no
+  opponent within ~2.8 m of the line, nobody on the receiver), amber dashed (tight), red dashed with a cross where an
+  opponent cuts it; the best open one (most forward, clear, free receiver) pulses with “BEST OPTION”; distances on the
+  lanes; “4 open · 3 tight · 3 cut out” over his head. ⚙ range, all / open / only the best.
+- **🔥 Pressure** – click a player: the opponents within 10 m (⚙ 6 / 15 m) press him with plate arrows, redder and wider
+  the closer they are, their distances, a heat glow round him with a pulse, the radius as a dashed circle and
+  “PRESSURE · 2 · 1.8 m” (or NO PRESSURE) over his head.
+- **🌓 Shadow** – click the presser, then the player on the ball (or the ball's spot): the cover shadow behind the
+  presser (a real shadow – the ball is the light), soft edged, striped in the colour; the pass line he blocks; the
+  players of the other team inside it get a red ring with a bar (“COVER SHADOW · 1 CUT OFF”).
+- **🧩 Space** – click the pitch: every tracked player's cell (Voronoi, cut to the pitch; ⚙ within 10 / 14 / 20 m or up
+  to the next player) in his team's colour, glass light at the edge; the front line between the two teams in white;
+  the cells grow out of the players as it comes in; a bar at the top with each team's share.
+- **🥅 Shot** – click the shooter: the angle to the posts as a glass triangle lit towards goal, the distance, the parts
+  of the goal mouth the opponents block (shadows behind them; the mouth green where open, red where blocked) and
+  “16.2 m · 24° · 62% OPEN”.
+- **🧱 Free kick** – click where the ball lies: the 9.15 m circle (dashed, “9.15 m” on the grass), the wall standing
+  9.15 m away from just outside the near post inwards (⚙ 2–6 players, the real players in front of it), the angle to the
+  posts and what the wall hides, “FREE KICK · 21.8 m · 18° · 18% OPEN”.
+- **▦ Grid** – click the pitch (on a player: seen from his team): thirds, the five lanes with the half-spaces
+  (lines from the width of the penalty and goal areas), thirds × lanes, or the 18 zones numbered from the team's own goal;
+  ⚙ what is lit (half-spaces, wings, centre, final or middle third, zone 14) and the names on the grass (LEFT
+  HALF-SPACE, FINAL THIRD … from the attacking team's view), written where the camera looks.
+- **⏱ Timer** – click where the clock goes and give it a text (“Counter-press”): a glass dial counting the seconds,
+  the ring filling to the target (⚙ 3 / 5 / 6 / 8 / 10 s or none, up or down) and turning red after it.
+- **☄ Ball trail** – the ball's path over the last 2 s (⚙ 1 / 4 s or the whole annotation) as a glowing comet with dots
+  every 0.2 s and a pulse on the ball (needs the ball tracked; without it the tool says so).
+
+### 👁 Vision reworked
+A glass cone strongest at the eye with a lighter beam down the middle, a wide faint side-vision fan, distance arcs every
+5 m, a light running out from the eye, a rim at its end, a notch on his ring pointing where he looks, the target's ring
+popping in; it opens out from the middle as it comes in. ⚙ side vision, arcs, light, and **the blind side** behind
+him (a dark striped fan, “BLIND SIDE”).
+
+### Zones
+- The shape buttons have their own title (“Zone shapes”) under the tools and are bigger: ▭ rectangle, **▢ rounded box
+  (new)**, ○ circle / oval, △ triangle, ◇ diamond (rhombus), ⬡ hexagon, ⬠ polygon, ✎ free. A drawn box zone (rectangle,
+  rounded, circle, diamond, hexagon) can change shape afterwards in ⚙.
+- ⚙ **Players inside (3 v 2)**: the players of each team standing in the zone get a ring in their team's colour and a
+  score box over the zone counts them, home v away.
+
+### Also
+- The palette has four columns (204 px) so everything fits without scrolling; the actions are two rows.
+- Said or typed: “pressure nine”, “passing options four”, “shot angle ten”, “space control”, “pitch grid”.
+- 2D pitch versions of all of them; the 3D view paints them on its grass (the timer over the 3D picture).
+- Tests: new local E2E `t24_v42.js` (50 checks: every tool made with the mouse, each one drawn alone and all together at
+  every moment, the numbers behind them – lanes, open goal %, cells covering the pitch, checks in order –, the ⚙ panels,
+  the 2D pitch, the 3D ground, typed commands, the saved video, the project file).
+
 ## 4.1.1 – the palette steps aside while the video plays
 
 - While the video plays, the ✨ palette fades (and its hint line is hidden), so the graphics under it – a caption
