@@ -352,10 +352,23 @@ if (api.onCapProgress) api.onCapProgress(p => { $('#capFinBar').style.width = (p
 
 /* ---------------------------------------------------------------- CAPTURE BAR */
 function capPanelFocus() { const b = $('#capBar'); b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); }
+// narrow video area: shorter bars, the small live picture below the REC bar
+function capLayout() {
+  const w = $('#videoWrap'), narrow = w.clientWidth < 980;
+  w.classList.toggle('capnarrow', narrow);
+  const bar = $('#capBar'), pip = $('#capLive'), tag = $('#capPipTag');
+  if (!pip.classList.contains('pip')) { pip.style.top = ''; tag.style.top = ''; return; }
+  const pipW = Math.min(w.clientWidth * 0.28, 360);
+  const clash = !bar.classList.contains('hidden') && bar.offsetLeft + bar.offsetWidth + 12 > w.clientWidth - 12 - pipW;
+  const top = clash ? bar.offsetTop + bar.offsetHeight + 8 : 22;
+  tag.style.top = top + 'px'; pip.style.top = (top + 22) + 'px';
+}
+window.addEventListener('resize', () => { if (CAP.on) capLayout(); });
 function capRenderBar() {
   const bar = $('#capBar');
   bar.classList.toggle('hidden', !CAP.on);
   $('#videoWrap').classList.toggle('capturing', CAP.on);   // messages go under the REC bar
+  if (CAP.on) capLayout();
   if (!CAP.on) { bar.innerHTML = ''; bar.dataset.k = ''; return; }
   const k = (CAP.paused ? 'p' : 'r');
   if (bar.dataset.k !== k) {
@@ -469,7 +482,7 @@ function rpShow(on) {
   $('#tlRpHead').classList.toggle('hidden', !on);
   if (on) { RP.liveMuted = $('#capLive').muted; $('#capLive').muted = true; }
   else if (RP.liveMuted != null) { $('#capLive').muted = RP.liveMuted; RP.liveMuted = null; }
-  capRenderBar();
+  capRenderBar(); capLayout();
 }
 function rpToLive(why) {
   RP.gen++;
@@ -500,14 +513,16 @@ function rpRender() {
     bar.innerHTML = `<span class="rpt" id="rpT"></span>
       <button class="small" id="rpBack" title="Back 5 s (←)">⏪ 5 s</button><button class="small" id="rpPlay" title="Play / pause the replay (Space)">⏸</button><button class="small" id="rpFwd" title="Forward 5 s (→)">5 s ⏩</button>
       <button class="small primary" id="rpLive" title="Back to the live picture (Esc)">● LIVE</button>
-      <span class="small muted">new tags still go at the live time</span>`;
+      <span class="small muted rpnote">new tags still go at the live time</span>`;
     bar.querySelector('#rpBack').onclick = () => capSeek(-5);
     bar.querySelector('#rpFwd').onclick = () => capSeek(5);
     bar.querySelector('#rpPlay').onclick = () => capSpace();
     bar.querySelector('#rpLive').onclick = () => rpToLive();
   }
   const v = RP.v, behind = Math.max(0, capTime() - v.currentTime);
-  $('#rpT').textContent = (RP.tag ? '⟲ ' + RP.tag + ' ' : '⟲ REPLAY ') + fmtTime(v.currentTime) + '  ·  ' + fmtTime(behind) + ' behind live' + (RP.until != null ? '  ·  then live' : '');
+  $('#rpT').textContent = $('#videoWrap').classList.contains('capnarrow')
+    ? '⟲ ' + fmtTime(v.currentTime) + ' · −' + fmtTime(behind)
+    : (RP.tag ? '⟲ ' + RP.tag + ' ' : '⟲ REPLAY ') + fmtTime(v.currentTime) + '  ·  ' + fmtTime(behind) + ' behind live' + (RP.until != null ? '  ·  then live' : '');
   $('#rpPlay').textContent = v.paused ? '▶' : '⏸';
   $('#capPipTag').textContent = '● LIVE ' + fmtTime(capTime()) + (CAP.paused ? ' (paused)' : '');
 }
