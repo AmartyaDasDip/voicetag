@@ -375,3 +375,43 @@ button.chip.cutchip { border-color: #8e44ad; }
 #chooseBar .chchip b{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#3ef0ff;color:#03121a;font:700 12px "TQ Barlow Condensed",sans-serif}
 #chooseBar .chchip i{font-style:normal;color:var(--muted)}
 #chooseBar .chchip.warn i{color:var(--warn)}
+
+/* 4.4 live capture */
+#capLive,#capReplay{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:4}
+#capReplay{z-index:5;cursor:pointer}
+#capLive.pip{inset:auto;right:12px;top:48px;width:min(28%,360px);height:auto;aspect-ratio:16/9;z-index:6;border:2px solid #ff4d4d;border-radius:6px;box-shadow:0 4px 18px rgba(0,0,0,.65);cursor:pointer}
+#capPipTag{position:absolute;right:12px;top:22px;z-index:7;padding:2px 9px;border-radius:5px 5px 0 0;background:#ff4d4d;color:#fff;font-weight:700;font-size:12px;cursor:pointer;font-variant-numeric:tabular-nums}
+#capBar{position:absolute;left:10px;top:10px;z-index:8;display:flex;gap:7px;align-items:center;flex-wrap:wrap;max-width:calc(100% - 20px);padding:6px 10px;background:rgba(10,14,19,.88);border:1px solid #5a2328;border-radius:8px}
+#capBar .rec{color:#ff4d4d;font-weight:800;font-size:15px;font-variant-numeric:tabular-nums;min-width:96px}
+#capBar .rec::before{content:'●';margin-right:6px;animation:capBlink 1s steps(2,start) infinite}
+#capBar.paused{border-color:#6b5a1d}
+#capBar.paused .rec{color:#ffd23b}
+#capBar.paused .rec::before{content:'⏸';animation:none}
+#capBar.flash{animation:capFlash .9s 2}
+@keyframes capBlink{50%{opacity:0}}
+@keyframes capFlash{50%{box-shadow:0 0 0 3px #ff4d4d}}
+#capRpBar{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;z-index:8;display:flex;gap:7px;align-items:center;padding:6px 10px;background:rgba(10,14,19,.9);border:1px solid #1f6f8f;border-radius:8px;white-space:nowrap}
+#capRpBar .rpt{color:#3ef0ff;font-weight:700;font-variant-numeric:tabular-nums}
+#capFin{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9;width:min(460px,90%);background:rgba(14,18,23,.96);border:1px solid #ff4d4d;border-radius:10px;padding:16px 18px;text-align:center}
+#capFin .ctitle{font-weight:700;font-size:16px;margin-bottom:4px}
+#capFinBar{height:100%;width:0;background:#ff4d4d;transition:width .3s}
+#tlRpHead{position:absolute;top:0;bottom:0;width:2px;background:#3ef0ff;pointer-events:none;left:120px;z-index:3;box-shadow:0 0 6px #3ef0ff}
+.lcmode{display:flex;flex-direction:column;gap:10px}
+.lcmode .bigbtn{display:flex;flex-direction:column;gap:4px;white-space:normal}
+.lcmode .bigbtn b{font-size:16px}
+.lcmode .bigbtn span{font-size:13px;color:var(--muted)}
+.lcsrc{display:flex;gap:8px;margin-bottom:10px}
+.lcsrc button{flex:1;padding:10px;font-size:15px}
+.lcsrc button.on{background:var(--accent);border-color:var(--accent);color:#03121f;font-weight:600}
+.lcrow{display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:center;margin:7px 0}
+.lcrow select{width:100%}
+.lcline{display:flex;gap:6px;align-items:center}
+.lcline select{flex:1}
+#lcPrev{display:block;width:100%;max-height:260px;aspect-ratio:16/9;object-fit:contain;background:#000;border-radius:6px;margin:6px 0}
+.lcgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;max-height:310px;overflow:auto;padding:2px}
+.lcgrid button{display:flex;flex-direction:column;gap:4px;padding:6px;text-align:left;white-space:normal}
+.lcgrid button img,.lcgrid .lcnoimg{width:100%;aspect-ratio:16/9;object-fit:contain;background:#000;border-radius:4px}
+.lcgrid .lcnoimg{display:flex;align-items:center;justify-content:center;font-size:28px}
+.lcgrid button span{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lcgrid button.on{outline:2px solid var(--accent);border-color:var(--accent)}
+.lchelp{margin-top:10px;line-height:1.5}

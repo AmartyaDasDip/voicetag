@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
   isDesktop: true,
+  platform: process.platform,
   openVideo: () => ipcRenderer.invoke('open-video'),
   registerMedia: p => ipcRenderer.invoke('register-media', p),
   pathForFile: file => { try { return webUtils.getPathForFile(file); } catch (e) { return ''; } },
@@ -71,6 +72,18 @@ contextBridge.exposeInMainWorld('api', {
   onOpenFile: cb => ipcRenderer.on('open-file', (e, f) => cb(f)),
   onClosing: cb => ipcRenderer.on('app-closing', () => cb()),
   // 4.3: the code window in its own window (second monitor)
+  // 4.4 live capture
+  capSources: () => ipcRenderer.invoke('cap-sources'),
+  capPick: p => ipcRenderer.invoke('cap-pick', p),
+  capSpace: dir => ipcRenderer.invoke('cap-space', dir),
+  capStart: o => ipcRenderer.invoke('cap-start', o),
+  capChunk: (id, data) => ipcRenderer.invoke('cap-chunk', { id, data }),
+  capRead: (id, from, to) => ipcRenderer.invoke('cap-read', { id, from, to }),
+  capFinish: id => ipcRenderer.invoke('cap-finish', { id }),
+  capDiscard: id => ipcRenderer.invoke('cap-discard', { id }),
+  capPending: () => ipcRenderer.invoke('cap-pending'),
+  capRecover: (raw, action) => ipcRenderer.invoke('cap-recover', { raw, action }),
+  onCapProgress: cb => ipcRenderer.on('cap-progress', (e, p) => cb(p)),
   cwOpen: () => ipcRenderer.invoke('cw-open'),
   cwClose: () => ipcRenderer.invoke('cw-close'),
   cwFullscreen: () => ipcRenderer.invoke('cw-fullscreen'),

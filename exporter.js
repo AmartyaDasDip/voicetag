@@ -252,4 +252,4 @@ async function convertToMp4({ ffmpeg, input, output, job, onProgress }) {
   }
 }
 
-module.exports = { createJob, cancel, exportClips, clipArgs, probe, convertToMp4 };
+module.exports = { createJob, cancel, exportClips, clipArgs, probe, convertToMp4, runFfmpeg };

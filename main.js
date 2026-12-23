@@ -1,10 +1,13 @@
 // VoiceTag – Electron main process
 'use strict';
-const { app, BrowserWindow, protocol, ipcMain, dialog, session, Menu, shell, utilityProcess, screen } = require('electron');
+const { app, BrowserWindow, protocol, ipcMain, dialog, session, Menu, shell, utilityProcess, screen, desktopCapturer } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { Readable } = require('stream');
 const exporter = require('./exporter');
+const capture = require('./capture');
+let liveCap = null;          // 4.4: live capture (recording files, replay index, sources)
+let closeWhileRecording = false;
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }
@@ -129,14 +132,26 @@ function createWindow() {
   });
   win.loadURL('app://voicetag/index.html');
   win.on('close', e => {
+    // 4.4: a live match is being recorded – ask first (the file is kept and finished at the next start)
+    if (liveCap && liveCap.active() && !closeWhileRecording) {
+      e.preventDefault();
+      dialog.showMessageBox(win, { type: 'warning', buttons: ['Keep recording', 'Close now'], defaultId: 0, cancelId: 0, title: 'Live recording', noLink: true,
+        message: 'A live match is being recorded.',
+        detail: 'Press ■ Stop & finish first to get the finished video now.\n\nIf you close now, the video recorded so far is kept and finished the next time you open TACTIQ ANALYST.' })
+        .then(async r => { if (r.response === 1) { closeWhileRecording = true; await liveCap.abandon(); try { win.close(); } catch (err) { /* ignore */ } } });
+      return;
+    }
     // ask renderer to flush autosave before closing
     try { win.webContents.send('app-closing'); } catch (err) { /* ignore */ }
   });
+  // the page reloads (or its process died): a recording it was making cannot go on – keep the file for finishing later
+  win.webContents.on('did-start-loading', () => { if (liveCap && liveCap.active()) liveCap.abandon(); });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   // the window's process crashed: log it and reload – the app then offers the automatically saved work
   win.webContents.on('render-process-gone', (e, d) => {
     logLine('error', 'main', 'window process gone: ' + d.reason + ' (exit code ' + d.exitCode + ')');
     if (d.reason === 'clean-exit') return;
+    if (liveCap && liveCap.active()) liveCap.abandon();
     startState.rendererCrashes++;
     if (startState.rendererCrashes <= 3) setTimeout(() => { try { win.webContents.reload(); } catch (err) { logLine('error', 'main', 'reload failed: ' + err.message); } }, 600);
   });
@@ -178,8 +193,9 @@ app.on('second-instance', (e, argv) => {
 ipcMain.handle('pending-file', async () => { const f = pendingFile; pendingFile = null; return f || null; });
 app.whenReady().then(() => {
   protocol.handle('app', handleApp);
-  session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(permission === 'media' || permission === 'clipboard-sanitized-write'));
-  session.defaultSession.setPermissionCheckHandler((wc, permission) => permission === 'media' || permission === 'clipboard-sanitized-write');
+  session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(permission === 'media' || permission === 'display-capture' || permission === 'clipboard-sanitized-write'));
+  session.defaultSession.setPermissionCheckHandler((wc, permission) => permission === 'media' || permission === 'display-capture' || permission === 'clipboard-sanitized-write');
+  liveCap = capture.register({ ipcMain, app, session, desktopCapturer, getWins: () => [win, cwWin].filter(w => w && !w.isDestroyed()), allowedMedia, ffmpegPath, exporter, logLine });
   buildMenu();
   createWindow();
   try { const g = app.getGPUFeatureStatus(); logLine('info', 'main', 'graphics: webgl ' + g.webgl + ', video decode ' + g.video_decode + ', 2d canvas ' + g['2d_canvas']); } catch (e) { /* ignore */ }

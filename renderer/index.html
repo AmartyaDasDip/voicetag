@@ -114,9 +114,20 @@
           <div class="big">🎬</div>
           <div><b>Drop a match video here</b> or click <b>Open video</b></div>
           <div style="font-size:12px">Any format works: MP4, MOV, AVI, MKV, WMV, FLV, MPEG, MTS… (unusual formats are converted to MP4 once)</div>
-          <div style="font-size:12px">No video? Use <b>🔴 Live</b> to tag with a running clock and sync later.</div>
+          <div style="font-size:12px">A live match? <b>🔴 Live</b> records a camera or a stream while you tag (or tags with a clock only).</div>
         </div>
         <div id="liveClock" class="hidden"></div>
+        <video id="capLive" class="hidden" autoplay muted playsinline></video>
+        <video id="capReplay" class="hidden" playsinline></video>
+        <div id="capPipTag" class="hidden" title="Back to the live picture (Esc)"></div>
+        <div id="capBar" class="hidden"></div>
+        <div id="capRpBar" class="hidden"></div>
+        <div id="capFin" class="hidden">
+          <div class="ctitle">Finishing the live video…</div>
+          <div class="small muted">The recording becomes this project's match video – the tags stay where they are.</div>
+          <div class="bar"><div id="capFinBar"></div></div>
+          <div class="small" id="capFinTxt">Starting…</div>
+        </div>
         <div id="toast"></div>
         <div id="plBanner" class="hidden"></div>
         <div id="convBox" class="hidden">
@@ -252,7 +263,7 @@
         <span class="muted small"><kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd> undo/redo</span>
       </div>
 
-      <div id="timeline"><div id="tlInner"><div id="tlRows"></div><div id="tlHead"></div></div></div>
+      <div id="timeline"><div id="tlInner"><div id="tlRows"></div><div id="tlHead"></div><div id="tlRpHead" class="hidden"></div></div></div>
 
       <div id="heardBar">
         <span class="lbl">Heard</span>
@@ -397,6 +408,7 @@
     <div class="dashgrid">
       <div class="dashcol">
         <button class="bigbtn primary" id="dNew">✚ New project</button>
+        <button class="bigbtn" id="dLive">🔴 Live match – record &amp; tag</button>
         <button class="bigbtn" id="dOpen">📂 Open project</button>
         <button class="bigbtn" id="dQuick">⚡ Quick session (no project)</button>
         <button class="bigbtn hidden" id="dCont">↻ Continue last session</button>
@@ -458,6 +470,7 @@
 <script src="io.js"></script>
 <script src="settings.js"></script>
 <script src="project.js"></script>
+<script src="livecap.js"></script>
 <script src="clips.js"></script>
 <script src="tracking.js"></script>
 <script src="ai.js"></script>

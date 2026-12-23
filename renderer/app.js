@@ -107,7 +107,10 @@ const live = { on: false, running: false, base: 0, startedAt: 0 };
 /* ---------------------------------------------------------------- TIME */
 const video = $('#video');
 const hasVideo = () => !!video.getAttribute('src');
-function liveTime() { return live.base + (live.running ? (performance.now() - live.startedAt) / 1000 : 0); }
+// 4.4: while a live capture records, the clock is the recording time (livecap.js)
+const capOn = () => typeof CAP !== 'undefined' && CAP.on;
+const capActive = () => typeof CAP !== 'undefined' && (CAP.on || CAP.finishing);
+function liveTime() { if (capOn()) return capTime(); return live.base + (live.running ? (performance.now() - live.startedAt) / 1000 : 0); }
 function curT() { return live.on && !hasVideo() ? liveTime() : (video.currentTime || 0); }
 function videoSnap() {
   if (live.on && !hasVideo()) return { t: liveTime(), playing: live.running, rate: 1 };
@@ -140,7 +143,7 @@ function matchMinute(t) {
 }
 function updateLiveClockUI() {
   const el = $('#liveClock');
-  const show = live.on && !hasVideo();
+  const show = live.on && !hasVideo() && !capActive();
   el.classList.toggle('hidden', !show);
   if (show) el.innerHTML = `${fmtTime(liveTime())}<small>${live.running ? 'LIVE – clock running (Space = pause)' : 'Clock paused – press Space or ▶ to start'}</small>`;
   $('#btnLive').classList.toggle('on', live.on);
@@ -219,6 +222,7 @@ async function setVideo(info, playPath, keepTags) {
   toast('Loaded ' + info.name, 'info');
 }
 async function openVideo() {
+  if (capActive()) { capBusy('open another video'); return; }
   const r = await api.openVideo();
   if (!r) return;
   const keep = live.on && events.length && confirm('Keep the ' + events.length + ' live tags with this video?\n(Then use 📋 Match → Sync to line them up.)');
@@ -231,6 +235,7 @@ wrapEl.addEventListener('dragover', e => { e.preventDefault(); $('#drop').classL
 wrapEl.addEventListener('dragleave', () => $('#drop').classList.remove('over'));
 wrapEl.addEventListener('drop', async e => {
   e.preventDefault(); $('#drop').classList.remove('over');
+  if (capActive()) { capBusy('open another video'); return; }
   const f = [...e.dataTransfer.files][0];
   if (!f) return;
   if (api.isDesktop) { const r = await api.registerMedia(api.pathForFile(f)); if (r) loadVideo(r); }
@@ -239,6 +244,7 @@ wrapEl.addEventListener('drop', async e => {
 video.addEventListener('error', () => { if (!checkingVideo && hasVideo()) toast('This video could not be played.', 'bad', 5000); });
 
 function togglePlay() {
+  if (capOn()) { capSpace(); return; }
   if (live.on && !hasVideo()) {
     if (live.running) { live.base = liveTime(); live.running = false; } else { live.startedAt = performance.now(); live.running = true; }
     updateLiveClockUI(); return;
@@ -247,6 +253,7 @@ function togglePlay() {
   video.paused ? video.play() : video.pause();
 }
 function seek(d) {
+  if (capOn()) { capSeek(d); return; }
   if (live.on && !hasVideo()) { live.base = Math.max(0, liveTime() + d); live.startedAt = performance.now(); updateLiveClockUI(); return; }
   if (!hasVideo()) return;
   video.currentTime = clamp(video.currentTime + d, 0, video.duration || 1e9);
@@ -260,8 +267,11 @@ video.addEventListener('ratechange', () => { $('#selSpeed').value = String(video
 video.addEventListener('play', () => $('#btnPlay').textContent = '⏸ Pause');
 video.addEventListener('pause', () => $('#btnPlay').textContent = '▶ Play');
 video.addEventListener('loadedmetadata', () => { renderTimeline(); });
-$('#btnLive').onclick = () => {
-  if (hasVideo() && !live.on) { alert('Live mode is for tagging without a video (e.g. from the touchline).\nClose the video first, or just tag the video normally.'); return; }
+// 4.4: 🔴 Live → record a camera / stream while tagging (livecap.js), or the clock only
+$('#btnLive').onclick = () => { if (capActive()) { if (typeof capPanelFocus === 'function') capPanelFocus(); return; } if (live.on) liveClockToggle(false); else liveMenu(); };
+function liveClockToggle(on) {
+  if (on && hasVideo()) { alert('The clock-only live mode is for tagging without a video (e.g. from the touchline).\nClose the video first, or just tag the video normally.'); return; }
+  if (on === live.on) return;
   live.on = !live.on;
   if (live.on) { live.base = live.base || 0; live.running = false; $('#drop').classList.add('hidden'); toast('Live mode: press Space / ▶ to start the clock', 'info', 3500); }
   else { live.running = false; if (!hasVideo()) $('#drop').classList.remove('hidden'); }
@@ -448,6 +458,7 @@ $('#btnClear').onclick = () => {
 /* ---------------------------------------------------------------- COMMANDS (voice + typed) */
 function runControl(cmd) {
   if (cmd === 'undo') undo();
+  else if ((cmd === 'pause' || cmd === 'play') && capOn()) capVoice(cmd);
   else if (cmd === 'pause') { if (hasVideo()) video.pause(); else if (live.running) togglePlay(); toast('Paused', 'info'); }
   else if (cmd === 'play') { if (hasVideo()) video.play(); else if (live.on && !live.running) togglePlay(); toast('Playing', 'info'); }
   else if (cmd === 'rewind') { seek(-5); toast('Back 5 s', 'info'); }
@@ -833,7 +844,7 @@ $('#tab-events').addEventListener('scroll', () => { if (EVT.list.length > EVT_AL
 HOOKS.render.push(tab => { if (tab === 'events') renderEvents(); });
 $('#evTable').addEventListener('click', async e => {
   const s = e.target.closest('[data-seek]');
-  if (s) { if (hasVideo()) video.currentTime = Math.max(0, Number(s.dataset.seek)); }
+  if (s) { if (hasVideo()) video.currentTime = Math.max(0, Number(s.dataset.seek)); else if (capOn()) { const tr = s.closest('tr'); capReplayTag(events.find(x => x.id === Number(tr && tr.dataset.id))); } }
   const d = e.target.closest('[data-del]');
   if (d) { checkpoint(); const id = Number(d.dataset.del); events = events.filter(x => x.id !== id); renderAll(); autosave(); return; }
   const ed = e.target.closest('[data-edit]');
@@ -935,7 +946,7 @@ $('#timeline').addEventListener('mousedown', e => {
   }
   if (e.target.closest('.nm')) return;
   const x = e.clientX - r.left - TL_NAME;
-  if (x >= 0) { const t = x / tlPps(); if (hasVideo()) video.currentTime = clamp(t, 0, video.duration || t); else if (live.on) { live.base = t; live.startedAt = performance.now(); } updateTime(); }
+  if (x >= 0) { const t = x / tlPps(); if (hasVideo()) video.currentTime = clamp(t, 0, video.duration || t); else if (capOn()) capReplayFrom(t); else if (live.on) { live.base = t; live.startedAt = performance.now(); } updateTime(); }
   void tl;
 });
 document.addEventListener('mousemove', e => {
@@ -956,6 +967,7 @@ document.addEventListener('mouseup', () => {
   const d = tlDrag; tlDrag = null;
   if (d.moved) { autosave(); toast(`${d.ev.code}: ${fmtTime(d.ev.start)} → ${fmtTime(d.ev.end)} (${fmtDur(d.ev.end - d.ev.start)})`, 'info', 1500); }
   else if (hasVideo()) video.currentTime = d.ev.start;
+  else if (capOn()) capReplayTag(d.ev);
   renderAll();
 });
 
@@ -965,6 +977,16 @@ function renderHelp() {
   $('#tab-help').innerHTML = `
     <p class="muted">TACTIQ ANALYST ${APP_VERSION} · <a href="#" id="lnkUpdates">check for a newer version</a></p>
     <div class="toolbar"><button class="small" id="hlpGuide">📘 User Guide (PDF)</button><button class="small" id="hlpDocs">📗 Documentation (PDF)</button></div>
+    <h3>✨ New in 4.4 – live capture (record and tag a live match)</h3>
+    <ul class="small">
+      <li><b>🔴 Live → 📹 Record and tag</b> (or <b>🔴 Live match</b> on the start screen): records a <b>USB camera / capture card</b> (Elgato Cam Link, AVerMedia, Magewell … show up as a camera, their sound is picked automatically) or a <b>window or screen of this PC</b> – a browser or player app with the live stream, with the PC sound if you like. 720p (about 1.4 GB an hour) or 1080p, into the project's <i>videos</i> folder. Without a project the ✚ New project form comes first; with a video open, the live match gets a new project.</li>
+      <li>Tag as always – voice, the code window (also on the second monitor), hotkeys, typed commands. Every tag is made at the <b>recording time</b> (● REC at the top left).</li>
+      <li><b>Instant replay</b>: click a tag in the Events list or on the timeline – it plays from its start to its end, the live picture stays small in the corner, then it goes back to live by itself. The recording never stops for a replay, and new tags still go at the live time.</li>
+      <li><b>Rewind like a DVR</b>: <b>←</b> / ⏪ goes back 5 s (again: 5 s more), <b>Space</b> pauses the picture (and plays on, behind live), <b>→</b> forward, a click on the timeline plays from there, <b>,</b> / <b>.</b> frame by frame, <b>Esc</b> or <b>● LIVE</b> = back to the live picture. Playing on until it catches up goes live again too.</li>
+      <li><b>⏸ Pause</b> at half-time: nothing is recorded and the clock waits; <b>● Resume recording</b> for the 2nd half – the video has no gap.</li>
+      <li><b>■ Stop &amp; finish</b>: the recording becomes the project's video (no quality loss, a few seconds) and every tag is already in place – no sync. If the app is closed while recording, the video recorded so far is kept and you are asked to finish it the next time.</li>
+      <li>The clock-only live mode (no video, sync later) is still there: 🔴 Live → ⏱ Clock only.</li>
+    </ul>
     <h3>✨ New in 4.3 – the code window</h3>
     <ul class="small">
       <li><b>A code window like Sportscode's</b> in the Code tab: your own layout of big buttons – codes (events and ⏱ phases), outcome / label / player buttons and the team for new tags – in frames with titles. It starts from the <b>football template + your codes</b>: Possession (In / Out of possession), Phases, Set pieces, every event by category, Outcome, your label groups and the home players. A running phase glows with its timer; the labels of the tag they go to are lit.</li>
@@ -1240,12 +1262,13 @@ window.addEventListener('DOMContentLoaded', () => {
 
 /* ---------------------------------------------------------------- PLAYER CONTROLS (0.1) */
 function stepFrame(n) {
+  if (capOn()) { capStep(n); return; }
   if (!hasVideo()) return;
   video.pause();
   const fd = frameDur(), cur = Math.round(video.currentTime / fd);
   video.currentTime = clamp((cur + n) * fd + fd * 0.1, 0, video.duration || 1e9);   // land inside the frame, not on its edge
 }
-$('#btnStop').onclick = () => { if (hasVideo()) { video.pause(); video.currentTime = 0; } else if (live.on) { live.running = false; live.base = 0; updateLiveClockUI(); } };
+$('#btnStop').onclick = () => { if (capOn()) { capToLive(); return; } if (hasVideo()) { video.pause(); video.currentTime = 0; } else if (live.on) { live.running = false; live.base = 0; updateLiveClockUI(); } };
 $('#btnFrameBack').onclick = () => stepFrame(-1);
 $('#btnFrameFwd').onclick = () => stepFrame(1);
 $('#volRange').oninput = e => { video.volume = Number(e.target.value); video.muted = video.volume === 0; $('#btnMute').textContent = video.muted ? '🔇' : '🔊'; };

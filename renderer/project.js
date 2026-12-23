@@ -81,6 +81,7 @@ async function saveProject(saveAs) {
   try { await writeProjectFile(false); } catch (err) { alert('Could not save the project:\n' + err.message); }
 }
 async function openProjectFile(file, opts = {}) {
+  if (typeof capBusy === 'function' && capBusy('open another project')) return;
   if (dirty && project.file && !confirm('Your current project has unsaved changes. Save them first?\n\nOK = save, Cancel = discard')) { /* discard */ }
   else if (dirty && project.file) await writeProjectFile(true);
   const r = await api.readProject(file);
@@ -98,6 +99,7 @@ async function openProjectFile(file, opts = {}) {
   } catch (err) { alert('Could not open the project:\n' + err.message); return false; }
 }
 async function openProjectDialog() {
+  if (typeof capBusy === 'function' && capBusy('open another project')) return;
   const f = await api.openTextFile({ filters: [{ name: 'TACTIQ / VoiceTag project', extensions: ['tactiq', 'vtproj', 'json'] }], skipText: '\\.tactiq$' });
   if (!f) return;
   if (/\.tactiq$/i.test(f.path) && api.readProject) { await openProjectFile(f.path); return; }
@@ -140,9 +142,10 @@ setInterval(() => { if (dirty && project.file && api.writeProject) writeProjectF
 window.addEventListener('beforeunload', () => { /* project autosave is async; session autosave (localStorage) still runs */ });
 
 /* ---------------------------------------------------------------- NEW PROJECT / PROJECT DETAILS FORM */
-async function openProjectForm(mode) {   // mode: 'new' | 'edit' | 'save' | 'saveas'
+async function openProjectForm(mode, opts = {}) {   // mode: 'new' | 'edit' | 'save' | 'saveas'; opts.live: for a live capture, opts.fresh: start without the current tags
+  if (mode !== 'edit' && typeof capBusy === 'function' && capBusy(mode === 'new' ? 'start another project' : 'save the project somewhere else')) return false;
   const i = mode === 'new' ? EMPTY_PROJECT().info : Object.assign({}, project.info);
-  if (mode === 'new') { i.home = config.general.homeName; i.away = ''; i.date = new Date().toISOString().slice(0, 10); }
+  if (mode === 'new') { i.home = config.general.homeName; i.away = ''; i.date = new Date().toISOString().slice(0, 10); if (opts.live) i.videoSource = 'Live capture'; }
   if (!i.name && mode !== 'new') i.name = [i.home, 'vs', i.away || match.info.opponent, i.date || match.info.date].filter(Boolean).join(' ');
   const needsFolder = mode !== 'edit';
   let dir = needsFolder && api.defaultProjectsDir ? await api.defaultProjectsDir() : '';
@@ -154,16 +157,17 @@ async function openProjectForm(mode) {   // mode: 'new' | 'edit' | 'save' | 'sav
     <label>Away team</label><input id="pfAway" value="${esc(i.away)}"><label>Colour</label><input type="color" id="pfAwayC" value="${esc(i.awayColor)}">
     <label>Match date</label><input type="date" id="pfDate" value="${esc(i.date)}"><label>Season</label><input id="pfSeason" value="${esc(i.season)}" placeholder="2026/27">
     <label>Competition</label><input id="pfComp" value="${esc(i.competition)}"><label>Match type</label>${sel('pfType', ['League', 'Cup', 'Friendly', 'Tournament', 'Training', 'Other'], i.matchType)}
-    <label>Venue</label>${sel('pfVenue', ['Home', 'Away', 'Neutral'], i.venue)}<label>Video source</label>${sel('pfSource', ['', 'Veo', 'Broadcast / TV', 'Tactical camera', 'Spectator', 'Smartphone', 'Professional camera', 'Drone', 'Other'], i.videoSource)}
+    <label>Venue</label>${sel('pfVenue', ['Home', 'Away', 'Neutral'], i.venue)}<label>Video source</label>${sel('pfSource', ['', 'Veo', 'Broadcast / TV', 'Tactical camera', 'Spectator', 'Smartphone', 'Professional camera', 'Drone', 'Live capture', 'Other'], i.videoSource)}
     <label>Match length (min)</label><input type="number" id="pfDur" value="${esc(i.duration)}" min="10" max="150"><label>Periods</label><input type="number" id="pfPer" value="${esc(i.periods)}" min="1" max="4">
     <label>Pitch length (m)</label><input type="number" id="pfPL" value="${esc(i.pitchL)}" min="40" max="130"><label>Pitch width (m)</label><input type="number" id="pfPW" value="${esc(i.pitchW)}" min="20" max="100">
     <label>Analyst</label><input id="pfAnalyst" value="${esc(i.analyst)}" style="grid-column:span 3">
     <label>Notes</label><textarea id="pfNotes" style="grid-column:span 3;min-height:60px">${esc(i.notes)}</textarea>
     ${needsFolder ? `<label>Save in</label><div style="grid-column:span 3;display:flex;gap:6px"><input id="pfDir" value="${esc(dir)}" readonly style="flex:1"><button class="small" id="pfDirBtn">Change…</button></div>` : ''}
-    ${mode === 'new' ? `<label>Match video</label><div style="grid-column:span 3;display:flex;gap:6px;align-items:center"><span id="pfVid" class="muted small" style="flex:1">${hasVideo() && videoInfo.path ? 'Use the open video: ' + esc(videoInfo.name) : 'none yet – you can add it later'}</span><button class="small" id="pfVidBtn">Choose video…</button><label class="small"><input type="checkbox" id="pfCopy"> copy video into the project folder</label></div>` : ''}
+    ${mode === 'new' && opts.live ? `<label>Match video</label><div style="grid-column:span 3" class="small">📹 recorded live – it goes into the project's <b>videos</b> folder</div>` : ''}
+    ${mode === 'new' && !opts.live ? `<label>Match video</label><div style="grid-column:span 3;display:flex;gap:6px;align-items:center"><span id="pfVid" class="muted small" style="flex:1">${hasVideo() && videoInfo.path ? 'Use the open video: ' + esc(videoInfo.name) : 'none yet – you can add it later'}</span><button class="small" id="pfVidBtn">Choose video…</button><label class="small"><input type="checkbox" id="pfCopy"> copy video into the project folder</label></div>` : ''}
   </div>
-  ${mode === 'new' && events.length ? `<p class="small warn">The ${events.length} tags of the current quick session will be moved into the new project.</p>` : ''}`;
-  const title = mode === 'new' ? '✚ New project' : mode === 'edit' ? '📁 Project details' : '💾 Save as a project folder';
+  ${mode === 'new' && events.length && !opts.fresh ? `<p class="small warn">The ${events.length} tags of the current quick session will be moved into the new project.</p>` : ''}`;
+  const title = mode === 'new' ? (opts.live ? '📹 New project for the live match' : '✚ New project') : mode === 'edit' ? '📁 Project details' : '💾 Save as a project folder';
   let ok = false;
   await Dlg.open(title, html, [{ label: 'Cancel' }, { label: mode === 'new' ? 'Create project' : mode === 'edit' ? 'Save details' : 'Save project', primary: true, value: 'ok', onClick: () => {
     const v = id => ($('#' + id) || {}).value;
@@ -181,7 +185,7 @@ async function openProjectForm(mode) {   // mode: 'new' | 'edit' | 'save' | 'sav
   if (!ok) return false;
   if (mode === 'edit') { checkpoint(); project.info = i; syncProjectToApp(); markDirty(); renderAll(); return true; }
   if (mode === 'new') {
-    const keepTags = events.length && true;
+    const keepTags = events.length && !opts.fresh;
     if (!keepTags) { events = []; nextId = 1; open = {}; match = EMPTY_MATCH(); TR.tracks = []; TR.cals = []; TR.camera = []; TR.log = []; TR.shots = []; TR.cuts = []; TR.anns = []; clips = []; }
     History.clear();
   }

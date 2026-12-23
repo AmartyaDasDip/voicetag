@@ -228,6 +228,7 @@ async function openProjectDataInner(p, path, evs, m) {
   toast('Opened project: ' + evs.length + ' tags', 'info', 3000);
 }
 $('#btnOpenProj').onclick = async () => {
+  if (typeof capBusy === 'function' && capBusy('open another project')) return;
   const f = await api.openTextFile({ filters: [{ name: 'TACTIQ / VoiceTag project', extensions: ['tactiq', 'vtproj', 'json'] }] });
   if (!f) return;
   try {

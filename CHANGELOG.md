@@ -1,5 +1,44 @@
 # TACTIQ ANALYST – changelog
 
+## 4.4.0 – live capture: record and tag a live match
+
+- **🔴 Live → 📹 Record and tag** (and **🔴 Live match** on the start screen; renderer/livecap.js, capture.js): records
+  a **USB camera / capture card** (getUserMedia; a capture card's own audio input is chosen by its name; no echo
+  cancelling / noise suppression / gain control on the match sound) or a **window or screen of this PC**
+  (desktopCapturer + setDisplayMediaRequestHandler, the PC sound by loopback on Windows – recorded without sound when
+  that is not possible) while tagging. 720p (~3.2 Mbit/s) or 1080p, 25 fps, a keyframe every second.
+  MediaRecorder MP4 (H.264 + Opus), WebM (VP8 + Opus) when MP4 is missing (`localStorage.tq_live_fmt = 'webm'`
+  forces it). Without a project the New-project form comes first (“for the live match”: no video picker, source
+  “Live capture”); with a video open the live match gets a new, empty project. The choices are remembered.
+- **Tags at the recording time**: the live clock (liveTime / curT) is the recording time while capturing, so voice,
+  the code window (docked or on the second monitor), hotkeys and typed commands tag as always. Paused time is left
+  out, like MediaRecorder leaves it out of the file. Measured with a clock picture: a tag is within 0.03 s of its
+  moment in the replay and in the finished video, also after a pause.
+- **Writing and the replay index** (main process): the data arrives every second and is written in order to
+  `<project>/videos/Live <date> <time> <home> vs <away>.recording.mp4`; an index of the growing file (MP4: one entry a
+  moof with its time from tfdt and the keyframe flag from trun / tfhd / trex; WebM: one a Cluster with its Timecode
+  and the keyframe flag of its first video SimpleBlock) is kept as the bytes come – in pieces of any size, the media
+  data itself is skipped. The window keeps a copy (only the changed entries are sent).
+- **Instant replay and DVR**: a click on a tag (Events list, timeline) plays it from its start to its end and goes
+  back to live; ← / ⏪ 5 s back (again: more), Space pauses the picture / plays on behind live, → forward (at the edge
+  = live), a click on the timeline plays from there, , / . frame steps, Esc / End / ● LIVE back to live, catching up
+  goes live too. Played with MediaSource from byte ranges of the file (the init segment + whole fragments from a
+  keyframe; ~9 s ahead, old data dropped), the live picture small in the corner (click = live), a cyan replay head on
+  the timeline. The recording goes on all the time; new tags still go at the live time. Voice “pause” / “play” only
+  touch a replay.
+- **⏸ Pause / ● Resume** for half-time (MediaRecorder pause: no gap in the video, the clock waits).
+- **■ Stop & finish**: running phases end with the recording, ffmpeg remuxes the file (`-c copy`, `+faststart` for MP4;
+  a tolerant second try), checks it, removes the recording file, and the video is loaded as the project's video with
+  the tags kept and the project saved. If it cannot be finished, the recorded data can be opened as it is.
+- **Safety**: closing the app while recording asks first (the file is kept); a reload / crash of the page closes the
+  file; unfinished recordings are listed in userData/live-captures.json and offered at the next start (finish – also
+  linked to its project when that project has no video yet – or delete). Opening another video or project, a new
+  project and “save as” wait until the recording is finished. Free disk space is shown (warning below 1 GB), a
+  stalled source and a source that stops (camera unplugged, window closed: the recording is finished) are reported.
+- The clock-only live mode (no video, sync later) stays: 🔴 Live → ⏱ Clock only.
+- Tests: e2e t26_live (camera MP4, a clock picture in WebM, a screen, finishing after a reload); the Windows smoke
+  test records the fake camera and the screen, replays and finishes.
+
 ## 4.3.0 – a Sportscode-style code window, also on a second monitor
 
 - **Code window** in the Code tab (renderer/codewin.js – the view, shared by both windows; renderer/codehost.js – the
