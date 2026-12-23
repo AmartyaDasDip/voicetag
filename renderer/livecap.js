@@ -355,6 +355,7 @@ function capPanelFocus() { const b = $('#capBar'); b.classList.remove('flash'); 
 function capRenderBar() {
   const bar = $('#capBar');
   bar.classList.toggle('hidden', !CAP.on);
+  $('#videoWrap').classList.toggle('capturing', CAP.on);   // messages go under the REC bar
   if (!CAP.on) { bar.innerHTML = ''; bar.dataset.k = ''; return; }
   const k = (CAP.paused ? 'p' : 'r');
   if (bar.dataset.k !== k) {
