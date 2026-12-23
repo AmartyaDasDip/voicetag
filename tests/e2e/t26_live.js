@@ -90,7 +90,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
     check('hotkey tag lands at the recording time', e1.t >= e1.before - 0.05 && e1.t <= e1.after + 0.05 && e1.t > 2.5, JSON.stringify(e1));
     await h.wait(400);
     const ix = await h.ev(() => ({ n: CAP.entries.length, init: CAP.initEnd, codecs: CAP.codecs, size: CAP.size, k: CAP.entries.filter(e => e.k).length }));
-    check('index of the growing file (fragments, codecs)', ix.n >= 2 && ix.init > 0 && ix.codecs[0].startsWith('avc1.') && ix.codecs.includes('opus') && ix.k >= 2, JSON.stringify(ix));
+    check('index of the growing file (fragments, codecs)', ix.n >= 2 && ix.init > 0 && ix.codecs.some(c => c.startsWith('avc1.')) && ix.codecs.includes('opus') && ix.k >= 2, JSON.stringify(ix));
     await h.wait(5500);
     // instant replay of the tag (click its time in the tags table)
     await page.click('button[data-tab="events"]'); await h.wait(400);

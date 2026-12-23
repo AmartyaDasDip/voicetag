@@ -465,7 +465,7 @@ const step = async (name, fn) => { const t = Date.now(); try { await fn(); } cat
     await h.wait(3500);
     const fmt = await h.ev(() => ({ kind: CAP.kind, mime: CAP.mime, codecs: CAP.codecs, audio: CAP.stream.getAudioTracks().length, fr: CAP.entries.length, size: CAP.size, set: (({ width, height, frameRate }) => ({ width, height, frameRate }))(CAP.stream.getVideoTracks()[0].getSettings()) }));
     note('live capture format', fmt);
-    check('📹 live capture: recording (MP4 H.264 + Opus) with the replay index', rec && fmt.kind === 'mp4' && fmt.codecs && /^avc1\./.test(fmt.codecs[0]) && fmt.fr >= 2, JSON.stringify(fmt));
+    check('📹 live capture: recording (MP4 H.264 + Opus) with the replay index', rec && fmt.kind === 'mp4' && fmt.codecs && fmt.codecs.some(c => /^avc1\./.test(c)) && fmt.fr >= 2, JSON.stringify(fmt));
     const tg = await tagKey();
     check('📹 live capture: a hotkey tags at the recording time', tg.t >= tg.t0 - 0.05 && tg.t <= tg.t1 + 0.05 && tg.t > 3, JSON.stringify(tg));
     await h.shot('08-live');
