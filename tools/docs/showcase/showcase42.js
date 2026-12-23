@@ -9,6 +9,9 @@ const REPO = path.join(__dirname, '..', '..', '..');
 const { launch, makeProject } = require(path.join(REPO, 'tests', 'e2e', 'harness.js'));
 const OUT = path.resolve(process.argv[2] || '/tmp/showcase42'), CLIP = process.argv[3] || '/tmp/clips/c0.mp4', CAL = process.argv[4] || '/tmp/cal/c0_3.json';
 const W = 1600, PH = 900, BAND = 100, FPS = 25;
+// a re-shoot of some scenes only: SC_ONLY=space,count (title, palette and end card left out); SC_PREV=<frame.jpg> the
+// picture the first of them fades in from
+const ONLY = process.env.SC_ONLY ? process.env.SC_ONLY.split(',') : null, PREV = process.env.SC_PREV || null;
 const BN_FONT = fs.readFileSync(path.join(REPO, 'tools', 'docs', 'tutorial-long', 'NotoSansBengali-600.woff2')).toString('base64');
 
 (async () => {
@@ -33,6 +36,15 @@ const BN_FONT = fs.readFileSync(path.join(REPO, 'tools', 'docs', 'tutorial-long'
     await page.click('#dlgFoot .primary'); await wait(800);
     for (let i = 0; i < 4; i++) { if (!(await ev(() => Dlg.isOpen()))) break; await page.keyboard.press('Escape'); await wait(300); }
     await ev(() => { TR.settings.overlay = false; paintTracking(true); });
+    // the teams by their shirts: the side in red is Spain (its colour red), the other England
+    await ev(async () => {
+      video.currentTime = 3; await new Promise(r => setTimeout(r, 800));
+      const c = document.createElement('canvas'); c.width = 480; c.height = 270; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(video, 0, 0, 480, 270);
+      const red = tm => { let s = 0, n = 0; TR.tracks.filter(tk => tk.kind === 'player' && tk.team === tm).forEach(tk => { const p = annPos(tk, 3); if (!p) return; const d = x.getImageData(Math.round(p.x * 480) - 1, Math.round(p.y * 270) - 7, 3, 4).data; for (let i = 0; i < d.length; i += 4) { s += d[i] - (d[i + 1] + d[i + 2]) / 2; n++; } }); return n ? s / n : 0; };
+      const spainHome = red('Home') >= red('Away'), g = config.general;
+      g.homeName = spainHome ? 'Spain' : 'England'; g.awayName = spainHome ? 'England' : 'Spain';
+      g.homeColor = spainHome ? '#ff4d5a' : '#3ea6ff'; g.awayColor = spainHome ? '#3ea6ff' : '#ff4d5a';
+    });
     log('tracks', JSON.stringify(await ev(() => ({ players: TR.tracks.filter(k => k.kind === 'player').length, ball: (TR.tracks.find(k => k.kind === 'ball') || { points: [] }).points.length }))));
 
     // ---- the palette, photographed for the first scene (the analysis group and the zone shapes lit up)
@@ -104,6 +116,7 @@ const BN_FONT = fs.readFileSync(path.join(REPO, 'tools', 'docs', 'tutorial-long'
     const keep = () => ev(() => SC.keep());
     // a scene: the annotations set up by setup() (in the page, t0 = start), filmed from start for dur seconds
     const scene = async (name, start, dur, cap, setup, arg) => {
+      if (ONLY && !ONLY.includes(name)) return;
       log('scene', name);
       const ok = await ev(([src, arg, start, dur]) => { Ann.exporting = { film: true }; const f = new Function('arg', 'start', 'dur', src); const r = f(arg, start, dur); annChanged(); return r !== false; }, [setup, arg, start, dur]);
       if (!ok) { log('  skipped'); return; }
@@ -121,15 +134,16 @@ const BN_FONT = fs.readFileSync(path.join(REPO, 'tools', 'docs', 'tutorial-long'
       window.scAtt = t => ['Home', 'Away'].find(tm => anGoal(tm, t).x > 52.5) || 'Home';
     });
 
+    if (PREV) await ev(src => new Promise(r => { const im = new Image(); im.onload = () => { SC.prev.getContext('2d').drawImage(im, 0, 0); r(); }; im.onerror = r; im.src = src; }), 'data:image/jpeg;base64,' + fs.readFileSync(PREV).toString('base64'));
     // ---- 0: title
     log('title');
-    for (let k = 0; k < Math.round(2.6 * FPS); k++) await frame({ t: 3.0, card: ['VERSION 4.2', "What's new: analysis graphics", 'ভিশন · স্ক্যানিং · পাস অপশন · প্রেসার · কভার শ্যাডো · স্পেস · শট · ফ্রি কিক', Math.min(1, 0.4 + k / 10)], tag: '', bn: '', en: '' });
+    if (!ONLY) for (let k = 0; k < Math.round(2.6 * FPS); k++) await frame({ t: 3.0, card: ['VERSION 4.2', "What's new: analysis graphics", 'ভিশন · স্ক্যানিং · পাস অপশন · প্রেসার · কভার শ্যাডো · স্পেস · শট · ফ্রি কিক', Math.min(1, 0.4 + k / 10)], tag: '', bn: '', en: '' });
     await ev(() => { TR.anns = []; annChanged(); });
     await keep();
     // ---- 1: the palette
-    for (let k = 0; k < Math.round(3.2 * FPS); k++) await frame({ palette: k / FPS, lit: 'analysis', fade: k < 6 ? (k + 1) / 7 : null, tag: 'PALETTE', bn: '✨ প্যালেটে নতুন গ্রুপ: 📊 Analysis – ১০টা নতুন টুল', en: 'A new 📊 Analysis group in the ✨ palette – ten new tools' });
+    if (!ONLY) for (let k = 0; k < Math.round(3.2 * FPS); k++) await frame({ palette: k / FPS, lit: 'analysis', fade: k < 6 ? (k + 1) / 7 : null, tag: 'PALETTE', bn: '✨ প্যালেটে নতুন গ্রুপ: 📊 Analysis – ১০টা নতুন টুল', en: 'A new 📊 Analysis group in the ✨ palette – ten new tools' });
     await keep();
-    for (let k = 0; k < Math.round(2.4 * FPS); k++) await frame({ palette: k / FPS, lit: 'shapes', fade: k < 6 ? (k + 1) / 7 : null, tag: 'ZONE SHAPES', bn: 'জোনের আকার এখন আলাদা সারিতে: ▭ ▢ ○ △ ◇ ⬡ ⬠ ✎', en: 'Zone shapes in their own row: rectangle, rounded, circle, triangle, rhombus, hexagon, polygon, free' });
+    if (!ONLY) for (let k = 0; k < Math.round(2.4 * FPS); k++) await frame({ palette: k / FPS, lit: 'shapes', fade: k < 6 ? (k + 1) / 7 : null, tag: 'ZONE SHAPES', bn: 'জোনের আকার এখন আলাদা সারিতে: ▭ ▢ ○ △ ◇ ⬡ ⬠ ✎', en: 'Zone shapes in their own row: rectangle, rounded, circle, triangle, rhombus, hexagon, polygon, free' });
     await keep();
 
     // ---- the graphics
@@ -171,12 +185,20 @@ const BN_FONT = fs.readFileSync(path.join(REPO, 'tools', 'docs', 'tutorial-long'
       const a = all.slice().sort((p, q) => n(q) - n(p))[0];
       TR.anns = [scA({ type: 'timer', tracks: [], pos: [0.86, 0.15], text: 'Counter-press' }, 1, start + 0.15, start + 30), scA({ type: 'pressure', tracks: [a.id], opt: { circle: false } }, 2, start + 0.3, start + 30)];`);
     // the ball's trail: the 3 s in which the ball travels furthest (if the AI found it)
-    // (no jumps of the tracking in it: the trail would break there)
-    const bw = await ev(() => { const b = TR.tracks.find(tk => tk.kind === 'ball' && tk.points.length > 20); if (!b) return null; let best = null, bv = 0;
-      for (let s = 0.6; s < 6.2; s += 0.2) { let d = 0, last = null, ok = true, n = 0; for (let q = s; q <= s + 3; q += 0.04) { const p = annPos(b, q); if (p && p.m) { n++; if (last) { const j = Math.hypot(p.m[0] - last[0], p.m[1] - last[1]); if (j > AN_BALL_JUMP) ok = false; d += j; } last = p.m; } } if (ok && n > 50 && d > bv && d < 70) { bv = d; best = s; } }
-      return best != null && bv > 8 ? { s: best, d: bv } : null; });
+    // the longest stretch in which the ball is found all the time and never jumps (a wrong find would break the trail)
+    const bw = await ev(() => {
+      const b = TR.tracks.find(tk => tk.kind === 'ball' && tk.points.length > 10); if (!b) return null;
+      let best = null, cur = null, last = null;
+      for (let q = 0.5; q <= 9.5; q += 0.04) {
+        const p = annPos(b, q), m = p && p.m, j = m && last ? Math.hypot(m[0] - last[0], m[1] - last[1]) : null;
+        if (m && j != null && j <= AN_BALL_JUMP) { cur.t1 = q; cur.d += j; } else if (m) cur = { t0: q, t1: q, d: 0 }; else cur = null;
+        last = m || null;
+        if (cur && cur.d > 6 && (!best || cur.d > best.d)) best = Object.assign({}, cur);
+      }
+      return best && best.t1 - best.t0 >= 0.8 ? best : null;
+    });
     log('ball window', JSON.stringify(bw));
-    if (bw) await scene('balltrail', bw.s, 3.2, { tag: 'BALL TRAIL', bn: '☄ Ball trail: বলের পথ জ্বলন্ত রেখায়', en: 'Ball trail: the ball’s path as a glowing comet' }, `
+    if (bw) await scene('balltrail', Math.max(0.5, bw.t0 - 0.2), Math.min(4, bw.t1 - bw.t0 + 1.4), { tag: 'BALL TRAIL', bn: '☄ Ball trail: বলের পথ জ্বলন্ত রেখায়', en: 'Ball trail: the ball’s path as a glowing comet' }, `
       TR.anns = [scA({ type: 'balltrail', tracks: [], opt: { len: 2 } }, 1, start, start + 30)];`);
     await scene('zones', S0, 4.6, { tag: 'ZONES', bn: 'জোন যেকোনো আকারে: ○ বৃত্ত, ◇ রম্বস, ⬡ ষড়ভুজ, ▢ গোল কোণার বাক্স, △ ত্রিভুজ', en: 'Zones in any shape: circle, rhombus, hexagon, rounded box, triangle' }, `
       TR.anns = [
@@ -191,7 +213,7 @@ const BN_FONT = fs.readFileSync(path.join(REPO, 'tools', 'docs', 'tutorial-long'
     // ---- end card
     log('end');
     await ev(() => { TR.anns = []; Ann.exporting = null; annChanged(); });
-    for (let k = 0; k < Math.round(2.6 * FPS); k++) await frame({ t: 3.0, card: ['TACTIQ ANALYST 4.2', 'build ready', '✨ প্যালেট → 📊 Analysis – প্রতিটা টুলের ⚙ দিয়ে স্টাইল বদলানো যায়', Math.min(1, 0.4 + k / 10)], tag: '', bn: '', en: '', fade: k < 6 ? (k + 1) / 7 : null });
+    if (!ONLY) for (let k = 0; k < Math.round(2.6 * FPS); k++) await frame({ t: 3.0, card: ['TACTIQ ANALYST 4.2', 'build ready', '✨ প্যালেট → 📊 Analysis – প্রতিটা টুলের ⚙ দিয়ে স্টাইল বদলানো যায়', Math.min(1, 0.4 + k / 10)], tag: '', bn: '', en: '', fade: k < 6 ? (k + 1) / 7 : null });
     log('frames', fn);
     fs.writeFileSync(path.join(OUT, 'done.txt'), String(fn));
   } catch (e) { log('ERROR', e.stack); }
