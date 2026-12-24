@@ -291,6 +291,7 @@ function capResume() {
   if (!CAP.on || !CAP.paused) return;
   try { CAP.rec.resume(); } catch (e) { toast('Could not resume: ' + e.message, 'bad'); return; }
   CAP.pausedMs += performance.now() - CAP.pausedAt; CAP.paused = false; live.running = true;
+  CAP.lastData = performance.now();          // no data came during the pause: no “no data” warning right after it
   toast('● Recording again', 'ok', 2000);
   capRenderBar(); updateTime();
 }

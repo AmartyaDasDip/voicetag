@@ -153,9 +153,10 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
     const ps2 = await h.ev(() => capTime());
     check('⏸ pauses the recording and the clock', ps.p && ps.st === 'paused' && ps.bar && near(ps.t, ps2, 0.02), JSON.stringify(ps) + ' ' + ps2);
     await h.shot('/tmp/e2e/t26_paused.jpg');
+    await h.ev(() => { CAP.lastData = performance.now() - 10000; });   // as after a half-time break of more than 6 s
     await page.click('#capResume'); await h.wait(300);
-    const rs = await h.ev(() => ({ st: CAP.rec.state, t: capTime() }));
-    check('● Resume goes on from the same time', rs.st === 'recording' && near(rs.t, ps2 + 0.3, 0.25), JSON.stringify(rs));
+    const rs = await h.ev(() => ({ st: CAP.rec.state, t: capTime(), stall: /no data arriving/.test($('#capBar').textContent) }));
+    check('● Resume goes on from the same time, without a “no data” warning', rs.st === 'recording' && !rs.stall && near(rs.t, ps2 + 0.3, 0.25), JSON.stringify(rs));
     await h.wait(2500);
     const e3 = await hotkeyTag();
     await h.wait(1500);

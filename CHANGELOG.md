@@ -1,5 +1,11 @@
 # TACTIQ ANALYST – changelog
 
+## 4.4.2 – no false warning after a half-time pause
+
+- Live capture: after a pause of more than six seconds, ● Resume recording showed “⚠ no data arriving – check the
+  source” until the next second of video arrived, because the time of the last data was still from before the pause.
+  Resume now starts that count again.
+
 ## 4.4.1 – the replay bar on one line
 
 - The replay bar was centred with `left: 50%`, which gave it only half the video's width to lay out in, so it broke
