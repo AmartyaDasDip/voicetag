@@ -115,7 +115,7 @@ const A3_ORDER = ANN_ORDER;
 function a3PaintGround(list, t, clk) {
   const T = V3.T, b = a3GroundBounds(list, t);
   let gr = A3.ground;
-  if (!b) { if (gr) gr.mesh.visible = false; A3.hits = []; A3.hitMap = null; return; }
+  if (!b) { if (gr) gr.mesh.visible = false; if (A3.eye) A3.eye.mesh.visible = false; A3.hits = []; A3.hitMap = null; return; }
   const w = b[2] - b[0], h = b[3] - b[1], ppm = clamp((v3Light() ? 1280 : 2048) / Math.max(w, h), 6, 36), W = Math.round(w * ppm), H = Math.round(h * ppm);
   if (!gr || gr.W !== W || gr.H !== H) {
     if (gr) { V3.fx.remove(gr.mesh); gr.mesh.geometry.dispose(); gr.mesh.material.dispose(); gr.tex.dispose(); }
@@ -125,20 +125,32 @@ function a3PaintGround(list, t, clk) {
     const mesh = a3Flat(new T.PlaneGeometry(1, 1), mat, 0.03); mesh.renderOrder = 2;
     gr = A3.ground = { c, tex, mesh, W, H }; V3.fx.add(mesh);
   }
+  // 4.4.3: what a player sees (vision cone, scanning) starts at his eyes: it is painted into a second picture of the same
+  // part of the pitch, laid at the height of the eyes
+  let ey = A3.eye;
+  if (!ey || ey.W !== W || ey.H !== H) {
+    if (ey) { V3.fx.remove(ey.mesh); ey.mesh.geometry.dispose(); ey.mesh.material.dispose(); ey.tex.dispose(); }
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = gr.tex.anisotropy;
+    const mesh = a3Flat(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: T.DoubleSide }), EYE_H); mesh.renderOrder = 3;
+    ey = A3.eye = { c, tex, mesh, W, H }; V3.fx.add(mesh);
+  }
+  const ex = ey.c.getContext('2d'); ex.setTransform(1, 0, 0, 1, 0, 0); ex.globalAlpha = 1; ex.globalCompositeOperation = 'source-over'; ex.clearRect(0, 0, W, H);
   // pitch metres → this picture, top down (its top = the far touchline); letters turned to the 3D camera
   const sx = 1 / w, sy = 1 / h;
   const G = { Hi: [sx, 0, -b[0] * sx, 0, sy, -b[1] * sy, 0, 0, 1], H: [w, 0, b[0], 0, h, b[1], 0, 0, 1], real: true, sg: 1, wmin: 1e-12, W, Hh: H, view: a3View(), top: true };
   const R = arBeginTop(G, gr.c, t), fs = Math.max(11, Math.round(ppm * 1.2)), lw = Math.max(2, ppm * 0.1), hits = [];
+  R.eye = new GroundCtx(R, ex); R.eyeUsed = false;
   list.slice().sort((a, b2) => (A3_ORDER[a.type] || 0) - (A3_ORDER[b2.type] || 0)).forEach(a => {
     const fn = window[ANN_PAINT[a.type]]; if (!fn || a.type === 'caption' || a.type === 'zoom' || a.type === 'timer') return;
     const al = annAlpha(a, t), hit = { id: a.id, shapes: [] };
-    [R.tx, R.kx].forEach(c => { c.save(); c.globalAlpha = al; c.lineCap = 'round'; c.lineJoin = 'round'; });
+    [R.tx, R.kx, ex].forEach(c => { c.save(); c.globalAlpha = al; c.lineCap = 'round'; c.lineJoin = 'round'; });
     try {
       const S = { R, G, ctx: R.tx, a, t, clk, col: a.color || '#ffd23b', fs, lw, hit, frame: null, W, H, al, top: true };
       if (ANN_NEEDS_PLAYER.has(a.type)) { const tk = annTrack(a.tracks[0]); if (tk && annPos(tk, t)) { S.tk = tk; fn(S); } }
       else fn(S);
     } catch (e) { if (!A3.warned) { A3.warned = true; console.error('3D annotation', a.type, e); } }
-    [R.tx, R.kx].forEach(c => c.restore());
+    [R.tx, R.kx, ex].forEach(c => c.restore());
     if (hit.shapes.length) hits.push(hit);
   });
   // the selected annotation: its dashed outline, painted on the grass too
@@ -146,6 +158,8 @@ function a3PaintGround(list, t, clk) {
   gr.tex.needsUpdate = true;
   const [cx, cz] = a3W([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]);
   gr.mesh.position.set(cx, 0.03, cz); gr.mesh.scale.set(w, h, 1); gr.mesh.visible = true;
+  if (R.eyeUsed) ey.tex.needsUpdate = true;
+  ey.mesh.position.set(cx, EYE_H, cz); ey.mesh.scale.set(w, h, 1); ey.mesh.visible = R.eyeUsed;
   A3.hits = hits; A3.hitMap = { b, W, H, ppm };
 }
 

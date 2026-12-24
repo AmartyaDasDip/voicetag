@@ -123,6 +123,27 @@ const NEW = ['scan', 'passes', 'pressure', 'cover', 'space', 'shot', 'freekick',
     check('draw: all together, every moment, no errors', draw.nAll === draw.n && !draw.errs.length, JSON.stringify({ nAll: draw.nAll, n: draw.n, errs: draw.errs.slice(0, 3) }));
     check('zone: players inside counted (score box)', (draw.out['zone:rounded'] || {}).hit >= 2, JSON.stringify(draw.out['zone:rounded']));
 
+    // 4.4.3: what a player sees starts at his eyes: the tips of the vision cone and of the scan's look are over his feet
+    // by his eye height (1.7 m at the upright scale there); his ring stays on the grass
+    const eye = await h.ev(() => {
+      const t = video.currentTime, W = 1280, H = 720, all = TR.anns.slice(), out = {}, G = annGround(t, W, H);
+      const c = document.createElement('canvas'); c.width = W; c.height = H; const cx = c.getContext('2d');
+      for (const k of ['vision', 'scan']) {
+        const a = all.find(x => x.type === k); TR.anns = [a]; const hits = [];
+        cx.drawImage(video, 0, 0, W, H); drawAnnotations(cx, W, H, t, { frame: video, hits });
+        const P = gpt(G, annPos(annTrack(a.tracks[0]), t)), s = g2s(G, P[0], P[1]), u = gUpScale(G, P[0], P[1]);
+        const tips = (hits[0] ? hits[0].shapes : []).filter(x => x.k === 'poly').map(x => x.P[0]);
+        const best = tips.map(q => ({ up: (s[1] - q[1]) / u, dx: Math.abs(q[0] - s[0]) / u })).sort((x, y) => Math.abs(x.up - EYE_H) - Math.abs(y.up - EYE_H))[0] || null;
+        out[k] = { best, n: tips.length, pic: c.toDataURL('image/jpeg', 0.9) };
+      }
+      TR.anns = all;
+      return out;
+    });
+    ['vision', 'scan'].forEach(k => {
+      const b = eye[k] && eye[k].best; if (eye[k] && eye[k].pic) { fs.writeFileSync(`/tmp/look/t24_eye_${k}.jpg`, Buffer.from(eye[k].pic.split(',')[1], 'base64')); delete eye[k].pic; }
+      check(`${k}: starts at his eyes (1.7 m over his feet)`, b && Math.abs(b.up - 1.7) < 0.15 && b.dx < 0.3, JSON.stringify(eye[k]));
+    });
+
     // ---- the numbers behind them
     const nums = await h.ev(() => {
       const t = video.currentTime, find = k => TR.anns.find(a => a.type === k), S = { t, G: annGround(t, 1280, 720), a: find('passes') };
@@ -169,6 +190,19 @@ const NEW = ['scan', 'passes', 'pressure', 'cover', 'space', 'shot', 'freekick',
     const say = await h.ev(() => [annCommand('pressure ' + trackLabel(TR.tracks.find(tk => tk.kind === 'player')).toLowerCase()), ANN_SAY.some(c => c.type === 'passes'), ANN_GRAMMAR_OPEN.includes('pressure')]);
     check('spoken: pressure / passing options words known', say[1] && say[2], JSON.stringify(say));
 
+    // ---- 3D: the vision cone and the scan's look at eye height, their rings on the grass
+    await h.ev(() => { window.__all24 = TR.anns.slice(); TR.anns = TR.anns.filter(x => x.type === 'vision' || x.type === 'scan'); annChanged(); });
+    await page.click('#btn3D'); await h.wait(4500);
+    const e3 = await h.ev(() => {
+      v3Anns(video.currentTime);
+      const px = c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i] > 30) n++; return n; };
+      const ey = A3.eye, gr = A3.ground;
+      return { eye: !!(ey && ey.mesh.visible), y: ey && ey.mesh.position.y, nEye: ey ? px(ey.c) : 0, ground: !!(gr && gr.mesh.visible), nGround: gr ? px(gr.c) : 0 };
+    });
+    check('3D: what they see is laid at eye height, their rings on the grass', e3.eye && Math.abs(e3.y - 1.7) < 0.01 && e3.nEye > 2000 && e3.ground && e3.nGround > 500, JSON.stringify(e3));
+    await h.shot('/tmp/look/t24_3d_eye.png');
+    await page.click('#p3close'); await h.wait(600);
+    await h.ev(() => { TR.anns = window.__all24; annChanged(); });
     // ---- the saved video with the new graphics
     await h.save('/tmp/e2e/proj24/ann42.mp4');
     const res = await h.ev(() => annRender(2.0, 4.0, { size: 720, sound: false }));

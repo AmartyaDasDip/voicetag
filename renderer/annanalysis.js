@@ -153,17 +153,22 @@ function anPill(S, x, y, text, col, raw) { return apPill(S, x, y, text, { col, r
 function anHead(S, P, up = 1.25) { const b = apBody(S, P); return b ? { x: b.x, y: b.y - b.body - S.fs * up, b } : null; }
 
 /* ---------------------------------------------------------------- shared pieces on the grass */
-// 4.2: a cone of light lying on the grass – glass strongest at the eye, a lighter beam down its middle, plate edges
-// fading out, a soft rim, distance arcs and (o.pulse = clock) a light running out from the eye
+// 4.2: a cone of light – glass strongest at the eye, a lighter beam down its middle, plate edges fading out, a soft
+// rim, distance arcs and (o.pulse = clock) a light running out from the eye. 4.4.3 (o.eye): drawn at the height of his
+// eyes, it opens just in front of his face, so that his head stays seen
 function apCone(g, S, P, dir, half, len, col, o = {}) {
   if (len <= 0.2 || half <= 0.005) return null;
   const a0 = o.alpha != null ? o.alpha : 1, n = clamp(Math.round(half * 46), 10, 48), C = anWedge(P, dir - half, dir + half, len, 0, n);
-  const rg = g.createRadialGradient(P[0], P[1], 0, P[0], P[1], len);
-  rg.addColorStop(0, hexA(col, 0.66 * a0)); rg.addColorStop(0.32, hexA(col, 0.42 * a0)); rg.addColorStop(0.72, hexA(col, 0.2 * a0)); rg.addColorStop(1, hexA(col, 0.05 * a0));
+  const e = o.eye ? clamp(1.2 / len, 0.04, 0.3) : 0, rg = g.createRadialGradient(P[0], P[1], 0, P[0], P[1], len);
+  if (e) { rg.addColorStop(0, hexA(col, 0)); rg.addColorStop(e, hexA(col, 0.62 * a0)); }
+  else rg.addColorStop(0, hexA(col, 0.66 * a0));
+  rg.addColorStop(Math.max(0.32, e + 0.05), hexA(col, 0.42 * a0)); rg.addColorStop(0.72, hexA(col, 0.2 * a0)); rg.addColorStop(1, hexA(col, 0.05 * a0));
   gPath(g, C); g.fillStyle = rg; g.fill();
   if (o.core !== false) {
     const K = anWedge(P, dir - half * 0.3, dir + half * 0.3, len * 0.97, 0, 12), cg = g.createRadialGradient(P[0], P[1], 0, P[0], P[1], len);
-    cg.addColorStop(0, hexA(lite(col, 0.7), 0.34 * a0)); cg.addColorStop(0.55, hexA(lite(col, 0.6), 0.1 * a0)); cg.addColorStop(1, hexA(lite(col, 0.6), 0));
+    if (e) { cg.addColorStop(0, hexA(lite(col, 0.7), 0)); cg.addColorStop(e, hexA(lite(col, 0.7), 0.32 * a0)); }
+    else cg.addColorStop(0, hexA(lite(col, 0.7), 0.34 * a0));
+    cg.addColorStop(Math.max(0.55, e + 0.05), hexA(lite(col, 0.6), 0.1 * a0)); cg.addColorStop(1, hexA(lite(col, 0.6), 0));
     gPath(g, K); g.fillStyle = cg; g.fill();
   }
   if (o.arcs) { const st = len > 24 ? 10 : 5; for (let r = st; r < len - 1.8; r += st) gRibbon(g, anArc(P, dir - half, dir + half, r, 18), 0.07, lite(col, 0.45), { light: true, halo: 0.05, shadow: false, alpha: 0.5 * a0, glow: false }); }
@@ -172,9 +177,9 @@ function apCone(g, S, P, dir, half, len, col, o = {}) {
     gRibbon(g, anArc(P, dir - half * 0.98, dir + half * 0.98, r, 18), 0.32, lite(col, 0.5), { light: true, halo: 0.12, shadow: false, alpha: 0.55 * (1 - ph) * a0, glow: false });
   }
   if (o.rim !== false) gRibbon(g, anArc(P, dir - half, dir + half, len, 26), 0.12, col, { light: true, halo: 0.1, shadow: false, alpha: 0.6 * a0 });
-  const e1 = anPolar(P, dir - half, len), e2 = anPolar(P, dir + half, len);
-  gRibbon(g, [P, e1], 0.13, col, { grad: [e1, P], halo: 0.1, alpha: a0 });
-  gRibbon(g, [P, e2], 0.13, col, { grad: [e2, P], halo: 0.1, alpha: a0 });
+  const e1 = anPolar(P, dir - half, len), e2 = anPolar(P, dir + half, len), r0 = e ? Math.min(0.8, len * 0.3) : 0;
+  gRibbon(g, [anPolar(P, dir - half, r0), e1], 0.13, col, { grad: [e1, P], halo: 0.1, alpha: a0 });
+  gRibbon(g, [anPolar(P, dir + half, r0), e2], 0.13, col, { grad: [e2, P], halo: 0.1, alpha: a0 });
   return C;
 }
 // a notch on a player ring pointing where he looks (a small plate triangle outside the ring)
@@ -201,7 +206,7 @@ function apBlindSide(g, S, P, dir, k, col) {
   g.restore();
   apLoopEdge(g, anArc(P, back - half, back + half, len, 24).concat(anArc(P, back + half, back - half, 1.15, 6)), 0.09, lite(col, 0.3), 1, { dashed: true, flat: true });
   const m = anPolar(P, back, len * 0.6);
-  if (k >= 1) gText(g, S.G, m[0], m[1], 'BLIND SIDE', 1.25, '#ffffff', { font: AR_FONT_COND, outline: 'rgba(0,0,0,0.5)' });
+  if (k >= 1) gText(g, g.G || S.G, m[0], m[1], 'BLIND SIDE', 1.25, '#ffffff', { font: AR_FONT_COND, outline: 'rgba(0,0,0,0.5)' });
 }
 
 /* ---------------------------------------------------------------- 👁 vision 2.0 */
@@ -215,21 +220,27 @@ function apVisionP(S) {
   const hw = half * (0.2 + 0.8 * kW), side = annOpt(a, 'side') !== false, blind = annOpt(a, 'blind');
   const sh = Math.min(Math.PI * 0.6, half * 3.2), ext = [P, anPolar(P, dir - sh, full), anPolar(P, dir + sh, full), anPolar(P, dir, full)].concat(blind ? [anPolar(P, dir + Math.PI, 9)] : []);
   let C = null;
-  apGroundLayer(S, gBounds(ext, 2), g => {
-    if (blind) apBlindSide(g, S, P, dir, kO, col);
-    // side vision: a wide, faint fan round the cone, shorter
-    if (side) {
-      const s2 = sh * (0.2 + 0.8 * kW), sl = len * 0.6, F = anWedge(P, dir - s2, dir + s2, sl, 0, 36), fg = g.createRadialGradient(P[0], P[1], 0, P[0], P[1], sl);
-      fg.addColorStop(0, hexA(col, 0.22)); fg.addColorStop(0.55, hexA(col, 0.08)); fg.addColorStop(1, hexA(col, 0));
-      gPath(g, F); g.fillStyle = fg; g.fill();
-    }
-    C = apCone(g, S, P, dir, hw, len, col, { arcs: annOpt(a, 'arcs') !== false && kO >= 1, pulse: annOpt(a, 'pulse') !== false && kO >= 1 ? S.clk : null });
+  // on the grass: his ring, with a notch where he looks, and the ring of the team-mate he looks at
+  apGroundLayer(S, gBounds(a.tracks[1] ? [P, Q] : [P], 2.5), g => {
     const pop = apPop(S);
     apRing(g, P, 0.85 * pop, 'classic', col, '#ffffff'); apNotch(g, P, dir, 0.85 * pop, col);
     if (a.tracks[1]) { const k2 = ease.back(annIn(a, t, 0.4, 0.5)); if (k2 > 0) apRing(g, Q, 0.85 * k2, 'duo', col, null, 0); }
   });
-  if (C) apHitGround(S, C);
-  if (a.text && kO >= 1) { const m = apScreen(S, anPolar(P, dir, len * 0.55)); if (m) apHitRect(S, apPill(S, m[0], m[1], a.text)); }
+  // 4.4.3: what he sees starts at his eyes – the cone, his side vision and his blind side at the height of his eyes
+  // (looking at a team-mate, the cone reaches that player's eyes: eye contact)
+  const E = apEyeLayer(S, gBounds(ext, 2), g => {
+    if (blind) apBlindSide(g, S, P, dir, kO, col);
+    // side vision: a wide, faint fan round the cone, shorter
+    if (side) {
+      const s2 = sh * (0.2 + 0.8 * kW), sl = len * 0.6, F = anWedge(P, dir - s2, dir + s2, sl, 0.35, 36), fg = g.createRadialGradient(P[0], P[1], 0, P[0], P[1], sl);
+      fg.addColorStop(0, hexA(col, 0)); fg.addColorStop(clamp(1.2 / sl, 0.04, 0.4), hexA(col, 0.2)); fg.addColorStop(0.55, hexA(col, 0.08)); fg.addColorStop(1, hexA(col, 0));
+      gPath(g, F); g.fillStyle = fg; g.fill();
+    }
+    C = apCone(g, S, P, dir, hw, len, col, { arcs: annOpt(a, 'arcs') !== false && kO >= 1, pulse: annOpt(a, 'pulse') !== false && kO >= 1 ? S.clk : null, eye: true });
+  });
+  const EG = E && E.G || G;
+  if (C) apHitIn(S, EG, C);
+  if (a.text && kO >= 1) { const M = anPolar(P, dir, len * 0.55), m = g2s(EG, M[0], M[1]); if (m) apHitRect(S, apPill(S, m[0], m[1], a.text)); }
 }
 
 /* ---------------------------------------------------------------- 👀 scanning: checks over the shoulders */
@@ -262,8 +273,9 @@ function apScanP(S) {
       if (u >= 0.3) { done = i + 1; peaks.push({ i, age: t - (p.s + p.d * 0.3) }); }
     });
   }
-  const look = face + off, R = 2.5, kR = apPop(S);
-  apGroundLayer(S, gBounds([P, anPolar(P, face - reach - half, L0), anPolar(P, face + reach + half, L0), anPolar(P, face, L0)], 2), g => {
+  const look = face + off, R = 2.5, kR = apPop(S), r0 = 0.4, e = clamp(1.2 / L0, 0.04, 0.3);
+  // on the grass: the dial round him, the turn of his head on each check, his ring with a notch where he looks now
+  apGroundLayer(S, gBounds([P], R * 1.8), g => {
     // the dial round him: a dark disc, a fine ring with ticks every 15° (longer every 90°) and the way he faces
     const dg = g.createRadialGradient(P[0], P[1], 0, P[0], P[1], R * 1.15 * kR);
     dg.addColorStop(0, 'rgba(6,10,16,0.34)'); dg.addColorStop(0.8, 'rgba(6,10,16,0.16)'); dg.addColorStop(1, 'rgba(6,10,16,0)');
@@ -274,36 +286,42 @@ function apScanP(S) {
       for (let k = 0; k < 24; k++) { const an = face + k * Math.PI / 12, l = k % 6 === 0 ? 0.5 : 0.26, A = anPolar(P, an, R * kR + 0.12), B = anPolar(P, an, R * kR + 0.12 + l); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); }
       g.lineWidth = 0.07; g.strokeStyle = hexA(lite(col, 0.5), 0.7); g.stroke();
     }
-    // what he has seen on each check: a soft fan that stays (fading slowly)
-    peaks.forEach(({ i, age }) => {
-      const an = face + side(i) * reach, al = still ? 0.85 : Math.max(0.5, Math.exp(-age / 2.6));
-      const F = anWedge(P, an - half, an + half, L0 * 0.9, R + 0.3, 16), fg = g.createRadialGradient(P[0], P[1], R, P[0], P[1], L0 * 0.9);
-      fg.addColorStop(0, hexA(col, 0.5 * al)); fg.addColorStop(0.45, hexA(col, 0.26 * al)); fg.addColorStop(1, hexA(col, 0.02));
-      gPath(g, F); g.fillStyle = fg; g.fill();
-      const e1 = anPolar(P, an - half, L0 * 0.9), e2 = anPolar(P, an + half, L0 * 0.9);
-      gRibbon(g, [anPolar(P, an - half, R + 0.3), e1], 0.1, lite(col, 0.3), { light: true, grad: [e1, P], halo: 0.08, shadow: false, alpha: 0.9 * al });
-      gRibbon(g, [anPolar(P, an + half, R + 0.3), e2], 0.1, lite(col, 0.3), { light: true, grad: [e2, P], halo: 0.08, shadow: false, alpha: 0.9 * al });
-      gRibbon(g, anArc(P, an - half, an + half, L0 * 0.9, 12), 0.1, col, { light: true, halo: 0.06, shadow: false, alpha: 0.55 * al });
-      // a curved arrow on the dial: the turn of his head
+    // a curved arrow on the dial for each check: the turn of his head
+    peaks.forEach(({ i }) => {
       const s = side(i), arc = anArc(P, face + s * 0.25, face + s * (reach - 0.12), R * 1.32, 22);
       gRibbon(g, arc, 0.2, col, { th: 0.03 });
       const tip = arc[arc.length - 1], pre = arc[arc.length - 3];
       gHead(g, anPolar(P, face + s * reach, R * 1.32), [tip[0] - pre[0], tip[1] - pre[1]], 0.75, 0.75, col);
     });
-    // the sweep of the head turning: a radar fan from the front to where he looks now
-    if (Math.abs(off) > 0.02) {
-      const K = 12; for (let k = 0; k < K; k++) {
-        const b0 = face + off * k / K, b1 = face + off * (k + 1) / K, F = anWedge(P, Math.min(b0, b1), Math.max(b0, b1), L0 * 0.82, R + 0.2, 4);
-        const fg = g.createRadialGradient(P[0], P[1], R, P[0], P[1], L0 * 0.82), al = 0.02 + 0.2 * Math.pow((k + 1) / K, 2);
-        fg.addColorStop(0, hexA(col, al)); fg.addColorStop(1, hexA(col, 0)); gPath(g, F); g.fillStyle = fg; g.fill();
-      }
-    }
-    // where he faces (faint while his head is turned away) and where he looks now
-    if (Math.abs(off) > 0.02) apCone(g, S, P, face, half, L0 * kIn, col, { arcs: false, rim: false, core: false, alpha: 0.3 });
-    apCone(g, S, P, look, half, L0 * kIn, col, { arcs: false, alpha: Math.abs(off) > 0.02 ? 1 : 0.85 });
     apRing(g, P, 0.85 * kR, 'classic', col, '#ffffff'); apNotch(g, P, look, 0.85 * kR, col);
   });
+  // 4.4.3: what he sees starts at his eyes – at the height of his eyes: a fan for what he saw on each check (fading
+  // slowly), the sweep of his head turning, where he faces (faint while his head is turned away) and where he looks now
+  let C = null;
+  const E = apEyeLayer(S, gBounds([P, anPolar(P, face - reach - half, L0), anPolar(P, face + reach + half, L0), anPolar(P, face, L0)], 2), g => {
+    peaks.forEach(({ i, age }) => {
+      const an = face + side(i) * reach, al = still ? 0.85 : Math.max(0.5, Math.exp(-age / 2.6)), L = L0 * 0.9;
+      const F = anWedge(P, an - half, an + half, L, r0, 16), fg = g.createRadialGradient(P[0], P[1], 0, P[0], P[1], L);
+      fg.addColorStop(0, hexA(col, 0)); fg.addColorStop(e, hexA(col, 0.5 * al)); fg.addColorStop(Math.max(0.45, e + 0.05), hexA(col, 0.26 * al)); fg.addColorStop(1, hexA(col, 0.02));
+      gPath(g, F); g.fillStyle = fg; g.fill();
+      const e1 = anPolar(P, an - half, L), e2 = anPolar(P, an + half, L);
+      gRibbon(g, [anPolar(P, an - half, 0.8), e1], 0.1, lite(col, 0.3), { light: true, grad: [e1, P], halo: 0.08, shadow: false, alpha: 0.9 * al });
+      gRibbon(g, [anPolar(P, an + half, 0.8), e2], 0.1, lite(col, 0.3), { light: true, grad: [e2, P], halo: 0.08, shadow: false, alpha: 0.9 * al });
+      gRibbon(g, anArc(P, an - half, an + half, L, 12), 0.1, col, { light: true, halo: 0.06, shadow: false, alpha: 0.55 * al });
+    });
+    // the sweep of the head turning: a radar fan from the front to where he looks now
+    if (Math.abs(off) > 0.02) {
+      const K = 12, L = L0 * 0.82; for (let k = 0; k < K; k++) {
+        const b0 = face + off * k / K, b1 = face + off * (k + 1) / K, F = anWedge(P, Math.min(b0, b1), Math.max(b0, b1), L, r0, 4);
+        const fg = g.createRadialGradient(P[0], P[1], 0, P[0], P[1], L), al = 0.02 + 0.2 * Math.pow((k + 1) / K, 2);
+        fg.addColorStop(0, hexA(col, 0)); fg.addColorStop(e, hexA(col, al)); fg.addColorStop(1, hexA(col, 0)); gPath(g, F); g.fillStyle = fg; g.fill();
+      }
+    }
+    if (Math.abs(off) > 0.02) apCone(g, S, P, face, half, L0 * kIn, col, { arcs: false, rim: false, core: false, alpha: 0.3, eye: true });
+    C = apCone(g, S, P, look, half, L0 * kIn, col, { arcs: false, alpha: Math.abs(off) > 0.02 ? 1 : 0.85, eye: true });
+  });
   apHitGround(S, apShapePts(P, R * 1.4, 'circle', 0, 20));
+  if (C) apHitIn(S, E && E.G, C);
   // the count over his head
   if (annOpt(a, 'counter') !== false) {
     const h = anHead(S, P, 1.3); if (!h) return;

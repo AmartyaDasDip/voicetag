@@ -13,8 +13,8 @@ They were lost once with a workspace change (t01–t14), so they now live in the
 | t20_look36 | 20 | 3.6 broadcast look |
 | t21_zones37 | 28 | 3.7 zone shapes (mouse-drawn, handles, ⚙, 2D, 3D) |
 | t22_v38 | 19 | 3.8 voice / typed annotations, 3D look, drawing in 3D |
-| t23_v40 | 25 | 4.0 tactic board (flight from the picture, drawing, steps, 2D, MP4, stop in the video), light look, 3D stadium, chosen players |
-| t24_v42 | 50 | 4.2 analysis graphics (scan, passes, pressure, shadow, space, shot, free kick, grid, timer, ball trail), vision, zone shapes |
+| t23_v40 | 27 | 4.0 tactic board (flight from the picture, drawing, steps, 2D, MP4, stop in the video), light look, 3D stadium, chosen players |
+| t24_v42 | 53 | 4.2 analysis graphics (scan, passes, pressure, shadow, space, shot, free kick, grid, timer, ball trail), vision, zone shapes; 4.4.3 vision / scan from the eyes (video and 3D) |
 | t25_codewin | 61 | 4.3 code window: template, links (one undo step), labels / players / team, hotkeys and typed codes, edit mode, windows, export / import, pop-out window, panel width, saving |
 | t26_live | 76 | 4.4 live capture: clock-only mode, camera → MP4 with sound, tags at the recording time, instant replay, DVR (←, Space, →, timeline, Esc), half-time pause, stop → project video; a clock picture in WebM (tag ↔ frame within 0.15 s in the replay and the video); a screen; finishing after a reload. Needs `/tmp/live/clip720.mjpeg` and `/tmp/live/tone.wav` (see the file) |
 

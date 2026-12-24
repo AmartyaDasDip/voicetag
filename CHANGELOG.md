@@ -1,5 +1,17 @@
 # TACTIQ ANALYST – changelog
 
+## 4.4.3 – what a player sees starts at his eyes
+
+- 👁 Vision and 👀 Scan: the cone of what he sees, his side vision and his blind side (vision), and the fans of his
+  checks over the shoulders and where he looks (scan) now start at the player's eyes, at eye height (1.7 m), instead
+  of lying on the grass from his feet. Looking at a team-mate, the cone reaches that player's eyes. His ring with the
+  notch, the team-mate's ring and the scan's dial with its arrows stay on the grass. The cone opens just in front of
+  his face, so his head stays seen.
+- How: a level plane at eye height is worked out from the pitch calibration – every point is lifted straight up by
+  1.7 m at the upright scale there (the scale that puts the labels over the players' heads). If that cannot be worked
+  out (far off at the horizon), they stay on the grass as before.
+- 3D view: the same – what the players see is painted into a picture laid at eye height, their rings on the grass.
+
 ## 4.4.2 – no false warning after a half-time pause
 
 - Live capture: after a pause of more than six seconds, ● Resume recording showed “⚠ no data arriving – check the

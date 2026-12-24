@@ -26,7 +26,7 @@ const ANN_TYPES = {
   lens: { name: 'Magnifier', icon: '🔍', picks: 1, hint: 'Click a player – a magnifying glass next to him shows him close up while he moves.' },
   speed: { name: 'Speed', icon: '⚡', picks: 1, hint: 'Click a player – his running speed, live, and his top speed (needs the pitch calibration).' },
   ghost: { name: 'Ghost', icon: '👻', picks: 1, where: 'Now click where he should be – a see-through copy of him stands there.', hint: 'Click a player, then where he should be: a see-through copy of him and an arrow show the right position.' },
-  vision: { name: 'Vision', icon: '👁', picks: 1, where: 'Now click where he looks – a spot on the pitch or another player.', hint: 'Click a player, then where he looks (a spot or another player): a cone of vision on the grass.' },
+  vision: { name: 'Vision', icon: '👁', picks: 1, where: 'Now click where he looks – a spot on the pitch or another player.', hint: 'Click a player, then where he looks (a spot or another player): a cone of vision from his eyes – at a team-mate, it reaches his eyes.' },
   arrow: { name: 'Arrow', icon: '↗', picks: 0, drag: true, hint: 'Drag on the pitch from where to where – a pass, a run, a movement. Then ⚙: curved, dashed, wavy, in the air.' },
   zoom: { name: 'Zoom', icon: '🎥', picks: 1, hint: 'Click a player – the picture zooms in on him and follows him, then zooms out again (⚙ how close). Shown while you are not drawing.' },
   // 3.6

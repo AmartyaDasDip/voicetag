@@ -62,6 +62,27 @@ function gFrame(G, X, Y) {
 }
 // pixels per metre for things standing upright at a ground point (≈ the scale across the picture there)
 function gUpScale(G, X, Y) { const f = gFrame(G, X, Y); return f ? f.px : null; }
+// 4.4.3: the plane at eye height – what a player sees starts at his eyes, not at his feet. A level plane h metres over
+// the grass, as a ground mapping of its own over `bounds` (ground units): every point of the grass is lifted straight up
+// in the picture by h × the upright scale there (the scale that puts the labels over the players' heads), and nine
+// lifted points give the plane its perspective. null when it cannot be worked out (things then stay on the grass).
+const EYE_H = 1.7;
+function gLift(G, bounds, h = EYE_H) {
+  if (!G || G.top || G.view || typeof solveHomography !== 'function') return null;
+  const [x0, y0, x1, y1] = bounds, img = [], grd = [];
+  for (let i = 0; i <= 2; i++) for (let j = 0; j <= 2; j++) {
+    const X = x0 + (x1 - x0) * i / 2, Y = y0 + (y1 - y0) * j / 2, s = g2s(G, X, Y), u = s && gUpScale(G, X, Y);
+    if (u) { img.push([s[0] / G.W, (s[1] - u * h) / G.Hh]); grd.push([X, Y]); }
+  }
+  if (img.length < 4) return null;
+  const H = solveHomography(img, grd), Hi = H && inv3(H); if (!Hi) return null;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, w = Hi[6] * cx + Hi[7] * cy + Hi[8]; if (!(Math.abs(w) > 1e-12)) return null;
+  const L = Object.assign({}, G, { H, Hi, sg: w < 0 ? -1 : 1, wmin: Math.abs(w) * 0.04, lift: h });
+  // it must put the lifted points where they were lifted to (a bad fit far off at the horizon: stay on the grass)
+  const tol = Math.max(3, G.W * 0.004);
+  for (let k = 0; k < img.length; k++) { const q = g2s(L, grd[k][0], grd[k][1]); if (!q || Math.hypot(q[0] - img[k][0] * G.W, q[1] - img[k][1] * G.Hh) > tol) return null; }
+  return L;
+}
 
 /* ---------------------------------------------------------------- colours */
 // any canvas colour → [r, g, b, a] (cached; the canvas does the parsing)
@@ -312,6 +333,19 @@ function arGround(R, bounds, draw, opt = {}) {
   g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
   try { draw(g); } finally { g.restore(); }
   if (AR.prof) { AR.prof.paint += performance.now() - tp; AR.prof.n++; }
+  return g;
+}
+// 4.4.3: draw(g) paints in ground units on the plane at eye height (gLift) – on the video into the top layer, over the
+// players, as it starts at a player's eyes; in the 3D view into a picture of its own that is laid at eye height there.
+// Returns the context it painted with (its G puts that plane into the picture) – on the grass if no plane can be had.
+function arEye(R, bounds, draw) {
+  let g;
+  if (R.top) { if (!R.eye) return null; g = R.eye; R.eyeUsed = true; }
+  else { const G = gLift(R.G, bounds); if (!G) return arGround(R, bounds, draw); g = new GroundCtx(Object.assign({}, R, { G }), R.tx); }
+  const cx = (bounds[0] + bounds[2]) / 2, cy = (bounds[1] + bounds[3]) / 2, sc = gScale(g.G, cx, cy) || gScale(g.G, bounds[0], bounds[3]) || 20;
+  g.ppm = sc; g.px = 1 / sc; g.M = [1, 0, 0, 1, 0, 0]; g.st = []; g.sub = []; g.glow = null;
+  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+  try { draw(g); } finally { g.restore(); }
   return g;
 }
 
