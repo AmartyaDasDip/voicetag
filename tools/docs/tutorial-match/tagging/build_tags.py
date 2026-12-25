@@ -88,7 +88,7 @@ codes = [
   {'id': 'outposs', 'name': 'Out of Possession', 'type': 'duration', 'color': '#ff4d5a', 'category': 'Possession', 'say': 'out of possession, their ball', 'lead': 1, 'lag': 1, 'outcomes': []}]
 out = {'events': ev, 'codes': codes, 'kickoffs': {'1': -OFF}, 'ends': {'1': 459.1},
        'info': {'date': '2026-12-05', 'opponent': 'Liverpool', 'competition': 'Premier League', 'venue': 'Home',
-                'notes': 'Clip: 25:41 – 33:20 of the first half, Chelsea 1–0 up. Passes, possession, interceptions and ball recoveries are estimated from the AI tracking of the ball and the players; the fouls, free kicks, yellow cards and the shot were checked by eye. Players are named only where the broadcast named them.'}}
+                'notes': 'Clip: 25:41 – 33:20 of the first half, Chelsea 1–0 up. Passes, possession, interceptions and ball recoveries are estimated from the AI tracking of the ball and the players; the fouls, free kicks, yellow cards and shots were checked by eye. Players are named only where the broadcast or the match reports named them.'}}
 json.dump(out, open(sys.argv[1], 'w'), ensure_ascii=False, indent=0)
 from collections import Counter
 print(len(ev), 'tags', Counter((e['codeId'], e['team'], e.get('outcomeId', '')) for e in ev))
