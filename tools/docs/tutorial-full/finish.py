@@ -102,7 +102,7 @@ wav = os.path.join(out, 'voice.wav'); sf.write(wav, audio, SR)
 def ts(s, sep=','):
     hh, r = divmod(max(0.0, s), 3600); mi, se = divmod(r, 60)
     return f'{int(hh):02d}:{int(mi):02d}:{int(se):02d}{sep}{int(round((se % 1) * 1000)) % 1000:03d}'
-meta = [';FFMETADATA1', 'title=TACTIQ ANALYST – the complete guide (4.4)', 'artist=TACTIQ ANALYST']
+meta = [';FFMETADATA1', 'title=' + os.environ.get('TQ_TITLE', 'TACTIQ ANALYST – the complete guide (4.4)'), 'artist=TACTIQ ANALYST']
 for i, (ch, s0) in enumerate(zip(chs, starts)):
     a = s0 / FPS; b = starts[i + 1] / FPS if i + 1 < len(chs) else end
     meta += ['[CHAPTER]', 'TIMEBASE=1/1000', f'START={int(a * 1000)}', f'END={int(b * 1000)}', f"title={ch['title']}"]
