@@ -1,5 +1,22 @@
 # TACTIQ ANALYST – changelog
 
+## 4.4.4 – tags of a team, a clip that starts after the kick-off
+
+- 📊 Stats: tags without a player (a team's pass, the opponent's shot) now count. They are in a row of their team
+  ("Chelsea · no player") and in the total; before, the table only counted tags with a player and said "No player
+  tags yet". With both teams chosen, the opponent's team row is there too.
+- 📄 Match report: the opponent's column of the team statistics counts all their tags, not only the ones with a player.
+- 🗺 Maps: the tracking heat map, the average positions and the ball heat map are turned so that the home team attacks
+  to the right, like the tag locations (the small pitch says "→ attacking direction of" the home team). When the home
+  team attacked to the left in the video, these maps showed the game the other way round. The direction comes from the
+  tracking (where the home goalkeeper and the teams stand), as in the Positions tab.
+- ⚽ Ball = tag location stores the location the same way, in the home team's attacking direction.
+- ⏱ Match → Periods → **Clock = …**: for a video that starts after the kick-off (a clip, a recording started late), go to
+  a moment where the clock on the screen has just changed and type the time it shows (e.g. 25:42): the kick-off is
+  worked out from it, also when it lies before the video ("before the video" in the periods table). The match time and
+  every tag's minute then agree with the broadcast clock. Sync → Shift keeps such a kick-off.
+- Tests: tests/e2e/t27_v444.js (17 checks).
+
 ## 4.4.3 – what a player sees starts at his eyes
 
 - 👁 Vision and 👀 Scan: the cone of what he sees, his side vision and his blind side (vision), and the fans of his

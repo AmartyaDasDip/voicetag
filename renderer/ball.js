@@ -123,7 +123,7 @@ function ballFixMode() {
 HOOKS.afterTag.push(ev => {
   if (!TR.settings.ballLoc || ev.x != null || ev.type === 'duration') return;
   const b = ballAt(ev.t); if (!b) return;
-  const m = toPitch(ev.t, b.x, b.y); if (!m) return;
+  const m = homeFrame(ev.t, toPitch(ev.t, b.x, b.y)); if (!m) return;   // 4.4.4: in the home team's attacking direction, like a click on the small pitch
   const { L, W } = pitchDims();
   ev.x = Math.round(clamp(m[0] / L * 100, 0, 100) * 10) / 10; ev.y = Math.round(clamp(m[1] / W * 100, 0, 100) * 10) / 10;
   ev.locSrc = 'ball';

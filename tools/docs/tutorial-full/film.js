@@ -12,8 +12,10 @@
 const path = require('path'), fs = require('fs');
 const REPO = path.join(__dirname, '..', '..', '..');
 const W = 1600, H = 1000, BAND = 120, VH = H - BAND, FPS = 25, DPR = 2, CARD_SEC = 2.6, GAP = 1.2;
-const CHAPTERS = require('./script.js');
-const { spoken } = require('./common.js');
+// the chapters (and how a caption is spoken) of this guide, or of another one in TQ_SCRIPT_DIR (../tutorial-match)
+const SDIR = process.env.TQ_SCRIPT_DIR ? path.resolve(process.env.TQ_SCRIPT_DIR) : __dirname;
+const CHAPTERS = require(path.join(SDIR, 'script.js'));
+const { spoken } = require(path.join(SDIR, 'common.js'));
 const lid = (ci, li) => `c${String(ci).padStart(2, '0')}_${String(li).padStart(3, '0')}`;
 
 const mode = process.argv[2];

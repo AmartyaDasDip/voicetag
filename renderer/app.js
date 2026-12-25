@@ -908,7 +908,7 @@ function renderTimeline() {
   html += unknown.map(n => `<div class="tlrow" style="--c:#888"><div class="nm">${esc(n)}</div><div class="tr">${events.filter(e => e.code === n && !VOC.codesById[e.codeId]).map(bar).join('')}</div></div>`).join('');
   if (typeof clips !== 'undefined' && clips.length) html += `<div class="tlrow" style="--c:#ffffff"><div class="nm">✂ Clips</div><div class="tr">${clips.map(c => `<div class="bar" style="left:${(c.start * pps).toFixed(1)}px;width:${Math.max(3, (c.end - c.start) * pps).toFixed(1)}px;background:#cfd8e3;opacity:.7" title="${esc(c.name)}"></div>`).join('')}</div></div>`;
   const lines = [];
-  PERIODS.forEach(p => { if (match.kickoffs[p] != null) lines.push([match.kickoffs[p], '#2ecc71', PERIOD_NAME[p] + ' kick-off']); if (match.ends[p] != null) lines.push([match.ends[p], '#ff5a5f', PERIOD_NAME[p] + ' end']); });
+  PERIODS.forEach(p => { if (match.kickoffs[p] != null && match.kickoffs[p] >= 0) lines.push([match.kickoffs[p], '#2ecc71', PERIOD_NAME[p] + ' kick-off']); if (match.ends[p] != null) lines.push([match.ends[p], '#ff5a5f', PERIOD_NAME[p] + ' end']); });
   if (typeof clipIO !== 'undefined') { if (clipIO.in != null) lines.push([clipIO.in, '#ffd23b', 'Clip IN']); if (clipIO.out != null) lines.push([clipIO.out, '#ffd23b', 'Clip OUT']); }
   html += lines.map(([t, c, n]) => `<div class="tlmark" style="left:${(TL_NAME + t * pps).toFixed(1)}px;background:${c}" title="${esc(n)} ${fmtTime(t)}"></div>`).join('');
   $('#tlRows').innerHTML = html;
@@ -1120,7 +1120,7 @@ function renderHelp() {
       <li><b>Voice</b> (offline) – press <kbd>F9</kbd>. Say exactly what is written in Settings → <b>Voice commands</b>. Say <code>same player cross</code> to reuse the last player.</li>
       <li><b>Live</b> – no video? Press 🔴 Live, start the clock and tag from the touchline. Later open the video and use 📋 Match → Sync.</li>
     </ol>
-    <h3>Match clock</h3><p>Choose the period, go to the kick-off in the video and press <b>⏱ Kick-off</b>. Press <b>⏹ End period</b> at half-time / full-time. Tags then show the match minute, and minutes played are calculated from the squad and substitutions (📋 Match).</p>
+    <h3>Match clock</h3><p>Choose the period, go to the kick-off in the video and press <b>⏱ Kick-off</b>. Press <b>⏹ End period</b> at half-time / full-time. Tags then show the match minute, and minutes played are calculated from the squad and substitutions (📋 Match).</p><p>The video starts after the kick-off (a clip, a recording started late)? Go to a moment where the clock on the screen has just changed, open 📋 Match and press <b>⏱ Clock = …</b> next to the period: type the time the screen shows (e.g. 25:42) and the kick-off is worked out from it, even when it lies before the video.</p>
     <h3>Timeline</h3><p>Zoom with 🔍. Click a bar to select it, then drag its edges to change start / end, or drag the middle to move it.</p>
     <h3>Players</h3><p>${pills(config.players.map(p => playerLabel(p) + ' → “' + (splitAliases(p.say)[0] || '') + '”'))}</p>
     <h3>Codes</h3>${config.codes.map(c => `<p><b>${esc(c.name)}</b> <span class="muted">${c.hotkey ? '[' + esc(c.hotkey.toUpperCase()) + '] ' : ''}say “${esc(splitAliases(c.say)[0] || c.name)}”${c.type === 'duration' ? ' (phase)' : c.outcomes.length ? ' → ' + c.outcomes.map(id => VOC.outcomesById[id]?.name).filter(Boolean).join(', ') : ''}</span></p>`).join('')}

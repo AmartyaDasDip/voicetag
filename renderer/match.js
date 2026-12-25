@@ -48,9 +48,9 @@ function minutesPlayed(m = match, evs = events) {
 function matchDialogHtml() {
   const i = match.info;
   const per = PERIODS.map(p => `<tr><td>${PERIOD_NAME[p]} ${p.startsWith('ET') ? '' : 'half'}</td>
-    <td>${match.kickoffs[p] != null ? `<span class="tlink" data-mseek="${match.kickoffs[p]}">${fmtTime(match.kickoffs[p])}</span>` : '<span class="muted">—</span>'}</td>
+    <td>${match.kickoffs[p] != null ? (match.kickoffs[p] < 0 ? `<span class="muted" title="The kick-off was before the video starts: the video begins at ${esc(fmtTime(PERIOD_BASE[p] * 60 - match.kickoffs[p]))}">before the video</span>` : `<span class="tlink" data-mseek="${match.kickoffs[p]}">${fmtTime(match.kickoffs[p])}</span>`) : '<span class="muted">—</span>'}</td>
     <td>${match.ends[p] != null ? `<span class="tlink" data-mseek="${match.ends[p]}">${fmtTime(match.ends[p])}</span>` : '<span class="muted">—</span>'}</td>
-    <td><button class="small" data-setk="${p}">Kick-off = now</button> <button class="small" data-sete="${p}">End = now</button> <button class="small danger" data-clrp="${p}">Clear</button></td></tr>`).join('');
+    <td><button class="small" data-setk="${p}">Kick-off = now</button> <button class="small" data-setc="${p}" title="Type the match time of this moment (the clock on the screen): the kick-off is worked out from it – also when it was before the video starts">⏱ Clock = …</button> <button class="small" data-sete="${p}">End = now</button> <button class="small danger" data-clrp="${p}">Clear</button></td></tr>`).join('');
   const sel = p => `<select data-squad="${p.id}">${Object.entries(SQUAD_LABEL).map(([k, v]) => `<option value="${k}" ${(match.squad[p.id] || '') === k ? 'selected' : ''}>${v}</option>`).join('')}<option value="" ${!match.squad[p.id] ? 'selected' : ''}>—</option></select>`;
   const mins = minutesPlayed() || {};
   const team = t => config.players.filter(p => (p.team || 'Home') === t);
@@ -87,7 +87,8 @@ function shiftAll(d) {
     e.t = Math.max(0, Math.round((e.t + d) * 100) / 100); e.start = Math.max(0, Math.round((e.start + d) * 100) / 100); e.end = Math.max(0.2, Math.round((e.end + d) * 100) / 100);
     (e.drawings || []).forEach(x => x.t = Math.max(0, Math.round((x.t + d) * 100) / 100));
   });
-  PERIODS.forEach(p => { if (match.kickoffs[p] != null) match.kickoffs[p] = Math.max(0, match.kickoffs[p] + d); if (match.ends[p] != null) match.ends[p] = Math.max(0, match.ends[p] + d); });
+  // a kick-off may lie before the video starts (4.4.4: ⏱ Clock = …), so it is not stopped at 0
+  PERIODS.forEach(p => { if (match.kickoffs[p] != null) match.kickoffs[p] = match.kickoffs[p] < 0 || match.kickoffs[p] + d < 0 ? Math.round((match.kickoffs[p] + d) * 100) / 100 : match.kickoffs[p] + d; if (match.ends[p] != null) match.ends[p] = Math.max(0, match.ends[p] + d); });
   match.subs.forEach(s => s.t = Math.max(0, s.t + d));
   autosave(); renderAll();
 }
@@ -98,6 +99,17 @@ function openMatchDialog() {
     body.querySelectorAll('[data-info]').forEach(el => el.onchange = () => { checkpoint(); match.info[el.dataset.info] = el.value; autosave(); });
     body.querySelectorAll('[data-squad]').forEach(el => el.onchange = () => { checkpoint(); if (el.value) match.squad[el.dataset.squad] = el.value; else delete match.squad[el.dataset.squad]; autosave(); renderAll(); rerender(body); });
     body.querySelectorAll('[data-setk]').forEach(el => el.onclick = () => { checkpoint(); match.kickoffs[el.dataset.setk] = Math.round(curT() * 100) / 100; autosave(); renderAll(); rerender(body); });
+    // 4.4.4: the match clock of this moment (as on the screen) – for a video that starts after the kick-off
+    body.querySelectorAll('[data-setc]').forEach(el => el.onclick = async () => {
+      const p = el.dataset.setc, now = curT();
+      const v = await Dlg.ask('Match clock – ' + PERIOD_NAME[p] + (p.startsWith('ET') ? '' : ' half'), 'The match time at this moment of the video, as the clock on the screen shows it (minutes:seconds, e.g. 25:42). The kick-off is worked out from it, also when it was before the video starts.', (periodOf(now) === p && matchClock(now)) || fmtTime(PERIOD_BASE[p] * 60));
+      if (v != null) {
+        const m = /^\s*(\d{1,3})\s*[:.]\s*(\d{1,2})\s*$/.exec(v) || /^\s*(\d{1,3})\s*$/.exec(v);
+        if (m) { checkpoint(); match.kickoffs[p] = Math.round((now - (Number(m[1]) * 60 + Number(m[2] || 0) - PERIOD_BASE[p] * 60)) * 100) / 100; autosave(); renderAll(); toast('Match clock set: ' + matchClock(now) + ' now', 'ok'); }
+        else toast('Write the time as minutes:seconds, e.g. 25:42', 'bad');
+      }
+      openMatchDialog();
+    });
     body.querySelectorAll('[data-sete]').forEach(el => el.onclick = () => { checkpoint(); match.ends[el.dataset.sete] = Math.round(curT() * 100) / 100; autosave(); renderAll(); rerender(body); });
     body.querySelectorAll('[data-clrp]').forEach(el => el.onclick = () => { checkpoint(); delete match.kickoffs[el.dataset.clrp]; delete match.ends[el.dataset.clrp]; autosave(); renderAll(); rerender(body); });
     body.querySelectorAll('[data-delsub]').forEach(el => el.onclick = () => { checkpoint(); match.subs = match.subs.filter(s => s.id !== el.dataset.delsub); autosave(); renderAll(); rerender(body); });

@@ -17,6 +17,7 @@ They were lost once with a workspace change (t01–t14), so they now live in the
 | t24_v42 | 53 | 4.2 analysis graphics (scan, passes, pressure, shadow, space, shot, free kick, grid, timer, ball trail), vision, zone shapes; 4.4.3 vision / scan from the eyes (video and 3D) |
 | t25_codewin | 61 | 4.3 code window: template, links (one undo step), labels / players / team, hotkeys and typed codes, edit mode, windows, export / import, pop-out window, panel width, saving |
 | t26_live | 76 | 4.4 live capture: clock-only mode, camera → MP4 with sound, tags at the recording time, instant replay, DVR (←, Space, →, timeline, Esc), half-time pause, stop → project video; a clock picture in WebM (tag ↔ frame within 0.15 s in the replay and the video); a screen; finishing after a reload. Needs `/tmp/live/clip720.mjpeg` and `/tmp/live/tone.wav` (see the file) |
+| t27_v444 | 17 | 4.4.4 tags without a player in Stats and the report, tracking maps and ball = tag location in the home team's direction, the match clock from the clock on the screen (⏱ Clock = …) |
 
 ## Setup
 

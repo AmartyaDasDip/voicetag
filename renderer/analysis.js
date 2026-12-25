@@ -18,13 +18,15 @@ function kpiPass(k, v) { if (v == null) return null; return k.cmp === '<=' ? v <
 function renderSummary() {
   const team = $('#sumTeam').value, per90 = $('#sumPer90').checked;
   const mins = minutesPlayed() || {};
-  const pe = teamFilter(events.filter(e => e.playerId), team);
+  // 4.4.4: tags without a player (a team's pass, the opponent's shot) count too, in a row of their team
+  const all = teamFilter(events, team), pe = all.filter(e => e.playerId), te = all.filter(e => !e.playerId && e.type !== 'duration');
   const t = $('#sumTable');
-  if (!pe.length) t.innerHTML = '<tr><td class="muted">No player tags yet for this team.</td></tr>';
+  if (!pe.length && !te.length) t.innerHTML = '<tr><td class="muted">No tags yet for this team.</td></tr>';
   else {
     const order = id => { const i = config.codes.findIndex(c => c.id === id); return i < 0 ? 999 : i; };
-    const cols = [...new Map(pe.map(e => [e.codeId, e.code])).entries()].sort((a, b) => order(a[0]) - order(b[0]));
-    const players = [...new Map(pe.map(e => [e.playerId, e])).values()].sort((a, b) => (Number(a.num) || 999) - (Number(b.num) || 999));
+    const both = pe.concat(te);
+    const cols = [...new Map(both.map(e => [e.codeId, e.code])).entries()].sort((a, b) => order(a[0]) - order(b[0]));
+    const players = [...new Map(pe.map(e => [e.playerId, e])).values()].sort((a, b) => teamOf(a).localeCompare(teamOf(b)) * -1 || (Number(a.num) || 999) - (Number(b.num) || 999));
     const cell = (list, m) => {
       if (!list.length) return '<td class="muted">·</td>';
       const p = pctOf(list);
@@ -36,7 +38,11 @@ function renderSummary() {
       const l = pe.filter(e => e.playerId === p.playerId), m = mins[p.playerId];
       html += `<tr><td>${esc(playerLabel(p))}${p.name ? ' <span class="muted">' + esc(p.name) + '</span>' : ''}</td><td class="muted">${m != null ? m : ''}</td>` + cols.map(c => cell(l.filter(e => e.codeId === c[0]), m)).join('') + `<td><b>${per90 && m ? Math.round(l.length / m * 90 * 10) / 10 : l.length}</b></td></tr>`;
     });
-    html += '<tr><td><b>Total</b></td><td></td>' + cols.map(c => cell(pe.filter(e => e.codeId === c[0]))).join('') + `<td><b>${pe.length}</b></td></tr></tbody>`;
+    ['Home', 'Away'].forEach(tm => {
+      const l = te.filter(e => teamOf(e) === tm); if (!l.length) return;
+      html += `<tr title="Tags of the team without a player"><td><span class="swatch" style="background:${esc(teamColor(tm))}"></span> ${esc(teamName(tm))} <span class="muted">· no player</span></td><td></td>` + cols.map(c => cell(l.filter(e => e.codeId === c[0]))).join('') + `<td><b>${l.length}</b></td></tr>`;
+    });
+    html += '<tr><td><b>Total</b></td><td></td>' + cols.map(c => cell(both.filter(e => e.codeId === c[0]))).join('') + `<td><b>${both.length}</b></td></tr></tbody>`;
     t.innerHTML = html;
   }
   if (per90 && !Object.keys(mins).length) $('#sumTable').insertAdjacentHTML('afterend', '');
@@ -121,7 +127,7 @@ function buildReportHTML() {
   const mins = minutesPlayed() || {};
   const codesFor = list => config.codes.filter(c => list.some(e => e.codeId === c.id));
   const teamRows = codesFor(events).map(c => {
-    const h = homeEv.filter(e => e.codeId === c.id), a = awayEv.filter(e => e.codeId === c.id && e.playerId);
+    const h = homeEv.filter(e => e.codeId === c.id), a = awayEv.filter(e => e.codeId === c.id);   // 4.4.4: the opponent's tags without a player too
     const h1 = h.filter(e => evPeriod(e) === '1'), h2 = h.filter(e => evPeriod(e) === '2');
     const f = l => l.length + (pctOf(l) != null ? ` <small>(${Math.round(pctOf(l))}%)</small>` : '');
     return `<tr><td>${esc(c.name)}</td><td>${f(h1)}</td><td>${f(h2)}</td><td><b>${f(h)}</b></td>${awayEv.length ? `<td>${f(a)}</td>` : ''}</tr>`;

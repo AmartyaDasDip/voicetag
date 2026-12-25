@@ -863,6 +863,14 @@ $('#btnTrackCsv').onclick = exportTrackingCsv;
 $('#btnTrackJson').onclick = exportTrackingJson;
 
 /* ---------------------------------------------------------------- SAMPLES FOR MAPS (heatmap / average positions) */
+// 4.4.4: a pitch position turned so that the home team attacks to the right (x → L), as the tag locations are stored
+// ("own goal → opponent goal" of the home team): the maps of tags and of tracking then agree, in both halves
+function homeFrame(t, m) {
+  if (!m || typeof dirInfo !== 'function') return m;
+  const d = dirInfo(), r = d[periodOf(t) || '1'] || d['1'];
+  if (!r || r.Home !== false) return m;
+  const { L, W } = pitchDims(); return [L - m[0], W - m[1]];
+}
 function trackingSamples(filter = {}) {
   const { L, W } = pitchDims(), out = [];
   TR.tracks.forEach(tk => {
@@ -875,7 +883,7 @@ function trackingSamples(filter = {}) {
     for (let t = a; t <= b + 1e-6; t += 0.5) {
       if (filter.period && (periodOf(t) || '') !== filter.period) continue;
       const q = posAt(tk, t); if (!q || q.kind === 'status') continue;
-      const m = toPitch(t, q.x, q.y); if (!m) continue;
+      const m = homeFrame(t, toPitch(t, q.x, q.y)); if (!m) continue;
       out.push({ tk, t, x: clamp(m[0] / L * 100, 0, 100), y: clamp(m[1] / W * 100, 0, 100) });
     }
   });
