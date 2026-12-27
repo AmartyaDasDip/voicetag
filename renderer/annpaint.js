@@ -131,9 +131,18 @@ function apRing(g, c, R, style, col, col2, rot = 0, shape = 'circle', an = null)
     apGlowDraw(g, gg => { const q = band(gg, r - w * 3, r + w * 3, 'circle', true); gg.fillStyle = hexA(col, al * 0.8); gg.fill(q); });
   };
   if (style === 'holo') {
-    pool(R * 0.9, 0.3); rim(R * 0.9, R * 0.98);
-    if (sweep >= 1) { const q = band(g, R * 0.74, R * 0.76, shape); g.fillStyle = hexA(lite(col, 0.6), 0.5 * (A.pool == null ? 1 : A.pool)); g.fill(q); }
-    arcs(R * 1.08, R * 1.13, 3, 34, hot, 0.85);
+    // 4.4.7: a broadcast player ring – a broad glassy band of the colour, clearer inwards and full at its bright outer
+    // edge, a fine inner line, a faint disc inside, a soft glow; short ticks turning slowly outside
+    const pk = A.pool == null ? 1 : A.pool;
+    if (pk > 0) {
+      const rg = g.createRadialGradient(c[0], c[1], R * 0.66, c[0], c[1], R);
+      rg.addColorStop(0, hexA(col, 0.12 * pk)); rg.addColorStop(0.55, hexA(col, 0.42 * pk)); rg.addColorStop(1, hexA(lite(col, 0.1), 0.78 * pk));
+      const q = band(g, R * 0.68, R * 0.97, shape); g.fillStyle = rg; g.fill(q);
+      g.beginPath(); loop(R * 0.68).forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fillStyle = hexA(col, 0.1 * pk); g.fill();
+      const q2 = band(g, R * 0.665, R * 0.685, shape); g.fillStyle = hexA(lite(col, 0.6), 0.7 * pk); g.fill(q2);
+    }
+    rim(R * 0.95, R * 1.0, lite(col, 0.35));
+    arcs(R * 1.07, R * 1.11, 12, 18, lite(col, 0.3), 0.7);
   } else if (style === 'duo') {
     pool(R * 0.88, 0.3); rim(R * 0.88, R * 0.96); rim(R * 1.02, R * 1.06, c2, { core: false, a: 0.9, lead: false });
   } else if (style === 'target') {
@@ -288,8 +297,9 @@ function apSpotP(S) {
   for (let i = ri, g2 = 0; g2 <= n; i = (i + step + n) % n, g2++) { near.push(base[i]); if (i === li) break; }
   const xL = base[li][0], xR = base[ri][0], yF = (base[li][1] + base[ri][1]) / 2, mid = (xL + xR) / 2, hw0 = Math.max(1.5, (xR - xL) / 2);
   // its height: about four times the player's, growing as it comes in; half as wide at the top, then a round top
-  const Hc = bd.body * 3.6 * ease.inOut(clamp(u / 0.85, 0, 1)); if (Hc < 2) return;
-  const hw = s => hw0 * (1 - 0.55 * Math.pow(s, 1.15)), hT = hw(1), yT = yF - Hc;
+  // 4.4.7: from the grass all the way to the top of the picture
+  const Hc = (yF + hw0 * 2 + 4) * ease.inOut(clamp(u / 0.85, 0, 1)); if (Hc < 2) return;
+  const hw = s => hw0 * (1 - 0.3 * Math.pow(s, 1.1)), hT = hw(1), yT = yF - Hc;
   const outline = sc => {   // the cone (sc: its width, 1 = all of it), as a list of points: up the left, over the top, down the right
     const L = [], Rr = [];
     for (let i = 0; i <= 24; i++) { const s2 = i / 24, y = yF - s2 * Hc; L.push([mid - hw(s2) * sc, y]); Rr.push([mid + hw(s2) * sc, y]); }
@@ -308,7 +318,7 @@ function apSpotP(S) {
   // fading on its way up
   cx.globalCompositeOperation = 'destination-in';
   const vg = cx.createLinearGradient(0, yF, 0, yT - hT * 1.25);
-  vg.addColorStop(0, 'rgba(0,0,0,1)'); vg.addColorStop(0.25, 'rgba(0,0,0,0.85)'); vg.addColorStop(0.65, 'rgba(0,0,0,0.5)'); vg.addColorStop(0.9, 'rgba(0,0,0,0.26)'); vg.addColorStop(1, 'rgba(0,0,0,0.12)');
+  vg.addColorStop(0, 'rgba(0,0,0,1)'); vg.addColorStop(0.2, 'rgba(0,0,0,0.88)'); vg.addColorStop(0.6, 'rgba(0,0,0,0.6)'); vg.addColorStop(1, 'rgba(0,0,0,0.38)');
   cx.fillStyle = vg; cx.fillRect(x0, y0, x1 - x0, y1 - y0);
   // nothing below the grass line in front of him (the pool's rim is the edge there)
   cx.globalCompositeOperation = 'destination-out';

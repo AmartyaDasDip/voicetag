@@ -1,5 +1,9 @@
 # TACTIQ ANALYST – changelog
 
+## 4.4.7 – a broadcast player ring, the spotlight from the grass to the top
+- ◎ The default ring (halo) is now a broadcast player ring: a broad glassy band of the colour, clearer inwards and full at its bright outer edge, a fine inner line, a faint disc inside, a soft glow, short ticks turning slowly outside. Same entrance as 4.4.6.
+- 🔦 The spotlight goes from the grass all the way to the top of the picture, wide at the player and only a little narrower at the top, still visible up there.
+
 ## 4.4.6 – rings that move like TV graphics, the spotlight a rounded cone of light
 - ◎ Rings come in properly: the rim draws itself round from the side nearest the camera behind a bright head, the ring settles from a little larger (no more bounce), one ripple runs out from it; while it stays a light runs round the rim and its glow breathes; it shrinks a little as it fades out. The halo's outer arcs open out once the rim is round; the target style sends a pulse out every 1.8 s. The same entrance for the rings of lines, chains, highlights, speed and the analysis graphics (staggered where there are several).
 - A graphic added while the video is paused plays its entrance once, there and then.
