@@ -223,8 +223,8 @@ function apVisionP(S) {
   // on the grass: his ring, with a notch where he looks, and the ring of the team-mate he looks at
   apGroundLayer(S, gBounds(a.tracks[1] ? [P, Q] : [P], 2.5), g => {
     const pop = apPop(S);
-    apRing(g, P, 0.85 * pop, 'classic', col, '#ffffff'); apNotch(g, P, dir, 0.85 * pop, col);
-    if (a.tracks[1]) { const k2 = ease.back(annIn(a, t, 0.4, 0.5)); if (k2 > 0) apRing(g, Q, 0.85 * k2, 'duo', col, null, 0); }
+    apRing(g, P, 0.85, 'classic', col, '#ffffff', 0, 'circle', apRingAn(S, 0, { ripple: false })); apNotch(g, P, dir, 0.85 * pop, col);
+    if (a.tracks[1]) { const r2 = apRingAn(S, 0.5, { dur: 0.45, ripple: false }); if (r2) apRing(g, Q, 0.85, 'duo', col, null, 0, 'circle', r2); }
   });
   // 4.4.3: what he sees starts at his eyes – the cone, his side vision and his blind side at the height of his eyes
   // (looking at a team-mate, the cone reaches that player's eyes: eye contact)
@@ -293,7 +293,7 @@ function apScanP(S) {
       const tip = arc[arc.length - 1], pre = arc[arc.length - 3];
       gHead(g, anPolar(P, face + s * reach, R * 1.32), [tip[0] - pre[0], tip[1] - pre[1]], 0.75, 0.75, col);
     });
-    apRing(g, P, 0.85 * kR, 'classic', col, '#ffffff'); apNotch(g, P, look, 0.85 * kR, col);
+    apRing(g, P, 0.85, 'classic', col, '#ffffff', 0, 'circle', apRingAn(S, 0, { ripple: false })); apNotch(g, P, look, 0.85 * kR, col);
   });
   // 4.4.3: what he sees starts at his eyes – at the height of his eyes: a fan for what he saw on each check (fading
   // slowly), the sweep of his head turning, where he faces (faint while his head is turned away) and where he looks now
@@ -372,15 +372,15 @@ function apPassesP(S) {
         if (k >= 1) gHead(g, B0, u, 1.4, 1.5, c);
       } else apPlateArrow(g, S, [A, B], isBest ? 0.74 : 0.56, c, { wid: 0.8, headL: isBest ? 2 : 1.7, headW: isBest ? 2.3 : 1.9, head: k > 0.55, taper: l.d * 0.4 });
       // the receiver's ring and, for the best option, a pulse running out of it
-      const kr = ease.back(annIn(a, t, 0.35, 0.3 + i * 0.07));
-      if (kr > 0) apRing(g, l.o.m, (l.state === 'cut' ? 0.7 : 0.85) * kr, 'classic', c, null, 0);
+      const kr = apRingAn(S, 0.3 + i * 0.07, { dur: 0.4, ripple: false });
+      if (kr) apRing(g, l.o.m, l.state === 'cut' ? 0.7 : 0.85, 'classic', c, null, 0, 'circle', kr);
       if (isBest && k >= 1) { const r = 1.1 + ph * 2.2; apBand(g, l.o.m, r, r + 0.16, 'circle', 0, hexA(lite(c, 0.4), 0.75 * (1 - ph)), { edge: false }); apGlowDraw(g, gg => apBand(gg, l.o.m, r - 0.1, r + 0.26, 'circle', 0, hexA(c, 1 - ph), { edge: false })); }
       if (labels && l.state !== 'cut' && l.d > 8 && k >= 1) {
         const m = anLerp(A, B0, 0.5), tw = apToward(S, m[0], m[1]); let n2 = [-u[1], u[0]]; if (n2[0] * tw[0] + n2[1] * tw[1] < 0) n2 = [-n2[0], -n2[1]];
         gText(g, G, m[0] + n2[0] * 1.5, m[1] + n2[1] * 1.5, fmtMs(l.d), 1.5, '#ffffff', { dir: u, outline: 'rgba(8,12,18,0.55)' });
       }
     });
-    apRing(g, P, 1.05 * apPop(S), 'holo', col, null, apRot(S, 28));
+    apRing(g, P, 1.05, 'holo', col, null, apRot(S, 22), 'circle', apRingAn(S));
   });
   lanes.forEach(l => apHitGround(S, [P, l.o.m], true));
   apHitGround(S, apShapePts(P, 1.4, 'circle', 0, 16));
@@ -415,14 +415,14 @@ function apPressureP(S) {
     near.forEach((x, i) => {
       const k = ease.inOut(annIn(a, t, 0.4, 0.15 + i * 0.08)); if (k <= 0) return;
       const c = anHeatCol(x.d), u = anUnit(x.o.m, P), A = [x.o.m[0] + u[0] * 0.95, x.o.m[1] + u[1] * 0.95], B0 = [P[0] - u[0] * 1.3, P[1] - u[1] * 1.3];
-      apRing(g, x.o.m, 0.75 * ease.back(annIn(a, t, 0.3, 0.1 + i * 0.08)), 'classic', c, null, 0);
+      { const an = apRingAn(S, 0.1 + i * 0.08, { dur: 0.4, ripple: false }); if (an) apRing(g, x.o.m, 0.75, 'classic', c, null, 0, 'circle', an); }
       if (anD(A, B0) > 0.25) apPlateArrow(g, S, [A, anLerp(A, B0, k)], 0.36 + 0.4 * clamp((R0 - x.d) / R0, 0, 1), c, { wid: 0.7, headL: 1.25, headW: 1.45, head: k > 0.5, taper: x.d * 0.5 });
       if (labels && k >= 1 && x.d > 2.6) {
         const m = anLerp(A, B0, 0.42), tw = apToward(S, m[0], m[1]); let n2 = [-u[1], u[0]]; if (n2[0] * tw[0] + n2[1] * tw[1] < 0) n2 = [-n2[0], -n2[1]];
         gText(g, G, m[0] + n2[0] * 1.3, m[1] + n2[1] * 1.3, fmtMs(x.d), 1.35, '#ffffff', { dir: u, outline: 'rgba(8,12,18,0.55)' });
       }
     });
-    apRing(g, P, 1.05 * apPop(S), 'duo', hc, '#ffffff');
+    apRing(g, P, 1.05, 'duo', hc, '#ffffff', 0, 'circle', apRingAn(S));
   });
   apHitGround(S, apShapePts(P, Math.max(1.5, R0 * 0.35), 'circle', 0, 20));
   if (annOpt(a, 'callout') !== false && annIn(a, t, 0.3, 0.4) > 0) {
@@ -466,13 +466,13 @@ function apCoverP(S) {
     // the line of the pass he blocks, from the ball to him
     if (annOpt(a, 'line') !== false && d > 2.6) { const A = [B[0] + u[0] * 1.05, B[1] + u[1] * 1.05], Z = [P[0] - u[0] * 1.15, P[1] - u[1] * 1.15]; anDashPlate(g, A, anLerp(A, Z, ease.inOut(annIn(a, t, 0.4))), 0.14, '#ffffff', 0.7, 0.45); }
     const pop = apPop(S);
-    apRing(g, P, 0.95 * pop, 'duo', col, null, 0);
-    if (a.tracks[1]) apRing(g, B, 0.85 * pop, 'classic', '#ffffff', null, 0);
+    apRing(g, P, 0.95, 'duo', col, null, 0, 'circle', apRingAn(S));
+    if (a.tracks[1]) apRing(g, B, 0.85, 'classic', '#ffffff', null, 0, 'circle', apRingAn(S, 0.1, { ripple: false }));
     else { g.beginPath(); g.arc(B[0], B[1], 0.42 * pop, 0, Math.PI * 2); g.fillStyle = '#ffffff'; g.fill(); g.lineWidth = 0.06; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.stroke(); }
     // the players it cuts off: a red ring with a bar through it
     cut.forEach((o, i) => {
-      const kk = ease.back(annIn(a, t, 0.3, 0.6 + i * 0.1)); if (kk <= 0) return;
-      apRing(g, o.m, 0.8 * kk, 'classic', AN_CUT, null, 0);
+      const kk = apRingAn(S, 0.6 + i * 0.1, { dur: 0.4, ripple: false }); if (!kk) return;
+      apRing(g, o.m, 0.8, 'classic', AN_CUT, null, 0, 'circle', kk);
       const s = 0.62 * kk; gRibbon(g, [[o.m[0] - s, o.m[1] + s], [o.m[0] + s, o.m[1] - s]], 0.18, AN_CUT, { th: 0.03 });
     });
   });
@@ -548,7 +548,7 @@ function apSpaceP(S) {
     });
     // the front line between the two teams: where a cell of one team meets a cell of the other
     if (front.length && kIn >= 1) { const segs = front.map(([A, B]) => gBand([A, B], 0.2)).filter(Boolean); if (segs.length) gSlab(g, segs, '#ffffff', { toward: gToward(G, L / 2, W / 2), th: 0.03, blur: 0.25, alpha: 0.92 }); }
-    ps.filter(o => teams === 'both' || o.team === teams).forEach(o => apRing(g, o.m, 0.62 * apPop(S), 'classic', teamColor(o.team), null, 0));
+    { const an = apRingAn(S, 0, { ripple: false, sheen: false }); if (an) ps.filter(o => teams === 'both' || o.team === teams).forEach(o => apRing(g, o.m, 0.62, 'classic', teamColor(o.team), null, 0, 'circle', an)); }
   });
   shown.forEach(c => apHitGround(S, c.C));
   if (annOpt(a, 'share') !== false) {
@@ -610,8 +610,8 @@ function apShotP(S) {
   let tri = null;
   apGroundLayer(S, gBounds([B, goal.p1, goal.p2], 2), g => {
     tri = anShotDraw(g, S, B, goal, sh, col, k, { block: annOpt(a, 'block') !== false });
-    if (annOpt(a, 'block') !== false && k >= 1) sh.ivs.forEach(v => apRing(g, v.b.m, 0.75 * ease.back(annIn(a, t, 0.3, 0.55)), 'classic', AN_CUT, null, 0));
-    apRing(g, B, 1.0 * apPop(S), 'target', col, '#ffffff', 0);
+    if (annOpt(a, 'block') !== false && k >= 1) { const an = apRingAn(S, 0.55, { dur: 0.4, ripple: false }); if (an) sh.ivs.forEach(v => apRing(g, v.b.m, 0.75, 'classic', AN_CUT, null, 0, 'circle', an)); }
+    apRing(g, B, 1.0, 'target', col, '#ffffff', 0, 'circle', apRingAn(S, 0, { pulse: 1.8 }));
   });
   if (tri) apHitGround(S, tri);
   if (annOpt(a, 'labels') !== false && k >= 1) {
@@ -642,7 +642,7 @@ function apFreeKickP(S) {
       if (kC >= 1) { const tw = apToward(S, B[0], B[1]), m = [B[0] + tw[0] * 9.15, B[1] + tw[1] * 9.15]; gText(g, G, m[0] + tw[0] * 1.4, m[1] + tw[1] * 1.4, '9.15 m', 1.35, '#ffffff', { outline: 'rgba(8,12,18,0.55)' }); }
     }
     if (wall.length && kW > 0) gRibbon(g, wall, 0.55, col, { th: 0.05 });
-    apRing(g, B, 0.6 * apPop(S), 'target', '#ffffff', col, 0);
+    apRing(g, B, 0.6, 'target', '#ffffff', col, 0, 'circle', apRingAn(S, 0, { pulse: 1.8 }));
   });
   // the wall standing (keyed: the real players stand in front of it)
   if (wall.length && kW > 0) {
@@ -795,7 +795,7 @@ function apBallTrailP(S) {
 function apZoneCount(S, P, k) {
   if (!S.G.real || k <= 0) return;
   const inside = anPlayers(S).filter(o => anInside(P, o.m[0], o.m[1])), nH = inside.filter(o => o.team === 'Home').length, nA = inside.length - nH;
-  apGroundLayer(S, gBounds(P, 2), g => inside.forEach(o => apRing(g, o.m, 0.7 * ease.back(k), 'classic', teamColor(o.team), null, 0)));
+  apGroundLayer(S, gBounds(P, 2), g => inside.forEach(o => apRing(g, o.m, 0.7, 'classic', teamColor(o.team), null, 0, 'circle', apRingK(k))));
   const sp = P.map(q => apScreen(S, q)).filter(Boolean); if (!sp.length) return;
   const top = Math.min(...sp.map(q => q[1])), xs = sp.map(q => q[0]), cx = (Math.min(...xs) + Math.max(...xs)) / 2;
   return apHitRect(S, apVersus(S, cx, top - S.fs * (S.a.text ? 3.1 : 1.35), nH, nA, k));

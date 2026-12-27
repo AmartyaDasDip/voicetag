@@ -1,5 +1,10 @@
 # TACTIQ ANALYST – changelog
 
+## 4.4.6 – rings that move like TV graphics, the spotlight a rounded cone of light
+- ◎ Rings come in properly: the rim draws itself round from the side nearest the camera behind a bright head, the ring settles from a little larger (no more bounce), one ripple runs out from it; while it stays a light runs round the rim and its glow breathes; it shrinks a little as it fades out. The halo's outer arcs open out once the rim is round; the target style sends a pulse out every 1.8 s. The same entrance for the rings of lines, chains, highlights, speed and the analysis graphics (staggered where there are several).
+- A graphic added while the video is paused plays its entrance once, there and then.
+- 🔦 Spotlight: a cone of light standing on the player – as wide as its ring at the grass, narrowing as it rises, a rounded top, soft at its sides, no corners anywhere, fading on its way up; its ring on the grass draws itself round like the others. Drawn without blur filters (fast enough at 1080p).
+
 ## 4.4.5 – rings and spotlight look like light, as on TV
 - ◎ Rings: no more plastic slab with a black edge – a thin bright rim with a fine white core, light pooling inside towards the rim, a soft glow; every style (halo, two colours, thin, target, disc) redrawn the same way, the target without its bullseye dot.
 - 🔦 Spotlight: a pool of pale light with a crisp rim on the grass (no coloured blob on the grass), a soft shaft from above – narrower at the top, brightest in the middle, no hard edge lines, fading out on its way up – and a wide, soft darkening of the rest of the picture instead of a halo round the player.

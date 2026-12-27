@@ -507,7 +507,7 @@ function annAdd(a) {
   TR.anns = TR.anns || [];
   const t0 = Math.round(video.currentTime * 1000) / 1000;
   const x = Object.assign({ id: uid(), t0, t1: Math.round(annEnd(t0) * 1000) / 1000, color: Ann.color, text: '' }, a);
-  TR.anns.push(x);
+  TR.anns.push(x); ANN_BORN.set(x.id, performance.now());
   annChanged();
   toast(`${annIcon(x)} ${ANN_TYPES[x.type].name} added: ${annName(x)} · ${fmtTime(x.t0)}–${fmtTime(x.t1)}`, 'ok', 2500);
   return x;

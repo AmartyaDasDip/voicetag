@@ -17,6 +17,10 @@ const ease = {
 };
 // how far an annotation has come in (0–1) after `s` seconds; complete when paused
 const annIn = (a, t, s = 0.45, delay = 0) => annStill() ? 1 : clamp((t - a.t0 - delay) / s, 0, 1);
+// 4.4.6: seconds since an annotation began. With the video paused: since it was added – so a ring or a spotlight just
+// added plays its entrance once, there and then – and otherwise long ago (shown whole)
+const ANN_BORN = new Map();
+const annAge = (a, t) => { if (!annStill()) return t - a.t0; const b = ANN_BORN.get(a.id); return b != null ? (performance.now() - b) / 1000 : 1e3; };
 
 /* ---------------------------------------------------------------- the ground mapping of a moment */
 // G: H (picture 0–1 → ground units), Hi (ground → picture 0–1), real = pitch calibration in metres; without it a
