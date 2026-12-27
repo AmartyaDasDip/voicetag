@@ -69,28 +69,40 @@ function apArcPolys(c, r0, r1, n, gapDeg, rot) {
   return out;
 }
 function apRing(g, c, R, style, col, col2, rot = 0, shape = 'circle') {
+  // 4.4.5: rings of light on the grass (as on TV): no plastic slab and no black edge – a thin, bright rim with a fine
+  // white core, light pooling inside towards the rim, a soft glow around, a faint shadow only to lift it off the grass
   if (shape !== 'circle' && (style === 'holo' || style === 'target')) style = 'duo';
-  const tw = gToward(g.G, c[0], c[1]), c2 = col2 || apSecond(col);
+  const c2 = col2 || apSecond(col), hot = lite(col, 0.18);
   const loop = (r, sh = shape) => apShapePts(c, r, sh, sh === 'circle' ? 0 : rot);
-  const ring = (r0, r1, sh) => [loop(r1, sh), loop(r0, sh).reverse()];
-  const plate = (r0, r1, fill, o = {}) => gSlab(g, ring(r0, r1, o.sh), fill, Object.assign({ toward: tw, th: clamp((r1 - r0) * 0.45, 0.035, 0.1), rule: 'evenodd', blur: (r1 - r0) + 0.12,
-    sheen: o.sheen === false ? null : ring(r0 + (r1 - r0) * 0.5, r0 + (r1 - r0) * 0.82, o.sh), sheenRule: 'evenodd', sheenA: 0.4 }, o));
-  const disc = (r, a0, a1) => { const rg = g.createRadialGradient(c[0], c[1], 0, c[0], c[1], r); rg.addColorStop(0, `rgba(6,10,16,${(a0 * 0.55).toFixed(3)})`); rg.addColorStop(0.7, hexA(shade(col, -0.35), a1)); rg.addColorStop(1, hexA(col, a1 * 1.6)); gPath(g, loop(r)); g.fillStyle = rg; g.fill(); };
+  const path = (r0, r1, sh) => { g.beginPath(); [loop(r1, sh), loop(r0, sh).reverse()].forEach(P => { P.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); }); };
+  const pool = (r, a = 0.3) => {
+    const rg = g.createRadialGradient(c[0], c[1], 0, c[0], c[1], r);
+    rg.addColorStop(0, hexA(lite(col, 0.5), 0)); rg.addColorStop(0.55, hexA(lite(col, 0.5), a * 0.18)); rg.addColorStop(0.9, hexA(lite(col, 0.35), a * 0.7)); rg.addColorStop(1, hexA(lite(col, 0.35), a));
+    g.beginPath(); loop(r).forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fillStyle = rg; g.fill();
+  };
+  const rim = (r0, r1, cl = hot, o = {}) => {
+    g.save(); g.shadowColor = 'rgba(0,0,0,0.35)'; g.shadowBlur = clamp(0.12 / g.px, 1, 8); path(r0, r1, o.sh); g.fillStyle = hexA(cl, o.a || 0.96); g.fill('evenodd'); g.restore();
+    if (o.core !== false) { const m = (r0 + r1) / 2, w = Math.max(g.px * 0.7, (r1 - r0) * 0.22); path(m - w / 2, m + w / 2, o.sh); g.fillStyle = 'rgba(255,255,255,0.75)'; g.fill('evenodd'); }
+    apGlowDraw(g, gg => { gg.beginPath(); [loop(r1 + (r1 - r0) * 1.4, o.sh), loop(Math.max(0, r0 - (r1 - r0) * 1.4), o.sh).reverse()].forEach(P => { P.forEach(([x, y], i) => i ? gg.lineTo(x, y) : gg.moveTo(x, y)); gg.closePath(); }); gg.fillStyle = hexA(cl, 0.8); gg.fill('evenodd'); });
+  };
+  const arcs = (r0, r1, n, gapDeg, cl, a) => {
+    const gap = gapDeg * Math.PI / 180, seg = Math.PI * 2 / n; g.beginPath();
+    for (let k = 0; k < n; k++) { const a0 = rot + k * seg + gap / 2, a1 = rot + (k + 1) * seg - gap / 2; g.moveTo(c[0] + Math.cos(a0) * r1, c[1] + Math.sin(a0) * r1); g.arc(c[0], c[1], r1, a0, a1); g.arc(c[0], c[1], r0, a1, a0, true); g.closePath(); }
+    g.fillStyle = hexA(cl, a); g.fill();
+  };
   if (style === 'holo') {
-    disc(R * 0.8, 0.34, 0.14);
-    plate(R * 0.69, R * 0.75, c2, { th: 0, shadow: false, sheen: false, edgeCol: 'rgba(0,0,0,0.3)' });
-    plate(R * 0.8, R * 1.0, col);
-    gSlab(g, apArcPolys(c, R * 1.08, R * 1.21, 4, 22, rot), c2, { toward: tw, th: 0.04, blur: 0.2, sheen: null });
+    pool(R * 0.9, 0.3); rim(R * 0.9, R * 0.98);
+    path(R * 0.74, R * 0.76); g.fillStyle = hexA(lite(col, 0.6), 0.55); g.fill('evenodd');
+    arcs(R * 1.08, R * 1.13, 3, 34, hot, 0.85);
   } else if (style === 'duo') {
-    disc(R * 0.74, 0.28, 0.1);
-    plate(R * 0.98, R * 1.2, c2); plate(R * 0.74, R * 0.96, col);
+    pool(R * 0.88, 0.3); rim(R * 0.88, R * 0.96); rim(R * 1.02, R * 1.06, c2, { core: false, a: 0.9 });
   } else if (style === 'target') {
-    plate(R * 0.94, R * 1.06, col); plate(R * 0.62, R * 0.74, c2); plate(R * 0.3, R * 0.42, col);
-    gSlab(g, [loop(R * 0.12, 'circle')], c2, { toward: tw, th: 0.03, blur: 0.12 });
+    pool(R * 0.92, 0.28); rim(R * 0.92, R * 1.0);
+    path(R * 0.5, R * 0.54, 'circle'); g.fillStyle = hexA(lite(col, 0.5), 0.6); g.fill('evenodd');
   } else if (style === 'disc') {
-    disc(R, 0.62, 0.42); plate(R * 0.9, R * 1.02, lite(col, 0.35));
-  } else {   // classic: one clean band
-    disc(R * 0.86, 0.22, 0.07); plate(R * 0.86, R * 1.0, col);
+    pool(R, 0.55); rim(R * 0.94, R * 1.0);
+  } else {   // classic: one fine rim
+    pool(R * 0.93, 0.24); rim(R * 0.93, R * 1.0);
   }
 }
 const apRot = (S, vel) => (S.clk * vel) * Math.PI / 180;
@@ -195,15 +207,18 @@ function apSpotP(S) {
   const { a, col, tk } = S, P = apGround(S, tk); if (!P) return;
   const k = ease.out(annIn(a, S.t, 0.6)); if (k <= 0) return;
   const R = 0.55 * (annOpt(a, 'size') || 1);
+  // 4.4.5: a pool of white light on the grass with a crisp rim (light, not paint: a pale tint of the colour)
+  const lt = lite(col, 0.75);
   apGroundLayer(S, gBounds([P], R * 2.4), g => {
-    const rg = g.createRadialGradient(P[0], P[1], 0, P[0], P[1], R * 2.1);
-    rg.addColorStop(0, hexA(col, 0.5)); rg.addColorStop(0.4, hexA(col, 0.26)); rg.addColorStop(1, hexA(col, 0));
-    g.beginPath(); g.arc(P[0], P[1], R * 2.1, 0, Math.PI * 2); g.fillStyle = rg; g.fill();
-    apBand(g, P, R * 0.9, R * 1.05, 'circle', 0, hexA(lite(col, 0.55), 0.95), { edge: false });
-    apGlowDraw(g, gg => apBand(gg, P, R * 0.8, R * 1.15, 'circle', 0, col, { edge: false }));
+    const rg = g.createRadialGradient(P[0], P[1], 0, P[0], P[1], R * 1.9);
+    rg.addColorStop(0, hexA(lt, 0.42)); rg.addColorStop(0.5, hexA(lt, 0.3)); rg.addColorStop(0.55, hexA(lt, 0.12)); rg.addColorStop(1, hexA(lt, 0));
+    g.beginPath(); g.arc(P[0], P[1], R * 1.9, 0, Math.PI * 2); g.fillStyle = rg; g.fill();
+    apBand(g, P, R * 0.93, R * 1.0, 'circle', 0, hexA(lite(col, 0.3), 0.95), { edge: false });
+    apBand(g, P, R * 0.955, R * 0.975, 'circle', 0, 'rgba(255,255,255,0.8)', { edge: false });
+    apGlowDraw(g, gg => apBand(gg, P, R * 0.85, R * 1.1, 'circle', 0, col, { edge: false }));
   });
   const bd = apBody(S, P);
-  if (annOpt(a, 'dim') !== false && bd) S.R.dims.push({ x: bd.x, y: bd.y - bd.body * 0.5, rx: bd.body * 1.15, ry: bd.body * 1.6, a: clamp(S.al * k, 0, 1) });
+  if (annOpt(a, 'dim') !== false && bd) S.R.dims.push({ x: bd.x, y: bd.y - bd.body * 0.55, rx: bd.body * 3.2, ry: bd.body * 2.2, a: clamp(S.al * k, 0, 1) });   // 4.4.5: a wide, soft vignette, not a halo
   if (!annOpt(a, 'beam')) { apHitGround(S, apShapePts(P, R * 1.4, 'circle', 0, 24)); return; }
   const base = apShapePts(P, R, 'circle', 0, 64).map(q => apScreen(S, q)); if (base.some(q => !q)) return;
   let li = 0, ri = 0, bi = 0; base.forEach((q, i) => { if (q[0] < base[li][0]) li = i; if (q[0] > base[ri][0]) ri = i; if (q[1] > base[bi][1]) bi = i; });
@@ -216,23 +231,19 @@ function apSpotP(S) {
   const x0 = Math.max(0, Math.floor(xL - 4)), y0 = Math.max(0, Math.floor(yTop - 2)), x1 = Math.min(W, Math.ceil(xR + 4)), y1 = Math.min(H, Math.ceil(base[bi][1] + 3));
   if (x1 <= x0 || y1 <= y0) return;
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over'; cx.clearRect(x0, y0, x1 - x0, y1 - y0);
-  const shape = () => { cx.beginPath(); cx.moveTo(xL, yTop); cx.lineTo(xR, yTop); near.forEach(([x, y]) => cx.lineTo(x, y)); cx.closePath(); };
-  // across: bright at both edges, clearer in the middle (a glass tube of light)
+  // 4.4.5: a soft shaft of light from above – narrower at the top, brightest in its middle, soft at the sides,
+  // fading out on its way up (no hard edges)
+  const mid = (xL + xR) / 2, topW = cw * 0.5;
+  const shape = () => { cx.beginPath(); cx.moveTo(mid - topW / 2, yTop); cx.lineTo(mid + topW / 2, yTop); near.forEach(([x, y]) => cx.lineTo(x, y)); cx.closePath(); };
   const hg = cx.createLinearGradient(xL, 0, xR, 0);
-  [[0, 0.62], [0.1, 0.36], [0.3, 0.16], [0.5, 0.12], [0.7, 0.16], [0.9, 0.36], [1, 0.62]].forEach(([o2, al]) => hg.addColorStop(o2, hexA(col, al)));
+  [[0, 0], [0.12, 0.1], [0.3, 0.26], [0.5, 0.36], [0.7, 0.26], [0.88, 0.1], [1, 0]].forEach(([o2, al]) => hg.addColorStop(o2, hexA(lt, al)));
   shape(); cx.fillStyle = hg; cx.fill();
-  // a fine white light down the middle
-  const cg = cx.createLinearGradient(xL, 0, xR, 0); cg.addColorStop(0.35, 'rgba(255,255,255,0)'); cg.addColorStop(0.5, 'rgba(255,255,255,0.16)'); cg.addColorStop(0.65, 'rgba(255,255,255,0)');
+  const cg = cx.createLinearGradient(xL, 0, xR, 0); cg.addColorStop(0.4, 'rgba(255,255,255,0)'); cg.addColorStop(0.5, 'rgba(255,255,255,0.22)'); cg.addColorStop(0.6, 'rgba(255,255,255,0)');
   shape(); cx.fillStyle = cg; cx.fill();
-  // up the column the light fades (but still reaches the top of the picture)
   cx.globalCompositeOperation = 'destination-in';
-  const vg = cx.createLinearGradient(0, base[bi][1], 0, yTop); vg.addColorStop(0, 'rgba(0,0,0,1)'); vg.addColorStop(0.12, 'rgba(0,0,0,0.9)'); vg.addColorStop(0.45, 'rgba(0,0,0,0.55)'); vg.addColorStop(1, 'rgba(0,0,0,0.32)');
+  const vg = cx.createLinearGradient(0, base[bi][1], 0, yTop); vg.addColorStop(0, 'rgba(0,0,0,1)'); vg.addColorStop(0.15, 'rgba(0,0,0,0.85)'); vg.addColorStop(0.55, 'rgba(0,0,0,0.35)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
   cx.fillStyle = vg; cx.fillRect(x0, y0, x1 - x0, y1 - y0);
   cx.globalCompositeOperation = 'source-over';
-  // the two edges: fine bright lines, strong at the grass
-  const eg = cx.createLinearGradient(0, yF, 0, yTop); eg.addColorStop(0, hexA(lite(col, 0.6), 0.95)); eg.addColorStop(0.4, hexA(lite(col, 0.5), 0.5)); eg.addColorStop(1, hexA(lite(col, 0.5), 0.22));
-  cx.strokeStyle = eg; cx.lineWidth = Math.max(1.2, cw * 0.035);
-  cx.beginPath(); cx.moveTo(xL + cx.lineWidth / 2, yF); cx.lineTo(xL + cx.lineWidth / 2, yTop); cx.moveTo(xR - cx.lineWidth / 2, yF); cx.lineTo(xR - cx.lineWidth / 2, yTop); cx.stroke();
   const kx = apKeyed(S); kx.save(); kx.globalAlpha = S.al; kx.drawImage(C, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0); kx.restore();
   if (S.hit) S.hit.shapes.push({ k: 'poly', P: [[xL, yTop], [xR, yTop]].concat(near) });
   if (a.text && bd) apHitRect(S, apCallout(S, bd.x, bd.y, bd.body, a.text, '', { delay: 0.25 }));

@@ -407,9 +407,9 @@ function arFinish(R, ctx) {
   if (R.dims.length && !R.top) {
     const D = afxLayer('arDim', R.W, R.H), dx = D.getContext('2d'), a = Math.max(...R.dims.map(d => d.a));
     dx.setTransform(1, 0, 0, 1, 0, 0); dx.globalCompositeOperation = 'source-over'; dx.globalAlpha = 1; dx.clearRect(0, 0, R.W, R.H);
-    dx.fillStyle = `rgba(4,8,14,${(0.46 * a).toFixed(3)})`; dx.fillRect(0, 0, R.W, R.H);
+    dx.fillStyle = `rgba(4,8,14,${(0.4 * a).toFixed(3)})`; dx.fillRect(0, 0, R.W, R.H);
     dx.globalCompositeOperation = 'destination-out';
-    R.dims.forEach(d => { dx.save(); dx.translate(d.x, d.y); dx.scale(1, d.ry / d.rx); const rg = dx.createRadialGradient(0, 0, d.rx * 0.45, 0, 0, d.rx); rg.addColorStop(0, `rgba(0,0,0,${d.a})`); rg.addColorStop(1, 'rgba(0,0,0,0)'); dx.fillStyle = rg; dx.beginPath(); dx.arc(0, 0, d.rx, 0, Math.PI * 2); dx.fill(); dx.restore(); });
+    R.dims.forEach(d => { dx.save(); dx.translate(d.x, d.y); dx.scale(1, d.ry / d.rx); const rg = dx.createRadialGradient(0, 0, d.rx * 0.12, 0, 0, d.rx); rg.addColorStop(0, `rgba(0,0,0,${d.a})`); rg.addColorStop(0.5, `rgba(0,0,0,${(d.a * 0.6).toFixed(3)})`); rg.addColorStop(1, 'rgba(0,0,0,0)'); dx.fillStyle = rg; dx.beginPath(); dx.arc(0, 0, d.rx, 0, Math.PI * 2); dx.fill(); dx.restore(); });
     dx.globalCompositeOperation = 'source-over';
     ctx.drawImage(D, 0, 0);
   }

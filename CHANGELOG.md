@@ -1,5 +1,9 @@
 # TACTIQ ANALYST – changelog
 
+## 4.4.5 – rings and spotlight look like light, as on TV
+- ◎ Rings: no more plastic slab with a black edge – a thin bright rim with a fine white core, light pooling inside towards the rim, a soft glow; every style (halo, two colours, thin, target, disc) redrawn the same way, the target without its bullseye dot.
+- 🔦 Spotlight: a pool of pale light with a crisp rim on the grass (no coloured blob on the grass), a soft shaft from above – narrower at the top, brightest in the middle, no hard edge lines, fading out on its way up – and a wide, soft darkening of the rest of the picture instead of a halo round the player.
+
 ## 4.4.4 – tags of a team, a clip that starts after the kick-off
 
 - 📊 Stats: tags without a player (a team's pass, the opponent's shot) now count. They are in a row of their team
