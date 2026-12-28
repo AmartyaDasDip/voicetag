@@ -91,6 +91,7 @@ const Draw = {
     if (!tg || tg.kind !== 'event') { toast('No tag selected', 'bad'); return; }
     if (!this.shapes.length) { toast('Nothing drawn yet', 'bad'); return; }
     const ev = tg.ref;
+    checkpoint();   // 5.0: a drawing is an undo step of its own (undo took the whole tag away) and changes the project
     ev.drawings = ev.drawings || [];
     const t = Math.round(video.currentTime * 100) / 100;
     ev.drawings.push({ id: uid(), t, shapes: this.shapes.slice(), dur: Number(config.general.freezeDur) || 3 });

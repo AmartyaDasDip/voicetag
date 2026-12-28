@@ -14,6 +14,16 @@ function kpiValue(k, evs) {
 }
 function kpiPass(k, v) { if (v == null) return null; return k.cmp === '<=' ? v <= Number(k.target) : v >= Number(k.target); }
 
+// 5.0: the goals of a team ('Home' / 'Away'), in order. A goal tagged as a shot with the outcome Goal and as the code Goal
+// is one goal (the report counted two); “Goal kick” and the like are none
+function goalTags(team, evs = events) {
+  const is = e => e.outcomeId === 'goal' || e.codeId === 'goal' || /^goals?$/i.test(String(e.outcome || '').trim()) || /^(our |opp(osition)? )?goal$/i.test(String(e.code || '').trim());
+  const side = e => /^opp/i.test(e.code || '') ? 'Away' : /^our/i.test(e.code || '') ? 'Home' : teamOf(e);
+  const out = [];
+  evs.filter(e => is(e) && side(e) === team).sort((a, b) => a.t - b.t).forEach(e => { const l = out[out.length - 1]; if (l && e.t - l.t < 20) { if (!l.playerId && e.playerId) out[out.length - 1] = e; return; } out.push(e); });
+  return out;
+}
+
 /* ---------------------------------------------------------------- STATS TAB */
 function renderSummary() {
   const team = $('#sumTeam').value, per90 = $('#sumPer90').checked;
@@ -123,7 +133,6 @@ $('#mapBox').addEventListener('click', e => { const c = e.target.closest('[data-
 function buildReportHTML() {
   const H = config.general.homeName, A = match.info.opponent || config.general.awayName;
   const homeEv = teamFilter(events, 'Home'), awayEv = teamFilter(events, 'Away');
-  const goals = list => list.filter(e => e.outcomeId === 'goal' || /goal/i.test(e.outcome || '') || e.codeId === 'goal').length;
   const mins = minutesPlayed() || {};
   const codesFor = list => config.codes.filter(c => list.some(e => e.codeId === c.id));
   const teamRows = codesFor(events).map(c => {
@@ -162,7 +171,7 @@ function buildReportHTML() {
   .foot{margin-top:18px;color:#8a99aa;font-size:10px;text-align:center} .pb{page-break-before:always}
   </style></head><body>
   <div class="hdr"><div><h1>${esc(H)} vs ${esc(A)}</h1><div class="sub">${esc([date, match.info.competition, match.info.venue].filter(Boolean).join(' · '))}</div></div>
-  <div class="score">${goals(homeEv)} – ${goals(awayEv)}</div></div>
+  <div class="score">${goalTags('Home').length} – ${goalTags('Away').length}</div></div>
   ${kpis ? `<h2>KPIs</h2><table><tr><th>KPI</th><th>Target</th><th>Actual</th><th>Result</th></tr>${kpis}</table>` : ''}
   <h2>Team statistics</h2>
   <table><tr><th>Code</th><th>1st half</th><th>2nd half</th><th>${esc(H)} total</th>${awayEv.length ? `<th>${esc(A)}</th>` : ''}</tr>${teamRows || '<tr><td colspan="5">No tags</td></tr>'}</table>
@@ -197,14 +206,16 @@ function addToLibrary(path, proj, text) {
   if (!api.isDesktop) entry.text = text;   // browser test mode keeps a copy
   Season.list = Season.list.filter(x => x.path !== path).concat([entry]);
   saveLibrary();
-  Season.data[path] = proj; Season.sel.add(path);
+  Season.data[path] = seasonLight(proj); Season.sel.add(path);
 }
+// what the season needs of a match – not its tracking (a match with AI tracking is ~100 MB; a season of them filled the memory)
+function seasonLight(p) { return { app: p.app, match: p.match, config: p.config, project: p.project, video: p.video, events: p.events }; }
 async function loadSeasonData() {
   loadLibrary();
   const need = Season.list.filter(x => !Season.data[x.path]);
   const local = need.filter(x => x.text), remote = need.filter(x => !x.text).map(x => x.path);
-  local.forEach(x => { try { Season.data[x.path] = JSON.parse(x.text); } catch (e) { /* ignore */ } });
-  if (remote.length) (await api.readTextFiles(remote)).forEach(r => { if (r.text) { try { Season.data[r.path] = JSON.parse(r.text); } catch (e) { /* ignore */ } } else Season.data[r.path] = { missing: true, events: [] }; });
+  local.forEach(x => { try { Season.data[x.path] = seasonLight(JSON.parse(x.text)); } catch (e) { /* ignore */ } });
+  if (remote.length) (await api.readTextFiles(remote)).forEach(r => { if (r.text) { try { Season.data[r.path] = seasonLight(JSON.parse(r.text)); } catch (e) { /* ignore */ } } else Season.data[r.path] = { missing: true, events: [] }; });
   if (!Season.loaded) { Season.list.forEach(x => Season.sel.add(x.path)); Season.loaded = true; }
 }
 function seasonPlayerKey(e) { return (e.team || 'Home') + '|' + (e.num !== '' && e.num != null ? e.num : '') + '|' + (e.name || e.pos || ''); }
@@ -289,10 +300,20 @@ async function renderSeason() {
   };
 }
 async function openProjectFromSeason(path, eventId) {
-  await loadSeasonData();
-  const p = Season.data[path];
-  if (!p || p.missing) { alert('This project file could not be read:\n' + path); return; }
-  await openProjectData(p, path, false);
+  if (typeof capBusy === 'function' && capBusy('open another match')) return;
+  // 5.0: the match is opened as the project it is. Before, its tags came in while the old project stayed open – and the
+  // next save wrote them into the old project's file
+  if (/\.tactiq$/i.test(path) && api.readProject) { if (path !== project.file && !(await openProjectFile(path))) return; }
+  else {
+    await loadSeasonData();
+    const p = Season.data[path];
+    if (!p || p.missing) { alert('This project file could not be read:\n' + path); return; }
+    if (!(await leaveProject())) return;
+    const r = api.readTextFiles ? await api.readTextFiles([path]).catch(() => null) : null, full = r && r[0] && r[0].text ? JSON.parse(r[0].text) : p;
+    await openProjectData(full, path, false);
+    if (full.project && full.project.info) { project.info = Object.assign(EMPTY_PROJECT().info, full.project.info); syncProjectToApp(); }
+    dirty = false; History.clear();
+  }
   if (eventId) { const ev = events.find(e => e.id === eventId); if (ev) { selectEvent(ev.id); if (hasVideo()) setTimeout(() => { video.currentTime = ev.start; video.play(); }, 600); renderAll(); } }
 }
 HOOKS.render.push(tab => { if (tab === 'season') renderSeason(); });

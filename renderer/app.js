@@ -106,6 +106,9 @@ const live = { on: false, running: false, base: 0, startedAt: 0 };
 
 /* ---------------------------------------------------------------- TIME */
 const video = $('#video');
+// 5.0: play() answers with a promise that is turned down when the video is paused at once (⏸ right after ▶, a jump) –
+// nothing went wrong, so it must not end up in the error log
+if (typeof video.play === 'function') { const play0 = video.play.bind(video); video.play = () => { const p = play0(); if (p && p.catch) p.catch(e => { if (e && e.name !== 'AbortError') console.warn('play:', e.message); }); return p; }; }
 const hasVideo = () => !!video.getAttribute('src');
 // 4.4: while a live capture records, the clock is the recording time (livecap.js)
 const capOn = () => typeof CAP !== 'undefined' && CAP.on;
@@ -130,7 +133,9 @@ function evPeriod(ev) { return periodOf(ev.t) || ev.period || ''; }
 function matchClock(t) {
   const p = periodOf(t);
   if (!p) return '';
-  const el = t - match.kickoffs[p], nominal = PERIOD_LEN[p] * 60, base = PERIOD_BASE[p] * 60;
+  // 5.0: the clock stops at the marked end of the period (at half-time it ran on to 45+15:00)
+  const e = (match.ends || {})[p], t1 = e != null && e > match.kickoffs[p] ? Math.min(t, e) : t;
+  const el = t1 - match.kickoffs[p], nominal = PERIOD_LEN[p] * 60, base = PERIOD_BASE[p] * 60;
   if (el <= nominal) return fmtTime(base + el);
   return fmtTime(base + nominal).replace(/:00$/, '') + '+' + fmtTime(el - nominal);
 }
@@ -224,10 +229,33 @@ async function setVideo(info, playPath, keepTags) {
 async function openVideo() {
   if (capActive()) { capBusy('open another video'); return; }
   const r = await api.openVideo();
-  if (!r) return;
+  if (r) await videoChosen(r);
+}
+// 5.0: a video was chosen (📂 or dropped on the player). With a project open it is asked what the video is: before,
+// the tags were cleared while the project stayed open, and the next save wrote the empty session into its file
+async function videoChosen(r) {
+  if (project.file) {
+    if (!videoInfo.path) { await loadVideo(r, true); markDirty(); renderAll(); return; }   // the project's first video
+    const how = await askVideoUse(r);
+    if (!how) return;
+    if (how === 'keep') { await loadVideo(r, true); markDirty(); renderAll(); toast('This is the video of the project now – the tags stayed', 'ok', 3500); return; }
+    if (how === 'new') { await openProjectForm('new', { video: r }); return; }
+    if (!(await leaveProject())) return;
+    await loadVideo(r, false); return;
+  }
   const keep = live.on && events.length && confirm('Keep the ' + events.length + ' live tags with this video?\n(Then use 📋 Match → Sync to line them up.)');
   if (keep) { live.on = false; live.running = false; updateLiveClockUI(); }
-  loadVideo(r, keep);
+  await loadVideo(r, keep);
+}
+async function askVideoUse(r) {
+  let pick = null; const n = events.length;
+  await Dlg.open('📂 Open a video', `<p>The project <b>${esc(project.info.name)}</b> is open${n ? ` with <b>${n}</b> tag${n === 1 ? '' : 's'}` : ''}. What is <b>${esc(r.name)}</b>?</p>
+    <div class="lcmode">
+      <button class="bigbtn" data-vu="keep"><b>🔁 The same match</b><span>It becomes the video of this project. Every tag, track and clip stays at its time – for a better copy or a file that was moved.</span></button>
+      <button class="bigbtn" data-vu="new"><b>✚ Another match – new project</b><span>This project is saved and closed, then a new one is made for this video.</span></button>
+      <button class="bigbtn" data-vu="quick"><b>⚡ Another match – quick session</b><span>This project is saved and closed; the video opens without a project.</span></button>
+    </div>`, [{ label: 'Cancel' }], { focus: false, onOpen: b => b.querySelectorAll('[data-vu]').forEach(x => { x.onclick = () => { pick = x.dataset.vu; $('#dlgX').click(); }; }) });
+  return pick;
 }
 $('#btnLoad').onclick = openVideo;
 const wrapEl = $('#videoWrap');
@@ -238,7 +266,7 @@ wrapEl.addEventListener('drop', async e => {
   if (capActive()) { capBusy('open another video'); return; }
   const f = [...e.dataTransfer.files][0];
   if (!f) return;
-  if (api.isDesktop) { const r = await api.registerMedia(api.pathForFile(f)); if (r) loadVideo(r); }
+  if (api.isDesktop) { const r = await api.registerMedia(api.pathForFile(f)); if (r) await videoChosen(r); }
   else setVideo({ path: '', name: f.name, size: f.size, url: URL.createObjectURL(f) });
 });
 video.addEventListener('error', () => { if (!checkingVideo && hasVideo()) toast('This video could not be played.', 'bad', 5000); });
@@ -279,8 +307,16 @@ function liveClockToggle(on) {
 };
 
 /* ---------------------------------------------------------------- MATCH CLOCK BUTTONS */
-$('#btnKickoff').onclick = () => {
-  const p = $('#selPeriod').value, t = curT();
+$('#btnKickoff').onclick = async () => {
+  let p = $('#selPeriod').value; const t = curT(), was = match.kickoffs[p];
+  // 5.0: the 1st half's kick-off is not moved by accident at the start of the 2nd half (the period was not switched)
+  if (was != null && Math.abs(t - was) > 90) {
+    const next = PERIODS[PERIODS.indexOf(p) + 1], free = next && match.kickoffs[next] == null;
+    const r = await Dlg.open('⏱ Kick-off', `<p>The ${esc(PERIOD_NAME[p])} half already has its kick-off at <b>${fmtTime(Math.max(0, was))}</b>. What is the kick-off at <b>${fmtTime(t)}</b>?</p>`,
+      [{ label: 'Cancel' }, { label: `Move the ${PERIOD_NAME[p]} half’s kick-off here`, value: 'move', primary: !free }, ...(free ? [{ label: `Kick-off of the ${PERIOD_NAME[next]} half`, value: 'next', primary: true }] : [])]);
+    if (r !== 'move' && r !== 'next') return;
+    if (r === 'next') { p = next; $('#selPeriod').value = next; }
+  }
   checkpoint();
   match.kickoffs[p] = Math.round(t * 100) / 100;
   toast(`Kick-off ${PERIOD_NAME[p]} half marked at ${fmtTime(t)}`, 'info');
@@ -382,7 +418,7 @@ function toggleDuration(code, t, opts = {}, mode = 'toggle') {
   open[code.id] = { t, seq, team: opts.team || curTeam, player: resolvePlayer(opts.player) || null, outcome: opts.outcome || null, labels: opts.labels || [], source: opts.source || 'button', heard: opts.heard || '' };
   target = { kind: 'open', id: code.id, seq };
   undoStack.push({ type: 'open', codeId: code.id });
-  renderAll();
+  renderAll(); autosave();   // 5.0: a running phase is in the crash copy too
   return { action: 'started' };
 }
 function pressCode(code, source = 'button') {
@@ -952,8 +988,8 @@ $('#timeline').addEventListener('mousedown', e => {
 document.addEventListener('mousemove', e => {
   if (!tlDrag) return;
   const dx = (e.clientX - tlDrag.x0) / tlPps();
-  if (Math.abs(e.clientX - tlDrag.x0) > 3 && !tlDrag.moved) { tlDrag.moved = true; checkpoint(); }
-  if (!tlDrag.moved) return;
+  if (tlDrag.wasSel && Math.abs(e.clientX - tlDrag.x0) > 3 && !tlDrag.moved) { tlDrag.moved = true; checkpoint(); }
+  if (!tlDrag.moved || !tlDrag.wasSel) return;   // 5.0: only a selected bar moves (a click with a shaky hand moved tags)
   const ev = tlDrag.ev;
   if (tlDrag.mode === 'start') ev.start = Math.round(clamp(tlDrag.s0 + dx, 0, ev.end - 0.2) * 100) / 100;
   else if (tlDrag.mode === 'end') ev.end = Math.round(Math.max(ev.start + 0.2, tlDrag.e0 + dx) * 100) / 100;
@@ -973,6 +1009,7 @@ document.addEventListener('mouseup', () => {
 
 /* ---------------------------------------------------------------- HELP */
 function renderHelp() {
+  helpOld = false; helpBuilt = true;
   const pills = arr => arr.map(x => `<span class="pill">${esc(x)}</span>`).join('');
   $('#tab-help').innerHTML = `
     <p class="muted">TACTIQ ANALYST ${APP_VERSION} · <a href="#" id="lnkUpdates">check for a newer version</a></p>
@@ -1150,8 +1187,12 @@ function renderHelp() {
 function renderAll() {
   renderFilters(); renderCodeWindow(); renderEvents(); renderTimeline();
   HOOKS.render.forEach(f => { try { f(); } catch (err) { console.error(err); } });
-  renderHelp(); updateLiveClockUI();
+  // the help is a big page: built when it is looked at (and once at the start)
+  helpOld = true; if (!helpBuilt || !$('#tab-help').classList.contains('hidden')) renderHelp();
+  updateLiveClockUI();
 }
+let helpOld = true, helpBuilt = false;
+HOOKS.render.push(tab => { if (tab === 'help' && helpOld) renderHelp(); });
 $$('#rightTabs button').forEach(b => b.onclick = () => {
   $$('#rightTabs button').forEach(x => x.classList.toggle('active', x === b));
   $$('#right .tabpane').forEach(p => p.classList.toggle('hidden', p.id !== 'tab-' + b.dataset.tab));
@@ -1172,10 +1213,10 @@ function autosaveNow(flush) {
     const T = typeof TR !== 'undefined', hasTrack = T && TR.tracks.length;
     const projFile = typeof project !== 'undefined' && project.file ? project.file : null;
     const key = projFile ? 'vt_proj_' + projFile : sessionKey;
-    const any = events.length || Object.keys(match.kickoffs).length || hasTrack || (typeof clips !== 'undefined' && clips.length);
+    const any = events.length || Object.keys(open).length || Object.keys(match.kickoffs).length || hasTrack || (typeof clips !== 'undefined' && clips.length);
     if (!any) { localStorage.removeItem(key); if (api.recoveryClear && !projFile) api.recoveryClear(key); return; }
     const points = T ? TR.tracks.reduce((a, tk) => a + tk.points.length, 0) : 0;
-    const light = JSON.stringify({ key, events, nextId, match, video: videoInfo, savedAt: new Date().toISOString(), projectFile: projFile,
+    const light = JSON.stringify({ key, events, nextId, match, open, video: videoInfo, savedAt: new Date().toISOString(), projectFile: projFile,
       projectName: projFile && project.info ? project.info.name : '', cals: T ? TR.cals : [], trlog: T ? TR.log || [] : [], shots: T ? TR.shots || [] : [], cuts: T ? TR.cuts || [] : [], anns: T ? TR.anns || [] : [],
       clips: typeof clips !== 'undefined' ? clips : [], trackCount: T ? TR.tracks.length : 0, points });
     // quick sessions are also kept in the browser storage (dashboard: "Continue last session"); big tracking data only in the file

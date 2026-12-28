@@ -64,7 +64,7 @@ function plGo(i) {
 HOOKS.tick.push(() => {
   if (!PL.active) return;
   const c = PL.queue[PL.idx];
-  if (c && !video.seeking && !Draw.showing && video.currentTime >= c.end) plGo(PL.idx + 1);
+  if (c && !video.seeking && !Draw.showing && (video.currentTime >= c.end || video.ended)) plGo(PL.idx + 1);   // 5.0: also when the video ends before the clip
 });
 function plStop() { PL.active = false; PL.idx = -1; Draw.hideShow(); video.pause(); $('#plBanner').classList.add('hidden'); renderPlaylist(); }
 $('#plPlay').onclick = () => startPlaylist(selectedClips(), 0);

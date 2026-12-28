@@ -221,12 +221,25 @@ ipcMain.handle('register-media', async (e, p) => {
   try { const st = fs.statSync(p); if (!st.isFile()) return null; allowedMedia.add(p); return { path: p, name: path.basename(p), size: st.size }; }
   catch (err) { return null; }
 });
+// 5.0: saving over a file that is open in Excel, Word or a PDF reader failed without a word: now it says which file is in
+// the way and tries again when it has been closed. False: given up
+async function writeFileAsking(file, buf) {
+  for (;;) {
+    try { await fs.promises.writeFile(file, buf); return true; }
+    catch (err) {
+      const locked = ['EBUSY', 'EPERM', 'EACCES'].includes(err.code);
+      const r = await dialog.showMessageBox(win, { type: 'warning', buttons: ['Try again', 'Cancel'], defaultId: 0, cancelId: 1, noLink: true, title: 'The file could not be saved',
+        message: locked ? `“${path.basename(file)}” is open in another program.` : `“${path.basename(file)}” could not be saved.`,
+        detail: locked ? 'Close it there (Excel, Word, a PDF reader …), then press “Try again” – or save it under another name.' : String(err.message || err) });
+      if (r.response !== 0) return false;
+    }
+  }
+}
 ipcMain.handle('save-file', async (e, { defaultName, filters, data, encoding }) => {
   const r = await dialog.showSaveDialog(win, { defaultPath: defaultName, filters });
   if (r.canceled || !r.filePath) return null;
   const buf = encoding === 'binary' ? Buffer.from(data) : Buffer.from(String(data), 'utf8');
-  await fs.promises.writeFile(r.filePath, buf);
-  return r.filePath;
+  return (await writeFileAsking(r.filePath, buf)) ? r.filePath : null;
 });
 ipcMain.handle('open-text-files', async (e, { filters }) => {
   const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters });
@@ -288,7 +301,7 @@ ipcMain.handle('export-pdf', async (e, { html, defaultName }) => {
   try {
     await w.loadFile(tmp);
     const pdf = await w.webContents.printToPDF({ printBackground: true, pageSize: 'A4', margins: { marginType: 'custom', top: 0.4, bottom: 0.4, left: 0.4, right: 0.4 } });
-    await fs.promises.writeFile(r.filePath, pdf);
+    if (!(await writeFileAsking(r.filePath, pdf))) return null;
     shell.openPath(r.filePath);
     return r.filePath;
   } finally {

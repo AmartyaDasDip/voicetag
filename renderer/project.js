@@ -61,12 +61,28 @@ async function applyNewerRecovery(p, file, auto) {
   if (!(recAt > fileAt + 1500)) return false;
   const when = new Date(recAt).toLocaleString();
   if (!auto && !confirm(`This project has newer work that was not saved to the project file (saved automatically ${when}: ${(L.events || []).length} tags${L.trackCount ? ', ' + L.trackCount + ' tracks' : ''}).\n\nOK = use the newer work\nCancel = open the project file as it is`)) return false;
-  p.events = L.events || p.events; p.nextId = L.nextId || p.nextId; if (L.match) p.match = L.match; if (L.clips) p.clips = L.clips;
+  p.events = L.events || p.events; p.nextId = L.nextId || p.nextId; if (L.match) p.match = L.match; if (L.clips) p.clips = L.clips; if (L.open) p.open = L.open;
   p.tracking = p.tracking || {};
   ['cals', 'shots', 'cuts', 'anns'].forEach(k => { if (L[k]) p.tracking[k] = L[k]; }); if (L.trlog) p.tracking.log = L.trlog;
   if (rec.tracks) { try { const o = JSON.parse(rec.tracks); p.tracking.tracks = o.tracks; p.tracking.camera = o.camera; } catch (e) { /* tracks copy damaged: keep the file's */ } }
   AppLog.send('info', 'restored newer automatic copy of ' + file + ' from ' + L.savedAt);
   return new Date(recAt).toLocaleTimeString();
+}
+// 5.0: leaving the open project for something else: what is not saved yet is saved first, then the session belongs to no
+// project any more – the next save can never go into the old project's file. False: it could not be saved, nothing changed
+async function leaveProject() {
+  if (project.file && dirty && api.writeProject) {
+    try { await writeProjectFile(true); }
+    catch (e) { alert('Could not save the project “' + project.info.name + '”:\n' + e.message + '\n\nNothing was changed.'); return false; }
+  }
+  project = EMPTY_PROJECT(); dirty = false; lastBackupAt = 0; updateProjectTitle();
+  return true;
+}
+// a session with nothing in it
+function emptySession() {
+  events = []; undoStack = []; nextId = 1; open = {}; target = { kind: null, id: null, seq: 0 }; match = EMPTY_MATCH(); clips = [];
+  Object.assign(TR, { tracks: [], cals: [], camera: [], log: [], shots: [], cuts: [], anns: [], sel: null });
+  History.clear();
 }
 async function saveProject(saveAs) {
   if (!api.writeProject) {   // browser test mode: download a file
@@ -88,7 +104,11 @@ async function openProjectFile(file, opts = {}) {
   if (r.error) { alert('Could not open the project:\n' + r.error); return false; }
   try {
     const p = JSON.parse(r.text); r.text = null;
+    if (p.app !== 'VoiceTag' || !Array.isArray(p.events)) throw new Error('This is not a TACTIQ ANALYST / VoiceTag project file.');
     const usedRec = await applyNewerRecovery(p, file, opts.useRecovery);
+    // 5.0: the old project is left before the new one's tags come in: while a long video is being converted for the
+    // new project, the save every minute could write the new tags into the old project's file
+    project = EMPTY_PROJECT(); dirty = false; lastBackupAt = 0;
     await openProjectData(p, file, false);
     project = Object.assign(EMPTY_PROJECT(), { file, dir: file.replace(/[\\/][^\\/]+$/, '') });
     if (p.project && p.project.info) project.info = Object.assign(EMPTY_PROJECT().info, p.project.info);
@@ -138,18 +158,22 @@ $('#btnBackups').onclick = async () => {
   });
 };
 // autosave every minute while a project is open
-setInterval(() => { if (dirty && project.file && api.writeProject) writeProjectFile(true).catch(err => console.error(err)); }, 60 * 1000);
+setInterval(() => { if (dirty && project.file && api.writeProject && !window.__loadingProject) writeProjectFile(true).catch(err => console.error(err)); }, 60 * 1000);
 window.addEventListener('beforeunload', () => { /* project autosave is async; session autosave (localStorage) still runs */ });
 
 /* ---------------------------------------------------------------- NEW PROJECT / PROJECT DETAILS FORM */
 async function openProjectForm(mode, opts = {}) {   // mode: 'new' | 'edit' | 'save' | 'saveas'; opts.live: for a live capture, opts.fresh: start without the current tags
   if (mode !== 'edit' && typeof capBusy === 'function' && capBusy(mode === 'new' ? 'start another project' : 'save the project somewhere else')) return false;
+  // 5.0: a new project while another one is open starts empty (its tags and video belong to the open project, which is
+  // saved and closed); from a quick session the tags still move into the new project
+  const leaving = mode === 'new' && !!project.file; if (leaving) opts = Object.assign({}, opts, { fresh: true });
+  const openVid = !leaving && hasVideo() && !!videoInfo.path;
   const i = mode === 'new' ? EMPTY_PROJECT().info : Object.assign({}, project.info);
   if (mode === 'new') { i.home = config.general.homeName; i.away = ''; i.date = new Date().toISOString().slice(0, 10); if (opts.live) i.videoSource = 'Live capture'; }
   if (!i.name && mode !== 'new') i.name = [i.home, 'vs', i.away || match.info.opponent, i.date || match.info.date].filter(Boolean).join(' ');
   const needsFolder = mode !== 'edit';
   let dir = needsFolder && api.defaultProjectsDir ? await api.defaultProjectsDir() : '';
-  let videoPick = null, copyAsked = false;
+  let videoPick = (mode === 'new' && opts.video) || null, copyAsked = false;
   const sel = (id, opts, v) => `<select id="${id}">${opts.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   const html = `<div class="formgrid" style="max-width:none;grid-template-columns:150px 1fr 150px 1fr">
     <label>Project name</label><input id="pfName" value="${esc(i.name)}" placeholder="auto: Home vs Away date" style="grid-column:span 3">
@@ -164,7 +188,7 @@ async function openProjectForm(mode, opts = {}) {   // mode: 'new' | 'edit' | 's
     <label>Notes</label><textarea id="pfNotes" style="grid-column:span 3;min-height:60px">${esc(i.notes)}</textarea>
     ${needsFolder ? `<label>Save in</label><div style="grid-column:span 3;display:flex;gap:6px"><input id="pfDir" value="${esc(dir)}" readonly style="flex:1"><button class="small" id="pfDirBtn">Change…</button></div>` : ''}
     ${mode === 'new' && opts.live ? `<label>Match video</label><div style="grid-column:span 3" class="small">📹 recorded live – it goes into the project's <b>videos</b> folder</div>` : ''}
-    ${mode === 'new' && !opts.live ? `<label>Match video</label><div style="grid-column:span 3;display:flex;gap:6px;align-items:center"><span id="pfVid" class="muted small" style="flex:1">${hasVideo() && videoInfo.path ? 'Use the open video: ' + esc(videoInfo.name) : 'none yet – you can add it later'}</span><button class="small" id="pfVidBtn">Choose video…</button><label class="small"><input type="checkbox" id="pfCopy"> copy video into the project folder</label></div>` : ''}
+    ${mode === 'new' && !opts.live ? `<label>Match video</label><div style="grid-column:span 3;display:flex;gap:6px;align-items:center"><span id="pfVid" class="muted small" style="flex:1">${videoPick ? esc(videoPick.name) : openVid ? 'Use the open video: ' + esc(videoInfo.name) : 'none yet – you can add it later'}</span><button class="small" id="pfVidBtn">Choose video…</button><label class="small"><input type="checkbox" id="pfCopy"> copy video into the project folder</label></div>` : ''}
   </div>
   ${mode === 'new' && events.length && !opts.fresh ? `<p class="small warn">The ${events.length} tags of the current quick session will be moved into the new project.</p>` : ''}`;
   const title = mode === 'new' ? (opts.live ? '📹 New project for the live match' : '✚ New project') : mode === 'edit' ? '📁 Project details' : '💾 Save as a project folder';
@@ -185,8 +209,9 @@ async function openProjectForm(mode, opts = {}) {   // mode: 'new' | 'edit' | 's
   if (!ok) return false;
   if (mode === 'edit') { checkpoint(); project.info = i; syncProjectToApp(); markDirty(); renderAll(); return true; }
   if (mode === 'new') {
-    const keepTags = events.length && !opts.fresh;
-    if (!keepTags) { events = []; nextId = 1; open = {}; match = EMPTY_MATCH(); TR.tracks = []; TR.cals = []; TR.camera = []; TR.log = []; TR.shots = []; TR.cuts = []; TR.anns = []; clips = []; }
+    if (leaving && !(await leaveProject())) return false;
+    if (!events.length || opts.fresh) emptySession();
+    if (leaving) { capUnloadVideo(); $('#drop').classList.remove('hidden'); }
     History.clear();
   }
   project.info = i;
@@ -238,7 +263,7 @@ $('#dQuick').onclick = hideDashboard;
 async function restoreQuickSession(s) {
   hideDashboard(); if (!s) return;
   if (s.video && s.video.path && api.registerMedia) { const r = await api.registerMedia(s.video.path).catch(() => null); if (r) await loadVideo(r, true); else toast('The video of that session was not found: ' + s.video.name, 'bad', 4000); }
-  events = s.events || []; nextId = s.nextId || (Math.max(0, ...events.map(e => e.id)) + 1); if (s.match) match = Object.assign(EMPTY_MATCH(), s.match);
+  events = s.events || []; nextId = s.nextId || (Math.max(0, ...events.map(e => e.id)) + 1); if (s.match) match = Object.assign(EMPTY_MATCH(), s.match); open = openPhases(s.open);
   if (typeof TR !== 'undefined') { TR.tracks = s.tracks || []; TR.cals = s.cals || []; TR.log = s.trlog || []; TR.camera = s.camera || []; TR.shots = s.shots || []; TR.cuts = s.cuts || []; TR.anns = s.anns || []; }
   if (typeof clips !== 'undefined') clips = s.clips || [];
   if (s.key) sessionKey = s.key;

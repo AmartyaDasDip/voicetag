@@ -68,3 +68,23 @@ Videos: Tactic Pro – Showreel (31IbnJcoIJA, 1:05), Next Gen Analysis – Socce
 - Pass-option triangle: flat translucent yellow wedge from passer to two receivers.
 - Big flat arrows painted on the pitch (rugby): white, chunky, 3D bevel.
 - Lower thirds: dark grey bar, white condensed caps, red sub-bar ("FASTEST WORKFLOWS IN THE MARKET").
+
+## Rings, looked at closely (28 Dec 2026, zoomed stills of the same showreels)
+- Common: flat opaque bands with crisp edges and a thin dark hairline, several layers with clear grass between them,
+  a soft dark shadow under everything, NO glow. Diameter ≈ 2.4 m (1.3–1.4 × the player's height). They turn slowly.
+- "Colombia" (Next Gen 0:41): thick blue outer band + thinner yellow band right inside it, both cut by the same 4 small
+  gaps, open grass in the middle.
+- "Man City" (Next Gen 1:01): thin blue outer ring in 3 long pieces with dark ends, a thick white band, a thin blue
+  inner ring, a hint of a disc; and the "Holo" shape: a faint glass cylinder ~0.7 m high standing on the ring
+  (brighter at its two sides, fading out upwards), behind and in front of the player.
+- "Rugby" (Showreel 0:16): green outer ring with black pieces, red ring inside, grey glass disc, the same glass cylinder.
+- "Liverpool" (Showreel 0:41): outer ring of ~28 white tiles with thin dark joints, a wide red band, a red disc in the
+  middle – like a casino chip; the other team the same in light blue.
+- "Rashford" (Showreel 0:29): two long black arcs outside (open left and right), a solid red disc inside.
+- "Dortmund" (Showreel 0:37): fine concentric rings, black – yellow – black – yellow.
+- Runs: 3D slabs (dashes) with a darker side face, or a flat ribbon ~0.6 m with a dark edge that comes out from
+  under the ring. Passes in the air: a thick tube-like arc and a black band of shadow on the grass.
+- Text painted along the pitch in huge white condensed letters ("Working between defensive lines").
+- Info panels: dark grey rounded box, big white number ("138.8km/h"), smaller coloured second line ("Shot Speed").
+- Offside: green glass wall with a white frame, the space behind it orange, fading. "Gain line": a dark red band across
+  the pitch, transparent on one side, and the metres in giant letters on the grass.

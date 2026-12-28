@@ -288,7 +288,7 @@ $('#setSave').onclick = () => {
   draft.customPhrases = draft.customPhrases.filter(cp => String(cp.phrase).trim());
   const probs = findProblems(draft);
   if (probs.length && !confirm('Please check:\n\n' + probs.slice(0, 14).join('\n') + '\n\nSave anyway?')) return;
-  config = migrate(draft); saveConfig(); VOC = buildVocab(config); closeSettings(); renderAll(); Voice.refreshVocabulary(); setMicUI(Voice.on ? 'on' : 'off');
+  config = migrate(draft); saveConfigChanged(); VOC = buildVocab(config); closeSettings(); renderAll(); Voice.refreshVocabulary(); setMicUI(Voice.on ? 'on' : 'off');
   toast('Settings saved', 'info');
 };
 $('#setReset').onclick = () => {

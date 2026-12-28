@@ -183,7 +183,7 @@ function projectObject() {
   return { app: 'VoiceTag', product: 'TACTIQ ANALYST', version: 4, appVersion: APP_VERSION, savedAt: new Date().toISOString(),
     project: { info: typeof project !== 'undefined' ? project.info : {} },
     video: { path: videoInfo.path, name: videoInfo.name, size: videoInfo.size, meta: videoMeta },
-    match, config, events, nextId, curTeam,
+    match, config, events, nextId, curTeam, open,
     tracking: typeof TR !== 'undefined' ? { tracks: TR.tracks, cals: TR.cals, settings: TR.settings, log: TR.log || [], camera: TR.camera || [], shots: TR.shots || [], cuts: TR.cuts || [], anns: TR.anns || [] } : null,
     clips: typeof clips !== 'undefined' ? clips : [] };
 }
@@ -209,9 +209,11 @@ async function openProjectData(p, path, askConfig = true) {
   window.__loadingProject = true;
   try { return await openProjectDataInner(p, path, evs, m); } finally { setTimeout(() => { window.__loadingProject = false; }, 0); }
 }
+// the phases that were running when it was saved (5.0) – only those whose code is still there
+function openPhases(o) { const out = {}; Object.keys(o || {}).forEach(id => { if (VOC.codesById[id] && o[id] && isFinite(o[id].t)) out[id] = o[id]; }); return out; }
 async function openProjectDataInner(p, path, evs, m) {
   window.__loadingProject = true;
-  events = evs; nextId = p.nextId || (Math.max(0, ...evs.map(x => x.id)) + 1); undoStack = []; open = {}; match = m; locAsk = null;
+  events = evs; nextId = p.nextId || (Math.max(0, ...evs.map(x => x.id)) + 1); undoStack = []; open = openPhases(p.open); match = m; locAsk = null;
   target = { kind: null, id: null, seq: 0 };
   live.on = false; live.running = false;
   curTeam = p.curTeam || 'Home';
@@ -257,10 +259,15 @@ $('#btnImportXml').onclick = async () => {
   let list;
   try { list = parseTimelineXml(f.text); } catch (err) { alert('Could not import: ' + err.message); return; }
   const replace = events.length ? confirm(`Found ${list.length} clips.\n\nOK = replace the current ${events.length} tags\nCancel = add them to the current tags`) : true;
+  History.checkpoint();
   if (replace) { events = []; nextId = 1; undoStack = []; }
   let newCodes = 0;
+  // 5.0: the team of a clip came out of our own export but was not read back in: “Team” by the names of this match (or
+  // Home / Away / Neutral); when the rows are named after players, the code is in a label “Code”
+  const low = v => String(v || '').trim().toLowerCase(), teamOfText = v => ['Home', 'Away', 'Neutral'].find(k => low(v) === low(teamName(k)) || low(v) === low(k)) || (match.info.opponent && low(v) === low(match.info.opponent) ? 'Away' : '');
   const findPlayer = t => { const s = t.toLowerCase(); return config.players.find(p => playerLabel(p).toLowerCase() === s || (p.name && p.name.toLowerCase() === s) || (p.pos && p.pos.toLowerCase() === s)); };
   list.forEach(x => {
+    const cl = x.labels.find(l => /^code$/i.test(l.group)); if (cl && cl.text) x.code = cl.text;
     let code = config.codes.find(c => c.name.toLowerCase() === x.code.toLowerCase());
     if (!code) {
       const dur = x.end - x.start > 20;
@@ -273,12 +280,14 @@ $('#btnImportXml').onclick = async () => {
       if (/^player$/i.test(l.group)) { const p = findPlayer(l.text); if (p) { setPlayer(ev, p); return; } }
       if (/^(outcome|result)$/i.test(l.group)) { const o = config.outcomes.find(o => o.name.toLowerCase() === l.text.toLowerCase()); if (o) { setOutcome(ev, o); return; } }
       if (/^note$/i.test(l.group)) { ev.note = l.text; return; }
-      if (/^(team|position|player name|period|match time|code)$/i.test(l.group)) return;
+      if (/^team$/i.test(l.group)) { const k = teamOfText(l.text); if (k) { if (!ev.playerId) ev.team = k; } else ev.labels.Team = l.text; return; }
+      if (/^player name$/i.test(l.group)) { if (!ev.playerId) { const p = findPlayer(l.text); if (p) setPlayer(ev, p); } return; }
+      if (/^(position|period|match time|code)$/i.test(l.group)) return;
       ev.labels[l.group] = l.text;
     });
     events.push(ev);
   });
-  saveConfig(); VOC = buildVocab(config); Voice.refreshVocabulary();
+  saveConfigChanged(); VOC = buildVocab(config); Voice.refreshVocabulary();
   renderAll(); autosave();
   toast(`Imported ${list.length} clips` + (newCodes ? `, ${newCodes} new code button(s)` : ''), 'ok', 3500);
 };

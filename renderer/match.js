@@ -182,7 +182,7 @@ function openImportPlayers() {
       p.say = team === 'Away' ? ['opposition ' + (numberWords(p.num) || ''), p.name ? 'opposition ' + p.name.split(/\s+/).pop().toLowerCase() : ''].filter(s => s.trim() !== 'opposition').join(', ') : autoSay(p);
       config.players.push(p);
     });
-    saveConfig(); VOC = buildVocab(config); Voice.refreshVocabulary(); renderAll();
+    saveConfigChanged(); VOC = buildVocab(config); Voice.refreshVocabulary(); renderAll();
     toast('Imported ' + rows.length + ' players', 'ok');
   });
 }

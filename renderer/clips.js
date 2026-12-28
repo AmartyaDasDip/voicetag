@@ -101,9 +101,11 @@ HOOKS.key.push(e => {
 });
 // saved clips appear in the playlist as items shaped like events
 function clipItems() {
+  // 5.0: the drawings of the tags inside the clip are shown (and exported) with it
+  const drawn = events.flatMap(e => e.drawings || []);
   return clips.slice().sort((a, b) => a.start - b.start).map(c => ({
     id: 'c_' + c.id, clipId: c.id, codeId: '__clip', code: c.name, type: 'clip', t: c.start, start: c.start, end: c.end,
-    team: c.team, playerId: c.playerId, num: c.num, name: c.pname, pos: c.pos, outcome: '', outcomeId: '', labels: {}, note: c.desc, drawings: []
+    team: c.team, playerId: c.playerId, num: c.num, name: c.pname, pos: c.pos, outcome: '', outcomeId: '', labels: {}, note: c.desc, drawings: drawn.filter(d => d.t >= c.start && d.t <= c.end)
   }));
 }
 const plSource = () => (document.querySelector('input[name=plSrc]:checked') || {}).value || 'events';

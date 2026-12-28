@@ -56,12 +56,17 @@ const Dlg = {
     $('#dlgTitle').textContent = title;
     $('#dlgBody').innerHTML = html;
     const foot = $('#dlgFoot'); foot.innerHTML = '';
+    // 5.0: a dialog opened over another one (a voice command, a warning) takes its place: the first one is answered as
+    // “cancelled” – before, the code waiting for it waited for ever. (A dialog that a button of the first one opened
+    // is part of it: that one goes on after it.)
+    const was = Dlg.cur; if (was && !was.over && !was.busy) was.done(undefined, true);
     return new Promise(resolve => {
-      const done = v => { $('#dlg').classList.add('hidden'); resolve(v); };
+      const me = Dlg.cur = { over: false, busy: false };
+      const done = me.done = (v, quiet) => { if (me.over) return; me.over = true; if (Dlg.cur === me && !quiet) $('#dlg').classList.add('hidden'); resolve(v); };
       buttons.forEach(b => {
         const el = document.createElement('button');
         el.textContent = b.label; if (b.primary) el.className = 'primary'; if (b.danger) el.className = 'danger';
-        el.onclick = async () => { if (b.onClick) { const keep = await b.onClick(); if (keep === false) return; } done(b.value); };
+        el.onclick = async () => { if (b.onClick) { me.busy = true; let keep; try { keep = await b.onClick(); } finally { me.busy = false; } if (keep === false) return; } done(b.value); };
         foot.appendChild(el);
       });
       $('#dlgX').onclick = () => done(undefined);
@@ -215,7 +220,7 @@ function DEFAULT_KPIS() {
     { id: uid(), name: 'Shots', codeId: 'shot', metric: 'count', cmp: '>=', target: 10, team: 'Home' },
     { id: uid(), name: 'Shots on target %', codeId: 'shot', metric: 'pct', cmp: '>=', target: 40, team: 'Home' },
     { id: uid(), name: 'Ground duels won %', codeId: 'gduel', metric: 'pct', cmp: '>=', target: 55, team: 'Home' },
-    { id: uid(), name: 'Possession lost', codeId: 'loss', metric: 'count', cmp: '<=', target: 40, team: 'Home' }
+    { id: uid(), name: 'Possession lost', codeId: 'turnover', metric: 'count', cmp: '<=', target: 40, team: 'Home' }
   ];
 }
 function DEFAULT_CONFIG() {
@@ -269,6 +274,8 @@ function migrate(c) {
   });
   c.outcomes.forEach(o => { if (o.hotkey == null) o.hotkey = ''; if (o.say == null) o.say = sayFrom(o.name, o.aliases); delete o.aliases; });
   c.labelGroups.forEach(g => g.labels.forEach(l => { if (l.hotkey == null) l.hotkey = ''; if (l.say == null) l.say = sayFrom(l.name, l.aliases); delete l.aliases; }));
+  // 5.0: the standard KPI “Possession lost” counted a code that does not exist (the code is “turnover”)
+  c.kpis.forEach(k => { if (k.codeId === 'loss' && !c.codes.some(x => x.id === 'loss') && c.codes.some(x => x.id === 'turnover')) k.codeId = 'turnover'; });
   c.version = 3;
   return c;
 }
@@ -279,6 +286,9 @@ function loadConfig() {
   return DEFAULT_CONFIG();
 }
 let config = loadConfig();
+// 5.0: a change of the settings by hand (codes, players, labels …): they are part of the open project, so it has to be
+// saved too – before, a player added in the Settings of a project was gone when it was opened again
+function saveConfigChanged() { saveConfig(); if (typeof markDirty === 'function') markDirty(); }
 function saveConfig() { if (typeof dataChanged === 'function') dataChanged(); try { localStorage.setItem('vt_config3', JSON.stringify(config)); } catch (e) { /* ignore */ } }
 
 /* ---------------------------------------------------------------- VOCABULARY */
