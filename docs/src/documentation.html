@@ -101,34 +101,45 @@ AI engine, and one <b>window</b> (Chromium) that is the whole user interface. Th
   <tr><td><code>engine/camera.js</code></td><td>camera pan / tilt / zoom between frames and camera cuts</td></tr>
   <tr><td><code>engine/worker.js</code></td><td>the AI background process: analyse, scan shots, follow, detect one picture</td></tr>
   <tr><td><code>renderer/core.js</code></td><td>helpers, settings model and defaults, voice-command matching</td></tr>
-  <tr><td><code>renderer/app.js</code></td><td>video, tagging, voice, code window, events, timeline, keyboard, help</td></tr>
+  <tr><td><code>renderer/app.js</code></td><td>video, tagging, voice, events, timeline, keyboard, help</td></tr>
+  <tr><td><code>renderer/codewin.js</code>, <code>codehost.js</code>, <code>codewinpop.js</code></td><td>the code window (4.3): layout, buttons and links; its place in the main window; the window for a second monitor</td></tr>
   <tr><td><code>renderer/draw.js</code></td><td>freeze-frame drawings</td></tr>
   <tr><td><code>renderer/match.js</code></td><td>match info, periods, squad, substitutions, minutes, live sync, player import</td></tr>
   <tr><td><code>renderer/playlist.js</code>, <code>clips.js</code></td><td>playlist and video export; tag editor and saved clips</td></tr>
+  <tr><td><code>renderer/cards.js</code></td><td>title cards, sweeps, opening title and caption bar (5.0), for the exported video and on the screen</td></tr>
   <tr><td><code>renderer/analysis.js</code></td><td>stats, KPIs, maps, PDF report, season database</td></tr>
+  <tr><td><code>renderer/matrix.js</code>, <code>insight.js</code></td><td>matrix and sequences; expected goals, momentum, player report (5.0)</td></tr>
   <tr><td><code>renderer/io.js</code></td><td>CSV / XML / Excel / JSON, project open and save, XML import, templates</td></tr>
   <tr><td><code>renderer/settings.js</code>, <code>project.js</code></td><td>settings window; dashboard, project folders, autosave, backups, recovery</td></tr>
+  <tr><td><code>renderer/livecap.js</code></td><td>live capture: camera or screen to MP4 while you tag, instant replay (4.4)</td></tr>
   <tr><td><code>renderer/tracking.js</code></td><td>tracks, keyframes, interpolation, pitch calibration</td></tr>
   <tr><td><code>renderer/ai.js</code>, <code>roles.js</code>, <code>ball.js</code></td><td>AI dialogs and import; who is who; ball tools</td></tr>
-  <tr><td><code>renderer/editor.js</code>, <code>follow.js</code>, <code>pick.js</code>, <code>shots.js</code></td><td>tracking corrections; 🎯 follow; 👥 boxes on the players; camera shots of TV footage</td></tr>
+  <tr><td><code>renderer/editor.js</code>, <code>follow.js</code>, <code>pick.js</code>, <code>shots.js</code>, <code>chosen.js</code></td><td>tracking corrections; 🎯 follow; 👥 boxes on the players; camera shots of TV footage; AI tracking of chosen players only</td></tr>
   <tr><td><code>renderer/positions.js</code></td><td>2D analytics (team shape, distance, speed)</td></tr>
   <tr><td><code>renderer/annotate.js</code></td><td>annotations: palette, drawing, selection, editing, voice, video export</td></tr>
   <tr><td><code>renderer/annfx.js</code></td><td>⚙ style options and panel, 2D drawing of annotations</td></tr>
   <tr><td><code>renderer/annrender.js</code></td><td>the ground renderer: pitch metres through the calibration, player keying</td></tr>
   <tr><td><code>renderer/annpaint.js</code></td><td>how every annotation looks (broadcast style)</td></tr>
+  <tr><td><code>renderer/annrings.js</code></td><td>the ring designs and how they come in, turn and leave (5.0)</td></tr>
+  <tr><td><code>renderer/annanalysis.js</code></td><td>graphics worked out from the players: passes, pressure, cover shadow, space, shot, scan … (4.2)</td></tr>
+  <tr><td><code>renderer/annshow.js</code></td><td>TV graphics (card, scoreboard, stats, line-up, grass text) and units, marking, packing, heat map, trail, pen (5.0)</td></tr>
+  <tr><td><code>renderer/annstops.js</code></td><td>⏸ freeze and 🐌 slow motion, the time as somebody watching sees it (5.0)</td></tr>
+  <tr><td><code>renderer/show.js</code></td><td>🎤 the show: dock, tools, laser, graphics of the moment (5.0)</td></tr>
   <tr><td><code>renderer/annotate3d.js</code></td><td>annotations in the 3D view (3.8: painted ground picture + standing parts)</td></tr>
-  <tr><td><code>renderer/view3d.js</code></td><td>the 3D view (three.js), cameras, replays, 3D video and pictures</td></tr>
+  <tr><td><code>renderer/view3d.js</code>, <code>stage3d.js</code></td><td>the 3D view (three.js), cameras, replays, 3D video and pictures; the stadium and the figures</td></tr>
+  <tr><td><code>renderer/board.js</code></td><td>📋 the tactic board in the 3D stadium (4.0)</td></tr>
 </table>
-<p>The window's scripts are classic scripts sharing one global scope, loaded in this order: core, app, draw, match,
-playlist, analysis, io, settings, project, clips, tracking, ai, ball, editor, follow, pick, shots, positions, roles,
-annotate, annfx, annrender, annpaint, annotate3d, view3d. Later files hook into earlier ones through
+<p>The window's scripts are classic scripts sharing one global scope, loaded in this order: core, app, codewin, codehost,
+draw, match, playlist, analysis, matrix, insight, io, settings, project, livecap, clips, tracking, ai, ball, editor, follow,
+pick, shots, positions, roles, annotate, annrings, annfx, annrender, annstops, annpaint, annanalysis, annshow, cards, show,
+stage3d, annotate3d, view3d, board, chosen. Later files hook into earlier ones through
 <code>HOOKS</code> (render, afterTag, tick, key).</p>
 
 <!-- =============================================================== -->
 <h1 id="format">The project file</h1>
 <p><code>project.tactiq</code> is UTF-8 JSON (format version 4). Older <code>.vtproj</code> files are the same
 structure and open too.</p>
-<pre>{ "app": "VoiceTag", "product": "TACTIQ ANALYST", "version": 4, "appVersion": "3.8.0", "savedAt": "…",
+<pre>{ "app": "VoiceTag", "product": "TACTIQ ANALYST", "version": 4, "appVersion": "5.0.0", "savedAt": "…",
   "project":  { "info": { name, home, away, homeColor, awayColor, date, competition, venue, matchType, season,
                           duration, periods, videoSource, analyst, notes, pitchL, pitchW } },
   "video":    { path, name, size, meta },
@@ -171,7 +182,9 @@ structure and open too.</p>
   <tr><td><code>color</code>, <code>text</code>, <code>opt</code></td><td>colour, text, ⚙ options (only those that differ from the default)</td></tr>
   <tr><td><code>shape</code>, <code>zone</code>, <code>img</code></td><td>zone shape; a box [x0, y0, x1, y1] in pitch metres, or in the picture (0–1) without a calibration</td></tr>
   <tr><td><code>poly</code>, <code>ipoly</code></td><td>points of a triangle, polygon or free shape (metres, or picture)</td></tr>
-  <tr><td><code>pts</code></td><td>points of an arrow, ghost or vision target ({ m: [x, y] } metres or { i, t } picture)</td></tr>
+  <tr><td><code>pts</code>, <code>pt</code></td><td>points of an arrow or a pen line; the place of a ghost, a vision target or a text on the grass ({ m: [x, y] } metres or { i, t } picture)</td></tr>
+  <tr><td><code>hold</code>, <code>rate</code></td><td>type <code>stop</code>: how many seconds the picture stands; type <code>slow</code>: the speed between <code>t0</code> and <code>t1</code></td></tr>
+  <tr><td><code>board</code></td><td>type <code>board</code>: the steps of a tactic board</td></tr>
 </table>
 
 <!-- =============================================================== -->
@@ -291,7 +304,10 @@ average positions, distance and speed, how much of the pitch was visible).</p>
   captions, drawings or annotations.</li>
   <li><b>Accurate</b>: every clip is re-encoded with libx264 (preset veryfast, CRF 20–21, yuv420p) at the exact
   frames, with AAC sound; then the clips are joined.</li>
-  <li><b>Title card</b>: a still card with the clip name for <code>titleDur</code> seconds. <b>Caption</b>: a bar
+  <li><b>Title cards</b>, <b>sweeps</b> and the <b>opening title</b> (5.0, <code>cards.js</code>): the window paints them
+  picture by picture – with the last picture of the clip before and the first of the next one – and ffmpeg encodes them as
+  short H.264 files that are joined with the clips (<code>titleDur</code> = how long a card stays). The same painter shows
+  them in 🎤 Present. <b>Caption</b>: a bar
   with the clip name (code, player, outcome) and the match time over the clip. <b>Freeze-frame drawings</b>: the video stops on the drawn picture for
   <code>freezeDur</code> seconds.</li>
 </ul>
@@ -302,6 +318,10 @@ ffmpeg then lays the layer over the cut clip (<code>overlay</code>) under the ca
 and the 3D replay MP4 use the same frame pipeline (<code>v3dBegin</code> / <code>v3dFrame</code> /
 <code>v3dEnd</code>): frames go from the window to ffmpeg as raw pictures, with the original sound added. Only one
 frame-pipeline export can run at a time.</p>
+<p>⏸ stops and 🐌 slow motion (5.0) cut a clip into pieces (<code>annPieces</code>: play from … to … at a speed, or stand for
+so many seconds). ffmpeg plays them one after another; the sound is slowed down with <code>atempo</code> and silent while the
+picture stands. Every graphic counts its age in <i>shown</i> time – the video's time plus the stops, slow stretches longer – so
+entrances run at their normal speed.</p>
 <h2 id="convert">Importing videos</h2>
 <p>A video the window cannot play is converted once to MP4: H.264 is copied into an MP4 container (seconds), anything
 else is re-encoded. Copies are kept in <code>converted/</code> and reused. ffmpeg-static 5.3 is used everywhere.</p>
@@ -328,6 +348,12 @@ model at full resolution (about 3× slower; +16 % people per frame on a far came
   can really have run.</li>
   <li>After the pass, pieces of one player that a longer hide cut apart are joined when the case is clear; foot
   points are smoothed.</li>
+  <li><b>Kits</b> (5.0, <code>kitOf</code> in <code>detect.js</code>): of the pixels in the shirt and shorts area only those that
+  differ from the grass beside the player count; the measure is ln((r + o) ÷ (g + o)), ln((b + o) ÷ (g + o)) and the
+  brightness against the grass. The same player a second later differs by 18 (median) to 42 (95 %), a player of the other
+  team by 81 (5 %) to 108 (median). A track whose kit changes for good is cut there before the pieces are joined
+  (<code>cutAtKitChange</code>). On 7:39 minutes of a broadcast the share of positions with the wrong team fell from 31 % to
+  1.2 % (counted with the same measure, checked by eye on 12 pictures).</li>
   <li>Measured on the Spain v England test clips: tracks 81 → 64 (clip 0) and 74 → 64 (clip 4), position jumps
   94 → 4 and 86 → 6 compared with the 3.3 tracker.</li>
 </ul>
@@ -337,8 +363,9 @@ judged on the median block so that a changing advertising board is not a cut. Th
 calibration along with the camera; between two calibrations both are carried and blended. Carrying stops at camera
 cuts and when the estimated error would exceed 4 m.</p>
 <h2 id="roles">Who is who</h2>
-<p>After an AI run the kit colours are clustered (by hue) and you say which is which team. Inside the calibrated
-pitch: the two team kits are players; a third kit that stays in a penalty area is that end's goalkeeper; black is the
+<p>After an AI run the kits are clustered (<code>teamClusters</code>) and you say which is which team. Inside the calibrated
+pitch: the two team kits are players; a third kit that stays in a penalty area is that end's goalkeeper (one track after every camera cut – all of them count, and
+he belongs to the team that defends that goal at that moment); black is the
 referee (a REF marker, never a player); people on the touchlines are assistant referees; everyone outside the pitch
 (coaches, substitutes, ball boys, cameramen) is left out or kept as hidden tracks.</p>
 <h2 id="calib">Pitch calibration</h2>
@@ -373,11 +400,19 @@ the farthest point first). Points in the stands (more than 15 m off the pitch) a
   projected point by point through the calibration (the inverse homography), so it has exact perspective, widths in
   metres and stays sharp at any size; long lines are filled as one band; text on the grass is drawn in the local
   perspective and stands up where the grass is seen very flatly.</li>
-  <li><b>Players in front</b>: where something is drawn, the players are keyed out of the picture and put back on top.</li>
+  <li><b>Players in front</b> (<code>arKey</code>, <code>arPerson</code>, 5.0): where something is painted on the grass, the
+  people are cut out of it. The rectangles come from the tracks, the boxes of 👥 and the ball; people nobody follows are looked
+  for at a quarter of the size: what is not grass on the pitch and as big as a person at that place. In a rectangle the grass
+  beside him is the measure: a pixel counts as his by its difference in brightness and colour from it, and what is much darker
+  than the grass in the middle of the rectangle is his (black kits and dark hair take on the green in compressed video).
+  Pitch lines are left out with the calibration.</li>
   <li><b>Look</b> (<code>annpaint.js</code>): flat solid colours, a thin dark edge, a soft shadow; broadcast fonts
   Michroma, Barlow and Barlow Condensed (SIL OFL 1.1).</li>
-  <li><b>Animation</b>: annotations fade in and out over 0.35 s and draw themselves (edges run round, fills, text
-  pops) while the video plays; paused they are shown complete.</li>
+  <li><b>Animation</b>: every kind comes in, stays and leaves with one clock (<code>annIn</code>, <code>annAge</code>,
+  <code>annLeft</code>): edges run round, bands and boxes open, numbers count up, rings settle and turn slowly. Added while the
+  video is paused, a graphic plays its entrance once; otherwise a paused picture shows it complete.</li>
+  <li><b>Rings</b> (<code>annrings.js</code>, 5.0): flat bands of the colour with fine dark lines, cut into pieces; the point
+  under the feet is moved to the middle of the player's body so that he stands in the middle.</li>
   <li>Without a calibration everything that follows players is drawn on a flat stand-in for the grass (no metres).</li>
   <li>Cost per 1080p frame (measured in 3.6/3.7): ring ≈ 10 ms, line ≈ 10 ms, caption ≈ 8 ms, zone ≈ 58 ms with the
   rest of the picture grey.</li>
@@ -385,6 +420,22 @@ the farthest point first). Points in the stands (more than 15 m off the pitch) a
 <h2 id="annopts">⚙ options of every type</h2>
 <p>Only the options that differ from their default are stored in <code>opt</code>.</p>
 <!--#include ref/annOpts.html-->
+
+<!-- =============================================================== -->
+<h1 id="numref">Expected goals, momentum, sequences (5.0)</h1>
+<h2 id="xgref">Expected goals</h2>
+<p>xG = 1 ÷ (1 + e<sup>−z</sup>) with z = −1.4872 − 0.1001 · d + 1.0765 · a, where d is the distance to the middle of the goal in
+metres and a the angle (radians) between the posts. With a label or note “left / right foot” z = −0.9124 − 0.133 · d + 1.3588 · a,
+with “header” 1.4125 less. A penalty counts 0.79, a direct free kick 0.05. The numbers are a logistic fit on 9,774 shots from
+open play and corners in 420 matches (top five leagues, 2015/16) of the StatsBomb Open Data; on matches left out of the fit the
+AUC was 0.77 (StatsBomb's own model: 0.81). Defenders, the goalkeeper and the pass before the shot are not known.</p>
+<h2 id="momref">Momentum</h2>
+<p>Every tag has a weight (goal 4, shot 3, key pass 2.5, counter attack 1.8, corner 1.6, cross 1.2, final third entry and
+line-breaking pass 1, …, pass 0.06; 0.4 of it when it failed) and is spread over the minutes around it with a bell curve; the bar
+is home minus away. Own codes get a weight by their name (box, corner, cross, attack …).</p>
+<h2 id="seqref">Sequences</h2>
+<p>For every first tag the next step is the first matching tag that begins within the time limit after it; the clip runs from the
+beginning of the first to the end of the last. “It did not happen” lists the first tags without a second.</p>
 
 <!-- =============================================================== -->
 <h1 id="v3ref">The 3D view</h1>
@@ -450,9 +501,7 @@ the frame pipeline. 📷 renders a 1920 × 1080 picture.</p>
 <h2 id="local">Local tests</h2>
 <p>Development runs on Linux with Xvfb. Besides the smoke test (<code>node tests/smoke/smoke.js
 node_modules/electron/dist/electron .</code>), the end-to-end tests in <code>tests/e2e</code> drive the app with
-Playwright: follow (11 checks), AI tracker in the app (8), smoke tracking (4), annotations 3.5 (32), zoom (11), the
-broadcast look (20), zone shapes (28) and 3.8 – voice annotations, 3D look and 3D drawing (19). All 133 checks pass on
-3.8.0.</p>
+@@TESTS@@</p>
 <h2 id="docsbuild">Rebuilding these manuals</h2>
 <pre>xvfb-run -a node tools/docs/shots.js [clip.mp4]       # pictures → docs/src/img
 xvfb-run -a node tools/docs/dump-ref.js               # reference tables → docs/src/ref
@@ -478,7 +527,13 @@ Help tab.</p>
 <h1 id="history">Version history</h1>
 <table class="wrap">
   <tr><th style="width:13%">Version</th><th>What changed</th></tr>
-  <tr><td><b>3.8.0</b></td><td>3D view with the broadcast look (ground graphics painted by the video's painters, standing walls, columns, passes and callouts, captions); every zone shape drawn in 3D; annotations by voice: circle, triangle, polygon / zone between, team shape, arrow, caption; save dialogs in the project folders; User Guide and Documentation rebuilt and opened from Help; Electron 44.13.3; full app check</td></tr>
+  <tr><td><b>5.0.0</b></td><td>🎤 show mode; eleven ring designs; ⏸ freeze and 🐌 slow motion; TV graphics (card, scoreboard, match stats, line-up, grass text, trail, pen); units, marking, packing, heat map; animated title cards, sweeps, opening title; Matrix and Sequences; momentum, expected goals, player report; teams told apart by the kit against the grass; cleaner cut-out of the players, also without tracking; full check of the app</td></tr>
+  <tr><td>4.4.0 – 4.4.7</td><td>live capture: record and tag a live match, instant replay; vision and scan from the eyes; team tags without a player; match clock from the clock on the screen; rings and spotlight as light</td></tr>
+  <tr><td>4.3.0</td><td>a Sportscode-style code window, also on a second monitor</td></tr>
+  <tr><td>4.2.0</td><td>analysis graphics: scanning, pass options, pressure, cover shadow, space, shot, free kick, grid, timer, ball trail</td></tr>
+  <tr><td>4.1.0</td><td>graphics as broadcast plates; the palette steps aside while the video plays</td></tr>
+  <tr><td>4.0.0</td><td>the tactic board in the 3D stadium, the new broadcast look, AI tracking of chosen players</td></tr>
+  <tr><td>3.8.0</td><td>3D view with the broadcast look (ground graphics painted by the video's painters, standing walls, columns, passes and callouts, captions); every zone shape drawn in 3D; annotations by voice: circle, triangle, polygon / zone between, team shape, arrow, caption; save dialogs in the project folders; User Guide and Documentation rebuilt and opened from Help; Electron 44.13.3; full app check</td></tr>
   <tr><td>3.7.0</td><td>zone shapes – circle, triangle, diamond, hexagon, polygon, free – with sizes in metres and a wall; second pass over the graphics</td></tr>
   <tr><td>3.6.0</td><td>the broadcast look after RT Software's Tactic: new ground renderer, every annotation redrawn, team shape, captions, broadcast fonts</td></tr>
   <tr><td>3.5.0</td><td>players picked from AI boxes and tracked on the spot; ring, highlight, magnifier, speed, ghost, vision, arrow, zoom; players in front</td></tr>

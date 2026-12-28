@@ -22,12 +22,17 @@
 - New: 🪪 player card, 🆚 scoreboard with clock and goal strip, 📊 match stats, 👥 line-up with the formation, 🅰 text
   painted on the grass, 💫 trail, ✏ pen (on the grass, in perspective; round something = an area), ☰ units, 🤝 marking,
   📦 packing, 🌡 heat map on the grass. On the video, in saved videos, in 2D and in 3D. Runs carry chevrons.
+- Players stand in front of what lies on the grass as if it were painted there: the grass beside each player is the
+  measure, so there is no fringe of old grass round red shirts any more, and dark hair, black kits and socks are no
+  longer painted over. This now also works for the ball, the referee and everybody nobody follows – so in a video without
+  any tracking too (it needs the pitch calibration). The highlight, the magnifier and the ghost use the same outline.
 - The palette has four pages (player, pitch, analysis, TV) and fits on small screens. Boxes with text no longer cover each
   other; an arrow and the pen show their real look while they are drawn.
 
 **Playlist**
 - 🎬 Animated title cards, a sweep in the team colour between clips, an opening title (teams, score, your text), a new
-  caption bar – in the exported video and in 🎤 Present. The title length setting now works.
+  caption bar – in the exported video and in 🎤 Present. The panels have depth (shadow, light on the edge); the opening
+  title uncovers the first card. The title length setting now works.
 
 **Numbers**
 - Matrix tab: any two things of the tags against each other, with filters (team, code, half, minutes) and number, success,
@@ -37,11 +42,12 @@
 - Momentum and expected goals in the Stats tab and in the match report. xG is an estimate from distance and angle, fitted
   on 9,774 shots of the StatsBomb Open Data (AUC 0.77 on matches it had not seen; StatsBomb's own model 0.81).
 - 👤 Player report: one page per player (numbers, places, passes, halves, share of the team, good moments, notes).
-- Heat maps (Maps, Positions, report) in smooth bands.
+- Heat maps (Maps, Positions, report, 🌡 on the grass) in smooth bands with round outlines.
 
 **🤖 Auto-detect**
 - Kits are measured against the grass beside the player (colour ratios of what differs from it) instead of a plain average.
-  On 7:39 minutes of a Premier League broadcast 31 % of the player positions had the wrong team before; now 1.2 %.
+  On 7:39 minutes of a Premier League broadcast 31 % of the player positions had the wrong team before; now 1.2 %
+  (counted with the new colour measure, checked by eye on 12 pictures).
 - Goalkeepers are found again after every camera cut (only one track per goal counted), also in black like the referee,
   and get the team that defends that goal at that moment. Replacing AI tracks without the ball keeps the ball.
 - A track that went on with a player in another kit after a crossing is cut there and the pieces are joined with the right
@@ -56,8 +62,10 @@
   saved with it. The KPI “Possession lost” counts turnovers.
 - XML import knows the team and is undoable; a file open in Excel gives “Try again” instead of an error; a playlist goes on
   when the video ends before a clip; saved clips carry the drawings of their tags; a shaky click no longer moves a tag.
+- A graphic made on a paused picture could stay invisible until the video went on (its beginning was rounded up past the
+  picture) – about every second time after the video had been playing.
 - Surnames keep their particles (van Dijk, Mac Allister). Dark scroll bars.
-- Tests: t28 (37 checks), t29 (19), t30, t31.
+- Tests: t28 (37 checks), t29 (23), t30 (45), t31 (37) – 17 files, 509 checks in all.
 
 ## 4.4.7 – a broadcast player ring, the spotlight from the grass to the top
 - ◎ The default ring (halo) is now a broadcast player ring: a broad glassy band of the colour, clearer inwards and full at its bright outer edge, a fine inner line, a faint disc inside, a soft glow, short ticks turning slowly outside. Same entrance as 4.4.6.

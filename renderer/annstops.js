@@ -155,7 +155,7 @@ function annClockSave() { const was = { cur: STOP.cur, passed: STOP.passed, from
 function annAddStop() {
   if (!hasVideo()) { toast('Open a video first', 'bad'); return null; }
   video.pause();
-  const t = Math.round(video.currentTime * 1000) / 1000, old = (TR.anns || []).find(a => a.type === 'stop' && Math.abs(a.t0 - t) < 0.25);
+  const t = annNow(), old = (TR.anns || []).find(a => a.type === 'stop' && Math.abs(a.t0 - t) < 0.25);
   if (old) { annSelect(old.id); toast('There is a stop here already – it is selected (how long: in the bar below)', 'info', 2600); return old; }
   const here = (TR.anns || []).filter(a => !STOP_NONE.has(a.type) && Math.abs(a.t0 - t) <= STOP_NEAR).length;
   const a = annAdd({ type: 'stop', tracks: [], hold: clamp(3 + here * 0.9, 4, 9), t1: Math.min((video.duration || t + 1), t + 0.2) });
@@ -168,7 +168,7 @@ function annAddSlow() {
   if (!hasVideo()) { toast('Open a video first', 'bad'); return null; }
   video.pause();
   const inOut = clipIO.in != null && clipIO.out != null && clipIO.out > clipIO.in && video.currentTime >= clipIO.in - 0.05 && video.currentTime <= clipIO.out;
-  const t = Math.round((inOut ? clipIO.in : video.currentTime) * 1000) / 1000, e = inOut ? clipIO.out : Math.min(video.duration || t + 2, t + 2);
+  const t = inOut ? Math.round(clipIO.in * 1000) / 1000 : annNow(), e = inOut ? clipIO.out : Math.min(video.duration || t + 2, t + 2);
   const a = annAdd({ type: 'slow', tracks: [], rate: 0.5, t0: t, t1: Math.round(e * 1000) / 1000 });
   if (Ann.tool) annSetTool(null); annSelect(a.id);
   toast(`🐌 Slow motion ${fmtTime(a.t0)}–${fmtTime(a.t1)} – go to its end and press “end here ⇥”`, 'ok', 3600);

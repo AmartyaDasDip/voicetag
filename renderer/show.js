@@ -53,7 +53,7 @@ async function showClose() {
   if (document.fullscreenElement) { Show.full = false; document.exitFullscreen().catch(() => {}); } video.playbackRate = Show.was.rate; annSetColour(Show.was.color); annSetTool(null); if (!Show.was.ann) annClose(); if (Show.was.trk) { TR.on = true; if (typeof paintTracking === 'function') paintTracking(true); }
   if (live.length) {
     let keep = false; await Dlg.open('🎤 Show finished', `<p>You made <b>${live.length}</b> graphic${live.length > 1 ? 's' : ''} in the show: ${esc([...new Set(live.map(a => ANN_TYPES[a.type].name))].join(', '))}.</p><p class="muted small">Kept graphics stay in the project at the moments where you made them – in the video, in 🎬 and in the clips you export.</p>`, [{ label: 'Throw them away', value: 'no' }, { label: 'Keep them', primary: true, value: 'yes', onClick: () => { keep = true; } }]);
-    if (keep) { TR.anns = TR.anns.filter(a => !a.live); checkpoint(); live.forEach(a => { delete a.live; if (a.t1 - a.t0 > 60 || a.t1 <= a.t0) a.t1 = Math.round(Math.min(video.duration || 1e9, a.t0 + 6) * 1000) / 1000; TR.anns.push(a); }); } else TR.anns = (TR.anns || []).filter(a => !a.live);
+    if (keep) { TR.anns = TR.anns.filter(a => !a.live); checkpoint(); live.forEach(a => { delete a.live; delete a.from; if (a.t1 - a.t0 > 60 || a.t1 <= a.t0) a.t1 = Math.round(Math.min(video.duration || 1e9, a.t0 + 6) * 1000) / 1000; TR.anns.push(a); }); } else TR.anns = (TR.anns || []).filter(a => !a.live);
     annChanged();
   }
   requestAnimationFrame(() => { annPlace(); paintAnnotations(); HOOKS.render.forEach(f => { try { f('resize'); } catch (e) { /* ignore */ } }); });
@@ -68,11 +68,15 @@ function showTool(id) {
   document.body.classList.toggle('showlaser', id === 'laser'); showEl.querySelectorAll('[data-st]').forEach(b => b.classList.toggle('on', b.dataset.st === id));
 }
 // a graphic made in the show: for the moment, staying as long as chosen (called by annAdd)
-function showAdded(a) { a.live = true; const end = video.duration || a.t0 + 3600; a.t1 = Math.round((Show.stay ? Math.min(end, a.t0 + Show.stay) : end) * 1000) / 1000; }
+function showAdded(a) {
+  a.live = true; const end = video.duration || a.t0 + 3600; a.t1 = Math.round((Show.stay ? Math.min(end, a.t0 + Show.stay) : end) * 1000) / 1000;
+  // 🔍 on another player: the picture goes straight over to him
+  if (a.type === 'zoom') { const z = Ann.zoomed, W = annView.width, H = annView.height; if (z) { a.from = { x0: z.x0 / W, y0: z.y0 / H, cw: z.cw / W, ch: z.ch / H }; TR.anns = TR.anns.filter(b => !(b.live && b.type === 'zoom' && b !== a)); } }
+}
 function showOut(list) {
   const gone = new Set(list.map(a => a.id)); if (!gone.size) return; const now = performance.now(), t = video.currentTime;
-  list.forEach(a => { if (annStill()) ANN_GONE.set(a.id, now); else a.t1 = Math.min(a.t1, t + 0.32); }); annKick(); paintAnnotations();
-  setTimeout(() => { TR.anns = (TR.anns || []).filter(a => !gone.has(a.id)); gone.forEach(id => { ANN_GONE.delete(id); ANN_BORN.delete(id); }); paintAnnotations(); }, 420);
+  const slow = !annStill() && list.some(a => a.type === 'zoom'); list.forEach(a => { if (annStill()) ANN_GONE.set(a.id, now); else a.t1 = Math.min(a.t1, t + (a.type === 'zoom' ? 0.8 : 0.32)); }); annKick(); paintAnnotations();
+  setTimeout(() => { TR.anns = (TR.anns || []).filter(a => !gone.has(a.id)); gone.forEach(id => { ANN_GONE.delete(id); ANN_BORN.delete(id); }); paintAnnotations(); }, slow ? 950 : 420);
 }
 // the light of the pointer: a dot with a short tail, on a canvas of its own (nothing else is painted again for it)
 const laserView = (() => { const c = document.createElement('canvas'); c.id = 'laserView'; const v = $('#annView'); v.parentNode.insertBefore(c, v.nextSibling); return c; })();
@@ -103,7 +107,7 @@ function showAct(a) {
 showEl.addEventListener('click', e => { const x = e.target.closest('[data-st],[data-sa],[data-sc]'); if (!x) return; showWake(); if (x.dataset.st) showTool(x.dataset.st); else if (x.dataset.sa) showAct(x.dataset.sa); else { annSetColour(x.dataset.sc); showEl.querySelectorAll('[data-sc]').forEach(b => b.classList.toggle('on', b.dataset.sc === Ann.color)); } if (x.blur) x.blur(); });
 showEl.addEventListener('change', e => { const s = e.target.dataset.ss; if (s === 'speed') video.playbackRate = Number(e.target.value); else if (s === 'stay') { Show.stay = Number(e.target.value); try { localStorage.setItem('tq_showstay', String(Show.stay)); } catch (err) { /* ignore */ } } e.target.blur(); });
 showEl.addEventListener('input', e => { if (e.target.id !== 'showSeek') return; const c = PL.active && PL.queue[PL.idx], a = c ? c.start : 0, b = c ? c.end : video.duration || 0; video.currentTime = a + (b - a) * Number(e.target.value) / 1000; });
-$('#videoWrap').addEventListener('mousemove', e => { if (!Show.on) return; showWake(); if (Show.tool === 'laser') { const m = annMouse(e); Show.laser.push([m.x, m.y, performance.now()]); if (!Show.lraf) Show.lraf = requestAnimationFrame(showLaser); } });
+$('#videoWrap').addEventListener('mousemove', e => { if (!Show.on) return; showWake(); if (Show.tool === 'laser') { const m = annMouse(e, true); Show.laser.push([m.x, m.y, performance.now()]); if (!Show.lraf) Show.lraf = requestAnimationFrame(showLaser); } });
 // the hand: a click on a graphic takes it out, a click beside it plays / pauses. The right button takes a graphic out with any tool
 annView.addEventListener('click', e => { if (!Show.on || Show.tool !== 'hand') return; const h = annHitAnn(e), a = h && annById(h.h.id); if (a && a.live) showOut([a]); else showPlay(); });
 annView.addEventListener('contextmenu', e => { if (!Show.on) return; e.preventDefault(); const h = annHitAnn(e), a = h && annById(h.h.id); if (a && a.live) showOut([a]); });

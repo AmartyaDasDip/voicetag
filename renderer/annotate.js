@@ -63,8 +63,11 @@ const ANN_NEEDS_CAL = new Set(['passes', 'pressure', 'cover', 'space', 'shot', '
 // While the video stands still (making or checking annotations) they are shown complete; while it plays, in a
 // 3D replay and in the saved video they fade in, draw themselves and fade out.
 const annStill = () => !Ann.exporting && !STOP.cur && hasVideo() && video.paused && !(typeof V3 !== 'undefined' && V3.open && V3.mode === 'replay');
+// now, in whole milliseconds – never later than the picture on the screen (rounded up, a graphic made on a paused picture
+// began a hair after it and was not to be seen until the video went on)
+const annNow = () => Math.floor(video.currentTime * 1000 + 1e-3) / 1000;
 function annAlpha(a, t) {
-  if (annStill()) return t < a.t0 - 1e-6 || t > a.t1 + 1e-6 ? 0 : ANN_GONE.has(a.id) ? clamp(annLeft(a, t) / 0.3 + 0.12, 0, 1) : 1;
+  if (annStill()) return t < a.t0 - 0.0015 || t > a.t1 + 0.0015 ? 0 : ANN_GONE.has(a.id) ? clamp(annLeft(a, t) / 0.3 + 0.12, 0, 1) : 1;
   // 5.0: in shown time (annstops.js) – while the picture stands at a ⏸ stop the graphics go on coming in
   if (t < a.t0 - STOP_NEAR || t > a.t1 + 1e-6) return 0;
   const age = annAge(a, t), left = annLeft(a, t); if (age < -1e-6 || left < -1e-6) return 0;
@@ -197,7 +200,8 @@ const ANN_ORDER = { pitch: -0.6, space: -0.4, zone: 0, shape: 0.5, offside: 1, c
   arrow: 3.5, run: 4, balltrail: 4.2, ghost: 4.5, ring: 4.8, spot: 5, speed: 5.5, glow: 5.8, label: 6, lens: 7, caption: 8, timer: 8.5 };
 function annZoomNone() { /* the zoom is the whole picture (annDrawZoomed) */ }
 function drawAnnotations(ctx, W, H, t, opts = {}) {
-  const list = annActive(t); if (!list.length) return 0;
+  // opts.layer: only what lies in the picture ('pic') or only what stands on the screen ('screen': scoreboard, boards …)
+  const list = opts.layer ? annActive(t).filter(a => ANN_SCREEN.has(a.type) === (opts.layer === 'screen')) : annActive(t); if (!list.length) return 0;
   // 🎥 zoom (3.5): the picture and everything on it, closer – drawn as a whole on top of the video
   const zoom = !opts.noZoom && opts.frame && frameW(opts.frame) ? annZoomAt(list, t, W, H) : null;
   if (zoom) return annDrawZoomed(ctx, W, H, t, opts, zoom);
@@ -422,8 +426,14 @@ function paintAnnotations() {
   annPlace();
   const ctx = annView.getContext('2d'), W = annView.width, H = annView.height; ctx.clearRect(0, 0, W, H);
   Ann.hits = [];
+  Ann.zoomed = video.readyState >= 2 ? annZoomAt(annActive(t), t, W, H) : null;
   drawAnnotations(ctx, W, H, t, { hits: Ann.hits, sel: Ann.sel, frame: video.readyState >= 2 ? video : null });
   if (!Ann.on) return;
+  ctx.save(); const z = Ann.zoomed; if (z) ctx.setTransform(W / z.cw, 0, 0, H / z.ch, -z.x0 * W / z.cw, -z.y0 * H / z.ch);   // what the hand is drawing lies on the zoomed picture too
+  try { paintAuthoring(ctx, W, H, t); } finally { ctx.restore(); }
+}
+// what is being made: the player under the mouse, the players picked, the shape or line that is drawn
+function paintAuthoring(ctx, W, H, t) {
   const fs = Math.max(11, Math.round(H * 0.022));
   // 3.5: where the players of the selected annotation run (check the tracking), the boxes on everyone
   const selA = Ann.sel && annById(Ann.sel), fixA = Ann.fix && annById(Ann.fix.id);
@@ -524,7 +534,7 @@ function annChanged() { markDirty(); autosave(); annCount(); paintAnnotations();
 function annAdd(a) {
   if (!(typeof Show !== 'undefined' && Show.on)) checkpoint();
   TR.anns = TR.anns || [];
-  const t0 = Math.round(video.currentTime * 1000) / 1000;
+  const t0 = annNow();
   const x = Object.assign({ id: uid(), t0, t1: Math.round(annEnd(t0) * 1000) / 1000, color: Ann.color, text: '' }, a);
   const show = typeof Show !== 'undefined' && Show.on; if (show) showAdded(x);   // 🎤 made in the show: for the moment
   TR.anns.push(x); ANN_BORN.set(x.id, x.type === 'pen' ? -1e9 : performance.now());   // what the hand has just drawn is there already
@@ -766,7 +776,13 @@ function annZonePreview(ctx, W, H, t) {
   ctx.restore();
 }
 function annPitchBox(xs, ys) { const { L, W } = pitchDims(); return [clamp(Math.min(...xs), -3, L + 3), clamp(Math.min(...ys), -3, W + 3), clamp(Math.max(...xs), -3, L + 3), clamp(Math.max(...ys), -3, W + 3)].map(v => Math.round(v * 10) / 10); }
-function annMouse(e) { const r = annView.getBoundingClientRect(); return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1), px: (e.clientX - r.left) * annView.width / r.width, py: (e.clientY - r.top) * annView.height / r.height, r }; }
+// where the mouse is on the picture (0–1; px, py: on the canvas). When the picture is zoomed (🔍 in the show) x and y are
+// the place on the picture itself, not on the screen (raw: on the screen)
+function annMouse(e, raw) {
+  const r = annView.getBoundingClientRect(), z = raw ? null : Ann.zoomed, W = annView.width, H = annView.height; let x = clamp((e.clientX - r.left) / r.width, 0, 1), y = clamp((e.clientY - r.top) / r.height, 0, 1);
+  if (z) { x = (z.x0 + x * z.cw) / W; y = (z.y0 + y * z.ch) / H; }
+  return { x, y, px: (e.clientX - r.left) * W / r.width, py: (e.clientY - r.top) * H / r.height, r };
+}
 function annHit(e) {
   const m = annMouse(e), r = m.r, t = video.currentTime;
   let best = null;
@@ -824,7 +840,7 @@ function annSelBar() {
     ${isStop || isSlow ? '' : '<span class="muted small">· click a colour to recolour it</span>'}`;
   const len = d => { checkpoint(); if (isStop) a.hold = clamp((+a.hold || 4) + d, 1, 60); else a.t1 = Math.max(a.t0 + 0.5, Math.round((a.t1 + d) * 1000) / 1000); annChanged(); };
   box.querySelector('#annSelShort').onclick = () => len(-1);
-  const now = () => Math.round(video.currentTime * 1000) / 1000;
+  const now = annNow;
   const pb = box.querySelector('#annSelPlay'); if (pb) pb.onclick = () => { TR.settings.stops = true; annStopsBtn(); video.currentTime = Math.max(0, a.t0 - 2); video.play(); };
   box.querySelector('#annSelStart').onclick = () => { const t = now(); if (isStop) { checkpoint(); a.t0 = t; a.t1 = Math.min(video.duration || t + 1, t + 0.2); annChanged(); return; } if (t >= a.t1 - 0.3) { toast('The start must be before the end (' + fmtTime(a.t1) + ')', 'bad'); return; } checkpoint(); a.t0 = t; annChanged(); };
   const eb = box.querySelector('#annSelEnd'); if (eb) eb.onclick = () => { const t = now(); if (t <= a.t0 + 0.3) { toast('The end must be after the start (' + fmtTime(a.t0) + ')', 'bad'); return; } checkpoint(); a.t1 = t; annChanged(); };

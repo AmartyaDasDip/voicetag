@@ -14,7 +14,7 @@ function apGround(S, tk, t = S.t) {
   if (!n) return null;
   // 5.0: the tracked point is the lowest point of him (the nearer foot); the middle between his feet lies a little
   // further from the camera – the rings and lines are laid round it
-  const P = [x / n, y / n]; if (S.R.top || S.G.view) return P;
+  const P = [x / n, y / n]; if ((S.R && S.R.top) || S.G.view) return P;
   const tw = gToward(S.G, P[0], P[1]), d = S.G.real ? 0.3 : 0.5; return [P[0] - tw[0] * d, P[1] - tw[1] * d];
 }
 const apScreen = (S, P) => P ? g2s(S.G, P[0], P[1]) : null;

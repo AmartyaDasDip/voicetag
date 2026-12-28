@@ -246,13 +246,15 @@ function annTinted(src, col, key = 'tint') {
 
 /* ---------------------------------------------------------------- 🎥 zoom (a closer picture following a player) */
 // the zoom of the moment: factor and centre (picture pixels), or null. Not while you draw (the clicks must land on
-// the real picture) – then the picture is shown as it is.
+// the real picture) – then the picture is shown as it is. In the 🎤 show it stays: annMouse says where on the picture
+// the mouse is
 function annZoomAt(list, t, W, H) {
-  if (!Ann.exporting && Ann.on && (Ann.tool || Ann.fix)) return null;
+  if (!Ann.exporting && !(typeof Show !== 'undefined' && Show.on) && Ann.on && (Ann.tool || Ann.fix)) return null;
   const a = list.find(x => x.type === 'zoom'); if (!a) return null;
   const tk = annTrack(a.tracks[0]); if (!tk) return null;
   const Z = Number(annOpt(a, 'zoom')) || 2, e = Number(annOpt(a, 'ease')) || 0.8;
-  const s = v => v * v * (3 - 2 * v), k = annStill() ? 1 : s(clamp(Math.min((t - a.t0) / e, (a.t1 - t) / e), 0, 1));
+  // 5.0: by the clock of the graphics, so it also comes and goes while the video stands still
+  const s = v => v * v * (3 - 2 * v), kin = s(clamp(annAge(a, t) / e, 0, 1)), kout = s(clamp(annLeft(a, t) / (annStill() ? 0.3 : e), 0, 1)), k = a.from ? kout : Math.min(kin, kout);
   if (k <= 0.001) return null;
   // the centre follows him smoothly (average of his position over half a second), a little above his feet
   let x = 0, y = 0, n = 0;
@@ -261,21 +263,26 @@ function annZoomAt(list, t, W, H) {
   x /= n; y /= n;
   const f = 1 + (Z - 1) * k, cw = W / f, ch = H / f;
   const cx = clamp(x * W, cw / 2, W - cw / 2), cy = clamp(y * H - H * 0.04, ch / 2, H - ch / 2);
-  return { a, f, x0: cx - cw / 2, y0: cy - ch / 2, cw, ch };
+  const z = { a, f, x0: cx - cw / 2, y0: cy - ch / 2, cw, ch };
+  // from one player straight to the next (🔍 in the show): on from the picture that was there
+  if (a.from && kin < 1) { const m = (p, q) => p + (q - p) * kin; z.x0 = m(a.from.x0 * W, z.x0); z.y0 = m(a.from.y0 * H, z.y0); z.cw = m(a.from.cw * W, z.cw); z.ch = m(a.from.ch * H, z.ch); z.f = W / z.cw; }
+  return z;
 }
 function annDrawZoomed(ctx, W, H, t, opts, z) {
   const F = afxLayer('zoom', W, H), fx = F.getContext('2d');
   fx.clearRect(0, 0, W, H); fx.drawImage(opts.frame, 0, 0, W, H);
   const hits = opts.hits ? [] : null;
-  const n = drawAnnotations(fx, W, H, t, Object.assign({}, opts, { noZoom: true, hits }));
+  let n = drawAnnotations(fx, W, H, t, Object.assign({}, opts, { noZoom: true, layer: 'pic', hits }));
   ctx.save(); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(F, z.x0, z.y0, z.cw, z.ch, 0, 0, W, H); ctx.restore();
   // what can be clicked, moved to where it is now
   if (hits) {
     const m = ([x, y]) => [(x - z.x0) * z.f, (y - z.y0) * z.f];
     hits.forEach(h => { h.shapes = h.shapes.map(s => s.k === 'rect' ? Object.assign({}, s, { x: (s.x - z.x0) * z.f, y: (s.y - z.y0) * z.f, w: s.w * z.f, h: s.h * z.f }) : s.k === 'circle' ? Object.assign({}, s, { x: (s.x - z.x0) * z.f, y: (s.y - z.y0) * z.f, r: s.r * z.f }) : Object.assign({}, s, { P: s.P.map(m) })); if (h.handles) h.handles = h.handles.map(m); opts.hits.push(h); });
   }
-  // the factor in a corner on the screen, so it is clear the picture is zoomed (not in saved videos)
-  if (Ann.exporting) return n;
+  // 5.0: the scoreboard, a caption, a board: they stand on the screen and are not zoomed
+  n += drawAnnotations(ctx, W, H, t, Object.assign({}, opts, { noZoom: true, layer: 'screen' }));
+  // the factor in a corner on the screen, so it is clear the picture is zoomed (not in saved videos, not in the show)
+  if (Ann.exporting || (typeof Show !== 'undefined' && Show.on)) return n;
   const fs = Math.max(11, Math.round(H * 0.022));
   ctx.save(); ctx.font = `700 ${fs}px Inter, "Segoe UI", Arial, sans-serif`; ctx.fillStyle = 'rgba(0,0,0,.5)';
   const s = '🎥 ' + z.f.toFixed(1) + '×', w = ctx.measureText(s).width + fs;

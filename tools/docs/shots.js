@@ -36,6 +36,7 @@ fs.mkdirSync(OUT, { recursive: true });
   const openNext = p => app.evaluate((_, p) => global.__open.push(p), p), saveNext = p => app.evaluate((_, p) => global.__save.push(p), p);
   const shot = async (name, opts = {}) => {
     if (only && !only.test(name)) return;
+    await ev(() => { const t = document.querySelector('#toast'); if (t) t.style.visibility = 'hidden'; });
     const f = path.join(OUT, name + '.jpg');
     if (opts.sel) await page.locator(opts.sel).first().screenshot({ path: f, type: 'jpeg', quality: 88 });
     else await page.screenshot(Object.assign({ path: f, type: 'jpeg', quality: 88 }, opts.clip ? { clip: opts.clip } : {}));
@@ -157,7 +158,7 @@ fs.mkdirSync(OUT, { recursive: true });
       { type: 'spot', tracks: [P(H_, 2)], color: '#ffd23b' },
       { type: 'speed', tracks: [P(A_, 1)], color: '#3ef0ff' },
       { type: 'run', tracks: [P(H_, 3)], color: '#ff9f1a' },
-      { type: 'dist', tracks: [P(H_, 0), P(A_, 2)], color: '#ffffff' }
+      { type: 'link', tracks: [P(H_, 0), P(A_, 2)], color: '#ffffff' }
     ]);
     await wait(900); await shot('player_anns', { sel: '#videoWrap' });
 

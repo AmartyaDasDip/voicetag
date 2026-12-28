@@ -18,6 +18,10 @@ They were lost once with a workspace change (t01–t14), so they now live in the
 | t25_codewin | 61 | 4.3 code window: template, links (one undo step), labels / players / team, hotkeys and typed codes, edit mode, windows, export / import, pop-out window, panel width, saving |
 | t26_live | 76 | 4.4 live capture: clock-only mode, camera → MP4 with sound, tags at the recording time, instant replay, DVR (←, Space, →, timeline, Esc), half-time pause, stop → project video; a clock picture in WebM (tag ↔ frame within 0.15 s in the replay and the video); a screen; finishing after a reload. Needs `/tmp/live/clip720.mjpeg` and `/tmp/live/tone.wav` (see the file) |
 | t27_v444 | 17 | 4.4.4 tags without a player in Stats and the report, tracking maps and ball = tag location in the home team's direction, the match clock from the clock on the screen (⏱ Clock = …) |
+| t28_v50bugs | 37 | faults found in the full check of 5.0: work that could be lost (another video, another match, settings of a project), undo of a drawing, the clock after the end of a period, goals counted twice, the team in the XML, files open in Excel, clips at the end of the video |
+| t29_v50stops | 23 | 5.0 ⏸ freeze and 🐌 slow motion while playing, in 🎬 and in exported clips; title cards, sweeps and the opening title in the video and in 🎤 Present |
+| t30_v50graphics | 45 | 5.0 every graphic with every option at every moment of its life (about 1,200 pictures), players in front (also those nobody follows), the palette's pages, pen, 2D, 3D, saving; the 🎤 show |
+| t31_v50stats | 37 | 5.0 matrix, sequences, momentum, xG, match and player report; kits measured against the grass, tracks cut at a change of kit, who is who |
 
 ## Setup
 

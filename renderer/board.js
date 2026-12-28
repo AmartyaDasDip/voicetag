@@ -315,7 +315,7 @@ async function brdOpenHere() {
   if (!hasVideo()) { toast('Open a video first – the board starts from a moment of the video', 'bad'); return; }
   if (typeof Ann !== 'undefined' && Ann.exporting) return;
   video.pause();
-  const t = Math.round(video.currentTime * 1000) / 1000;
+  const t = annNow();
   let a = brdAt(t);
   if (!a) {
     const b = brdNew(t);

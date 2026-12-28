@@ -82,7 +82,7 @@ const NEW = ['scan', 'passes', 'pressure', 'cover', 'space', 'shot', 'freekick',
     await clickAt(await spot([60, 40])); a = await last();
     check('ball trail: made with a ball track', a && a.type === 'balltrail', JSON.stringify(a));
     // ▢ rounded zone with the players inside counted
-    await page.click('#annBar [data-zshape="rounded"]'); await h.wait(150);
+    await h.ev(() => annToolPage('zone')); await page.click('#annBar [data-zshape="rounded"]'); await h.wait(150);
     const z0 = await spot([56, 34]), z1 = await spot([72, 50]);
     await page.mouse.move(z0.x, z0.y); await page.mouse.down(); await page.mouse.move((z0.x + z1.x) / 2, (z0.y + z1.y) / 2, { steps: 4 }); await page.mouse.move(z1.x, z1.y, { steps: 4 }); await page.mouse.up();
     check('rounded zone: asks for its text', await h.waitFor(() => Dlg.isOpen(), 5000));
