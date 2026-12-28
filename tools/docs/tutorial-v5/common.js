@@ -73,6 +73,10 @@ async function G(c, g) {
   if (!(await c.ev(ty => TR.anns.some(a => a.type === ty), g.tool))) c.log('  ! not made: ' + (g.name || g.tool));
   if (g.opt) await opt(c, g.opt, g.tool);
   if (g.more) await g.more(c);
+  await playG(c, g);
+}
+// the video plays with the graphics there are now, under the name of g
+async function playG(c, g) {
   await c.cursorOff(); await clean(c, true); await name(c, g.icon, g.name); await c.ev(() => annSelect(null));
   c.state.chipUp = !!g.top; await c.picNow(); const f = g.box ? region(c, g.box) : g.follow ? await follow(c, g.follow[0], g.follow[1], g.follow[2], g.t, g.sec || 4, g.follow[3] || 1150) : null, full = c.PIC.slice();
   if (!f) { const H = full[2] * c.VH / c.W; full[1] = full[1] + (full[3] - H) / 2; full[3] = H; }
@@ -95,4 +99,4 @@ const put = (c, list) => c.ev(list => { list.forEach(a => TR.anns.push(Object.as
 // the whole screen as in the show, without its dock (for scenes)
 const big = async (c, dock) => { await c.ev(() => { if (!Show.on) showOpen({ noFull: true }); showTool('hand'); }); await clean(c, !dock); await c.wait(500); await c.ev(() => { annPlace(); paintAnnotations(); }); c.crop('full'); if (!dock) await c.cursorOff(); };
 const bigOff = async c => { await c.ev(() => { TR.anns = []; if (Show.on) showClose(); }); await clean(c, false); await c.wait(300); };
-module.exports = Object.assign({}, B, { spoken, open, name, clean, clear, studio, at, px, player, opt, G, shown, put, big, bigOff, desk, chipAt, region });
+module.exports = Object.assign({}, B, { spoken, open, name, clean, clear, studio, at, px, player, opt, G, playG, shown, put, big, bigOff, desk, chipAt, region });

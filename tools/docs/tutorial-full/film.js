@@ -49,7 +49,7 @@ const LAYER = ({ H, VH, band, brand }) => {
     #scCard{pointer-events:none;position:fixed;left:0;top:0;right:0;height:${VH}px;z-index:2147483646;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at 30% 20%,#13263b,#05080d 65%);color:#fff;text-align:center}
     #scCard .k{font:700 20px 'TQ Barlow Condensed',sans-serif;letter-spacing:5px;color:#3ef0ff} #scCard .t{font:700 70px/1.05 'TQ Barlow Condensed',sans-serif;max-width:1300px}
     #scCard .b{font:500 30px 'TQ Barlow',sans-serif;color:#d7e2ee;max-width:1250px} #scCard .l{width:240px;height:4px;background:linear-gradient(90deg,#3ef0ff,#ffd23b,#ff5a5f)}
-    #scCard ol{margin:10px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:repeat(14,auto);grid-auto-flow:column;gap:7px 48px;text-align:left}
+    #scCard ol{margin:10px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr 1fr;grid-auto-flow:column;gap:7px 48px;text-align:left}
     #scCard li{font:600 21px 'TQ Barlow',sans-serif;color:#cfdbe7} #scCard li i{font:700 16px 'TQ Barlow Condensed',sans-serif;color:#3ef0ff;font-style:normal;display:inline-block;width:34px}
     #scCard li small{font:500 15px 'TQ Barlow',sans-serif;color:#7f93a8;margin-left:8px}` : ''}
     #scCur{position:fixed;left:-50px;top:-50px;z-index:2147483647;pointer-events:none;width:24px;height:30px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.75))}
@@ -101,6 +101,9 @@ const LAYER = ({ H, VH, band, brand }) => {
         const fix = () => box.querySelectorAll('.m').forEach(m => { if (/^\//.test(m.textContent)) m.textContent = win(m.textContent); });
         new MutationObserver(fix).observe(box, { childList: true, subtree: true }); fix();
       }
+      // the film's own folder in a dialog (the details of the video): a Windows one
+      const dl = document.getElementById('dlg');
+      if (dl && !dl.__film) { dl.__film = true; new MutationObserver(() => { const w = document.createTreeWalker(dl, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) if (/^\s*\/tmp\//.test(n.data)) n.data = 'D:\\Matches\\' + n.data.trim().split('/').pop(); }).observe(dl, { childList: true, subtree: true }); }
     });
     await fixSys();
     page.on('load', () => { layer().then(fixSys).catch(() => {}); });   // the page reloaded (a chapter does that on purpose)
@@ -212,7 +215,7 @@ const LAYER = ({ H, VH, band, brand }) => {
         if (n) { await ctx.hold(n); await ctx.unhl(o); }
       },
       async unhl(o = {}) { await (o.pop ? ctx.pop : page).evaluate(() => { document.getElementById('scHl').style.display = 'none'; }); },
-      async card(k, t, b, list) { cardOn = true; crop = CROPS.full.slice(); await ev(() => { const c = document.getElementById('scCur'); if (c) c.style.visibility = 'hidden'; }); await ev(([k, t, b, list]) => { const c = $('#scCard'); c.innerHTML = `<div class="k">${k}</div><div class="t">${t}</div><div class="l"></div><div class="b">${b}</div>${list ? '<ol>' + list.map(([n, a, e]) => `<li><i>${n}</i>${a}<small>${e}</small></li>`).join('') + '</ol>' : ''}`; c.style.display = 'flex'; }, [k, t, b, list || null]); },
+      async card(k, t, b, list) { cardOn = true; crop = CROPS.full.slice(); await ev(() => { const c = document.getElementById('scCur'); if (c) c.style.visibility = 'hidden'; }); await ev(([k, t, b, list]) => { const c = $('#scCard'); c.innerHTML = `<div class="k">${k}</div><div class="t">${t}</div><div class="l"></div><div class="b">${b}</div>${list ? '<ol>' + list.map(([n, a, e]) => `<li><i>${n}</i>${a}<small>${e}</small></li>`).join('') + '</ol>' : ''}`; const ol = c.querySelector('ol'); if (ol) ol.style.gridTemplateRows = `repeat(${Math.max(14, Math.ceil(list.length / 3))}, auto)`; c.style.display = 'flex'; }, [k, t, b, list || null]); },
       async cardOff() { cardOn = false; if (pendingCrop) { crop = pendingCrop; pendingCrop = null; } await ev(() => { $('#scCard').style.display = 'none'; const c = document.getElementById('scCur'); if (c) c.style.visibility = ''; }); },
       seek: t => ev(t => new Promise(r => { video.pause(); if (Math.abs(video.currentTime - t) < 1e-4) return r(); const f = () => { video.removeEventListener('seeked', f); r(); }; video.addEventListener('seeked', f); video.currentTime = t; setTimeout(r, 5000); }), t),
       // the video plays, frame by frame: the graphics with their animation (as in a saved video), the 3D / 2D, the
