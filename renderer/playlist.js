@@ -4,10 +4,11 @@
    (one video, separate clips, or one folder per player) with title
    cards, captions and freeze-frame drawings.
    ===================================================================== */
-const PL = { codes: new Set(), excluded: new Set(), queue: [], idx: -1, active: false, job: null, run: 0, card: false, shown: false };
+const PL = { codes: new Set(), excluded: new Set(), queue: [], idx: -1, active: false, job: null, run: 0, card: false, shown: false, pick: [], pickName: '' };
 function playlistItems() {
   const pp = $('#plPlayer').value, po = $('#plOutcome').value, pl = $('#plLabel').value;
   if (typeof plSource === 'function' && plSource() === 'clips') return clipItems().filter(e => !pp || e.playerId === pp);
+  if (typeof plSource === 'function' && plSource() === 'pick') return pickItems().filter(e => !pp || e.playerId === pp);   // 5.0: chosen in the matrix
   const [lg, ll] = pl ? pl.split('|') : [];
   return sortedEvents().filter(e => (!PL.codes.size || PL.codes.has(e.codeId)) && (!pp || e.playerId === pp) && (!po || e.outcomeId === po) && (!pl || (e.labels || {})[lg] === ll));
 }
@@ -15,8 +16,8 @@ function clipName(e) { return [e.playerId ? playerLabel(e) : '', e.code, e.outco
 function renderPlaylist() {
   const used = config.codes.filter(c => events.some(e => e.codeId === c.id));
   [...PL.codes].forEach(id => { if (!used.some(c => c.id === id)) PL.codes.delete(id); });
-  const clipMode = typeof plSource === 'function' && plSource() === 'clips';
-  $('#plCodes').innerHTML = clipMode ? '<span class="muted small">Clips you made with [ In / Out ] and ✂ Clip. Filters: player only.</span>' : used.length
+  const clipMode = typeof plSource === 'function' && plSource() !== 'events', pickMode = clipMode && plSource() === 'pick';
+  $('#plCodes').innerHTML = pickMode ? `<span class="muted small">Chosen in the Matrix tab: ${esc(PL.pickName || '')}. Untick what you do not want.</span>` : clipMode ? '<span class="muted small">Clips you made with [ In / Out ] and ✂ Clip. Filters: player only.</span>' : used.length
     ? used.map(c => `<span class="chip ${PL.codes.has(c.id) ? 'on' : ''}" data-plc="${esc(c.id)}"><span class="dot" style="background:${esc(c.color)}"></span>${esc(c.name)} <span class="muted">${events.filter(e => e.codeId === c.id).length}</span></span>`).join('')
     : '<span class="muted small">Tag something first. Then pick codes here (none picked = all).</span>';
   const items = playlistItems();
@@ -37,7 +38,7 @@ $('#plCodes').addEventListener('click', e => {
 });
 ['#plPlayer', '#plOutcome', '#plLabel'].forEach(s => $(s).onchange = renderPlaylist);
 $('#plAll').onchange = e => { playlistItems().forEach(x => e.target.checked ? PL.excluded.delete(x.id) : PL.excluded.add(x.id)); renderPlaylist(); };
-$('#plTable').addEventListener('change', e => { const x = e.target.closest('[data-plx]'); if (!x) return; const id = /^c_/.test(x.dataset.plx) ? x.dataset.plx : Number(x.dataset.plx); x.checked ? PL.excluded.delete(id) : PL.excluded.add(id); renderPlaylist(); });
+$('#plTable').addEventListener('change', e => { const x = e.target.closest('[data-plx]'); if (!x) return; const id = /^[cs]_/.test(x.dataset.plx) ? x.dataset.plx : Number(x.dataset.plx); x.checked ? PL.excluded.delete(id) : PL.excluded.add(id); renderPlaylist(); });
 $('#plTable').addEventListener('click', e => {
   const dc = e.target.closest('[data-delclip]');
   if (dc) { if (confirm('Delete this clip?')) { checkpoint(); clips = clips.filter(c => c.id !== dc.dataset.delclip); renderAll(); autosave(); } return; }

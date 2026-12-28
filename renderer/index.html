@@ -301,6 +301,7 @@
         <button data-tab="events">Events <span id="evCount" class="muted"></span></button>
         <button data-tab="playlist">Playlist</button>
         <button data-tab="summary">Stats</button>
+        <button data-tab="matrix" title="Any two things of your tags against each other – every number plays its clips; and sequences: what followed what">Matrix</button>
         <button data-tab="track">Track</button>
         <button data-tab="maps">Maps</button>
         <button data-tab="pos" title="2D analytics from tracking: team shape, distances, heat maps">Positions</button>
@@ -339,7 +340,7 @@
       </div>
 
       <div class="tabpane hidden" id="tab-playlist">
-        <div class="toolbar"><label class="small"><input type="radio" name="plSrc" value="events" checked> Tagged events</label><label class="small"><input type="radio" name="plSrc" value="clips"> Saved clips (In/Out) <span id="clipCount" class="muted"></span></label></div>
+        <div class="toolbar"><label class="small"><input type="radio" name="plSrc" value="events" checked> Tagged events</label><label class="small"><input type="radio" name="plSrc" value="clips"> Saved clips (In/Out) <span id="clipCount" class="muted"></span></label><label class="small hidden" id="plPickWrap" title="The clips chosen in the Matrix tab"><input type="radio" name="plSrc" value="pick"> From the matrix <span id="pickCount" class="muted"></span></label></div>
         <div id="plCodes" class="chips"></div>
         <div class="toolbar">
           <select id="plPlayer"><option value="">Any player</option></select>
@@ -388,14 +389,18 @@
           <select id="sumTeam"><option value="Home">Home</option><option value="Away">Opposition</option><option value="">Both teams</option></select>
           <label class="small"><input type="checkbox" id="sumPer90"> per 90 min</label>
           <div class="spacer"></div>
-          <span class="muted small">total (success %)</span>
+          <button class="small" id="btnPlayerReport" title="A one-page PDF for each player you choose">👤 Player report</button>
         </div>
+        <div id="storyBox"></div>
+        <h4>Players <span class="muted small">total (success %)</span></h4>
         <div style="overflow:auto"><table id="sumTable" class="sum"></table></div>
         <h4>KPIs</h4><table id="kpiTable" class="sum"></table>
         <h4>1st half vs 2nd half</h4><table id="halfTable" class="sum"></table>
         <h4>Phases</h4><table id="durTable" class="sum"></table>
         <h4>Ball possession (estimate)</h4><div id="possBox"></div>
       </div>
+
+      <div class="tabpane hidden" id="tab-matrix"></div>
 
       <div class="tabpane hidden" id="tab-track"></div>
 
@@ -491,6 +496,8 @@
 <script src="match.js"></script>
 <script src="playlist.js"></script>
 <script src="analysis.js"></script>
+<script src="matrix.js"></script>
+<script src="insight.js"></script>
 <script src="io.js"></script>
 <script src="settings.js"></script>
 <script src="project.js"></script>

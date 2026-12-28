@@ -85,9 +85,14 @@ $('#sumPer90').onchange = renderSummary;
 
 /* ---------------------------------------------------------------- MAPS TAB */
 function evColor(e) { return e.success === 1 ? '#2ecc71' : e.success === 0 ? '#ff5a5f' : ((VOC.codesById[e.codeId] || {}).color || '#f5b041'); }
+// 5.0: a heat map in smooth colour bands (places in % of the pitch), as the 🌡 graphic on the grass
+function heatBandsSVG(list) {
+  return swHeatBands(list.map(e => [e.x / 100 * 105, e.y / 100 * 68]), 105, 68, 1.5, list.length > 400 ? 2.8 : 4).map((polys, i) => polys.length ? `<path d="${polys.map(p => 'M' + p.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join('L') + 'Z').join('')}" fill="${SW_HEAT[i]}" fill-opacity="${i ? 0.62 : 0.4}"/>` : '').join('');
+}
 function pitchMapSVG(list, mode, opts = {}) {
   let body = '';
-  if (mode === 'heat') {
+  if (mode === 'heat' && list.length >= 12 && typeof swHeatBands === 'function') body = heatBandsSVG(list);   // 5.0: smooth bands
+  else if (mode === 'heat') {
     const gx = 12, gy = 8, grid = Array.from({ length: gx * gy }, () => 0);
     list.forEach(e => { const i = Math.min(gx - 1, Math.floor(e.x / 100 * gx)), j = Math.min(gy - 1, Math.floor(e.y / 100 * gy)); grid[j * gx + i]++; });
     const max = Math.max(1, ...grid);
@@ -173,6 +178,7 @@ function buildReportHTML() {
   <div class="hdr"><div><h1>${esc(H)} vs ${esc(A)}</h1><div class="sub">${esc([date, match.info.competition, match.info.venue].filter(Boolean).join(' · '))}</div></div>
   <div class="score">${goalTags('Home').length} – ${goalTags('Away').length}</div></div>
   ${kpis ? `<h2>KPIs</h2><table><tr><th>KPI</th><th>Target</th><th>Actual</th><th>Result</th></tr>${kpis}</table>` : ''}
+  ${typeof momentumSVG === 'function' && (momentumSVG('paper', 720) || xgRaceSVG('paper', 720)) ? `<h2>The match</h2><div class="grid" style="grid-template-columns:1fr">${momentumSVG('paper', 720) ? `<div class="card"><h3>Momentum <small>who was on top, from the tags</small></h3>${momentumSVG('paper', 720)}</div>` : ''}${xgRaceSVG('paper', 720) ? `<div class="card"><h3>Expected goals <small>estimate</small></h3>${xgRaceSVG('paper', 720)}<small>${esc(XG_NOTE)}</small></div>` : ''}</div>` : ''}
   <h2>Team statistics</h2>
   <table><tr><th>Code</th><th>1st half</th><th>2nd half</th><th>${esc(H)} total</th>${awayEv.length ? `<th>${esc(A)}</th>` : ''}</tr>${teamRows || '<tr><td colspan="5">No tags</td></tr>'}</table>
   ${phases.length ? `<h2>Phases</h2><table><tr><th>Phase</th><th>Count</th><th>Total time</th><th>Average</th></tr>${phases.map(r => `<tr><td>${esc(r.code)}</td><td>${r.count}</td><td>${fmtTime(r.total)}</td><td>${fmtDur(r.total / r.count)}</td></tr>`).join('')}</table>` : ''}
