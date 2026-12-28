@@ -46,9 +46,26 @@ def cut(im, c, w, h):
     x, y, cw, ch = c
     a = im[max(0, round(y * D)):round((y + ch) * D), max(0, round(x * D)):round((x + cw) * D)]
     return cv2.resize(a, (w, h), interpolation=cv2.INTER_AREA)
+# TQ_LOGO=0.8: the name of the guide at the right of the band smaller (a long one touches a full caption line)
+LOGO = float(os.environ.get('TQ_LOGO', '1')); LX = 1300; refs = {}
+if LOGO < 1:
+    for ch in chs:                        # an empty band for each pixel density: the first picture of a chapter with a title card
+        if ch['ci'] in (0, len(chs) - 1): continue
+        im = cv2.imread(ch['frames'][10]['f']); D = im.shape[1] / W
+        if round(D, 2) in refs: continue
+        r = cv2.resize(im[round(VH * D):round(H * D)], (W, BAND), interpolation=cv2.INTER_AREA)[:, LX:]
+        bg = np.repeat(r[:, :1], r.shape[1], axis=1); mask = cv2.dilate((cv2.absdiff(r, bg).max(axis=2) > 10).astype(np.uint8), np.ones((3, 3), np.uint8))
+        ys, xs = np.where(mask[4:-4]); y0, y1, x0, x1 = ys.min() + 4, ys.max() + 5, xs.min(), xs.max() + 1
+        g = cv2.resize(cv2.subtract(r, bg)[y0:y1, x0:x1], None, fx=LOGO, fy=LOGO, interpolation=cv2.INTER_AREA)
+        refs[round(D, 2)] = (r, bg, mask, g, (y0 + y1 - g.shape[0]) // 2, x1 - g.shape[1])
+def logo(band, D):
+    r, bg, mask, g, y, x = refs[round(D, 2)]; b = band.copy(); a = b[:, LX:]
+    own = (mask > 0) & (cv2.absdiff(a, r).max(axis=2) < 45); a[own] = bg[own]      # the old logo away, the caption stays
+    q = a[y:y + g.shape[0], x:x + g.shape[1]]; q[:] = cv2.add(q, g); return b
 def compose(fr):
     im = load(fr['f']); D = im.shape[1] / W
     band = cv2.resize(im[round(VH * D):round(H * D)], (W, BAND), interpolation=cv2.INTER_AREA)
+    if LOGO < 1: band = logo(band, D)
     m = fr.get('m', 'main')
     if m == 'main': view = cut(im, fr['c'], W, VH)
     elif m == 'pop': view = cut(load(fr['p']), fr['pc'], W, VH)

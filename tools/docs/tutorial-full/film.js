@@ -103,7 +103,7 @@ const LAYER = ({ H, VH, band, brand }) => {
       }
       // the film's own folder in a dialog (the details of the video): a Windows one
       const dl = document.getElementById('dlg');
-      if (dl && !dl.__film) { dl.__film = true; new MutationObserver(() => { const w = document.createTreeWalker(dl, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) if (/^\s*\/tmp\//.test(n.data)) n.data = 'D:\\Matches\\' + n.data.trim().split('/').pop(); }).observe(dl, { childList: true, subtree: true }); }
+      if (dl && !dl.__film) { dl.__film = true; new MutationObserver(() => { const w = document.createTreeWalker(dl, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) if (/^\s*\/tmp\//.test(n.data) && !/mjpeg/.test(n.data)) n.data = 'D:\\Matches\\' + n.data.trim().split('/').pop(); }).observe(dl, { childList: true, subtree: true }); }
     });
     await fixSys();
     page.on('load', () => { layer().then(fixSys).catch(() => {}); });   // the page reloaded (a chapter does that on purpose)

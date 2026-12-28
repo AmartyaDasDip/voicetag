@@ -18,7 +18,7 @@ async function open(c) {
     window.annKick = () => {}; window.pickRefresh = () => {}; window.pickWanted = () => false; window.__film = true;
     // only the film's own mouse counts (the desktop's pointer sends moves of its own)
     window.addEventListener('mousemove', e => { const k = document.getElementById('scCur'); if (k && Math.hypot(parseFloat(k.style.left) - e.clientX, parseFloat(k.style.top) - e.clientY) > 5) e.stopImmediatePropagation(); }, true); await document.fonts.ready; renderAll();
-    const st = document.createElement('style'); st.textContent = `body.showmode #videoWrap{bottom:120px!important} #toast{visibility:hidden!important} body.filmclean #annBar,body.filmclean #annInfo,body.filmclean #trackBar,body.filmclean #showDock{opacity:0!important;transition:none!important}
+    const st = document.createElement('style'); st.textContent = `body.showmode #videoWrap{bottom:120px!important} #trackBar{display:none!important} #toast{visibility:hidden!important} body.filmclean #annBar,body.filmclean #annInfo,body.filmclean #trackBar,body.filmclean #showDock{opacity:0!important;transition:none!important}
       #edName{position:fixed;z-index:2147483600;display:none;pointer-events:none;align-items:stretch;font-family:'TQ Barlow Condensed',sans-serif;filter:drop-shadow(0 4px 12px rgba(0,0,0,.55))}
       #edName i{font-style:normal;font-size:23px;background:#e9f1f9;color:#111;padding:5px 11px;border-left:6px solid #ffd23b;display:flex;align-items:center} #edName b{font-size:25px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#fff;background:rgba(9,14,21,.93);padding:5px 16px 5px 13px}`;
     document.head.appendChild(st); const d = document.createElement('div'); d.id = 'edName'; document.body.appendChild(d);
