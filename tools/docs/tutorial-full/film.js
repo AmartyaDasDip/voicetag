@@ -16,6 +16,9 @@ const W = 1600, H = 1000, BAND = 120, VH = H - BAND, FPS = 25, DPR = 2, CARD_SEC
 const SDIR = process.env.TQ_SCRIPT_DIR ? path.resolve(process.env.TQ_SCRIPT_DIR) : __dirname;
 const CHAPTERS = require(path.join(SDIR, 'script.js'));
 const { spoken } = require(path.join(SDIR, 'common.js'));
+const BRAND = CHAPTERS.brand || 'THE COMPLETE GUIDE · 4.4';
+// TQ_DRAFT=10: only every 10th picture is drawn – a quick look at a whole chapter
+const DRAFT = Number(process.env.TQ_DRAFT) || 1;
 const lid = (ci, li) => `c${String(ci).padStart(2, '0')}_${String(li).padStart(3, '0')}`;
 
 const mode = process.argv[2];
@@ -35,7 +38,7 @@ const { launch, makeProject } = require(path.join(REPO, 'tests', 'e2e', 'harness
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
 // the film's own layer in a page: cursor, click ring, key cap, highlight (and in the main window the band and cards)
-const LAYER = ({ H, VH, band }) => {
+const LAYER = ({ H, VH, band, brand }) => {
   const st = document.createElement('style');
   st.textContent = `${band ? `html,body{height:${VH}px!important} #board.full{bottom:${H - VH}px!important}
     #scBand{position:fixed;left:0;right:0;top:${VH}px;height:${H - VH}px;z-index:2147483646;background:linear-gradient(#0b0f14,#06090d);border-top:2px solid #1f2a36;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;box-sizing:border-box}
@@ -59,7 +62,7 @@ const LAYER = ({ H, VH, band }) => {
   document.head.appendChild(st);
   if (band) {
     const b = document.createElement('div'); b.id = 'scBand';
-    b.innerHTML = '<div id="scTag"></div><div id="scEn"></div><div id="scLogo">TACTIQ <span>ANALYST</span><br>THE COMPLETE GUIDE · 4.4</div>'; document.body.appendChild(b);
+    b.innerHTML = '<div id="scTag"></div><div id="scEn"></div><div id="scLogo">TACTIQ <span>ANALYST</span><br>' + brand + '</div>'; document.body.appendChild(b);
     const c = document.createElement('div'); c.id = 'scCard'; document.body.appendChild(c);
   }
   const cur = document.createElement('div'); cur.id = 'scCur';
@@ -84,7 +87,7 @@ const LAYER = ({ H, VH, band }) => {
     await page.setViewportSize({ width: W, height: H });
     cdpMain = await dpr(page, W, H);
     await h.waitFor(() => !document.querySelector('#dash').classList.contains('hidden'), 60000);
-    const layer = async () => { await ev(LAYER, { H, VH, band: true }); await ev(async () => { for (const f of ["600 27px 'TQ Barlow'", "700 20px 'TQ Barlow Condensed'", "400 13px 'TQ Michroma'", "700 20px 'TQ Barlow'", "500 16px 'TQ Barlow'"]) await document.fonts.load(f); }); };
+    const layer = async () => { await ev(LAYER, { H, VH, band: true, brand: BRAND }); await ev(async () => { for (const f of ["600 27px 'TQ Barlow'", "700 20px 'TQ Barlow Condensed'", "400 13px 'TQ Michroma'", "700 20px 'TQ Barlow'", "500 16px 'TQ Barlow'"]) await document.fonts.load(f); }); };
     await layer();
     // the film's computer is Linux: the start screen would say "Windows 6.18…" (its kernel number); like the Windows
     // paths in the guide, it says Windows 11 instead (memory and threads stay the real ones)
@@ -123,7 +126,15 @@ const LAYER = ({ H, VH, band }) => {
     // real time (live recording parts): every picture stays as long as it really took, so clocks run right
     let RT = false, rtAt = 0, cardOn = false, pendingCrop = null;
     const push = (n = 1) => { if (!RT) return push0(n); const now = Date.now(); const k = Math.max(1, Math.round((now - rtAt) / 40)); rtAt += k * 40; push0(k); };
-    const snap = async () => { await shot(); push(); };
+    // clock(true): the app's own clock goes on 1/25 s a picture (what comes in while the video stands still – the show, title
+    // cards – moves smoothly however long a picture takes); only the graphics' clock, the video is not touched
+    let VC = false, dn = 0;
+    const snap = async () => {
+      if (VC) await ev(() => { window.__vt += 40; if (typeof paintAnnotations === 'function' && Show.on) paintAnnotations(); return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); });
+      if (DRAFT > 1 && last && dn++ % DRAFT) { push(); return; }
+      if (!VC && ctx.paint) await ev(() => { if (window.__film && (Ann.on || Show.on) && !STOP.cur && !Ann.exporting) paintAnnotations(); });
+      await shot(); push();
+    };
     const rtHold = async sec => { const end = Date.now() + sec * 1000; while (Date.now() < end) { await shot(); push(); } };
     let cx = 800, cy = 440, pcx = 800, pcy = 440;
     const curAt = (pg, x, y) => pg.evaluate(([x, y]) => { const c = document.getElementById('scCur'); c.style.left = x + 'px'; c.style.top = y + 'px'; }, [x, y]);
@@ -134,6 +145,13 @@ const LAYER = ({ H, VH, band }) => {
       // real time on / off (the pictures follow the clock: a recording's REC time, the live clock)
       async realtime(on) { if (on && !RT) { RT = true; rtAt = Date.now(); } else if (!on) RT = false; },
       get rt() { return RT; },
+      async clock(on) {
+        VC = on; await ev(on => {
+          if (!window.__realNow) { const p = performance.now.bind(performance), st = window.setTimeout.bind(window); window.__realNow = p; performance.now = () => window.__vt != null ? window.__vt : p(); window.setTimeout = (f, ms, ...a) => st(f, window.__vt != null && ms >= 300 && ms < 1500 ? ms * 8 : ms, ...a); }
+          window.__vt = on ? window.__realNow() : null;
+        }, on);
+      },
+      view5: () => crop.slice(), paint: true, draft: DRAFT, rep: () => push(), snapNow: async () => { await shot(); push(); },
       // the pixel density of the pictures (1 = faster pictures, for real-time parts)
       async setDpr(d) { if (d === curDpr) return; curDpr = d; cdpMain = await dpr(page, W, H, d); await wait(500); last = null; },
       frames: () => film.frames.length,
@@ -151,7 +169,7 @@ const LAYER = ({ H, VH, band }) => {
       async box(sel, pg) { return (pg || page).evaluate(s => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? [r.left, r.top, r.width, r.height] : null; }, sel); },
       setView(v) { view = v; bandDirty = true; },
       get view() { return view; },
-      async hold(n) { if (RT) return rtHold(n / FPS); await shot(); push(n); },
+      async hold(n) { if (RT) return rtHold(n / FPS); if (!VC) await ev(() => { if (window.__film && (Ann.on || Show.on) && !STOP.cur) paintAnnotations(); }); if (VC) { for (let i = 0; i < n; i++) await snap(); return; } await shot(); push(n); },
       async snap() { await snap(); },
       // ---- the mouse in the main window
       async move(x, y, n) {
@@ -199,11 +217,13 @@ const LAYER = ({ H, VH, band }) => {
       seek: t => ev(t => new Promise(r => { video.pause(); if (Math.abs(video.currentTime - t) < 1e-4) return r(); const f = () => { video.removeEventListener('seeked', f); r(); }; video.addEventListener('seeked', f); video.currentTime = t; setTimeout(r, 5000); }), t),
       // the video plays, frame by frame: the graphics with their animation (as in a saved video), the 3D / 2D, the
       // tracking marks and the code window's timers follow it
-      async play(sec, o = {}) {
+      async play(sec, opts = {}) {
+        const { each, ...o } = opts;   // each(share): called before every picture
         if (o.from != null) { await ctx.seek(o.from); await wait(150); }
         const t0 = await ev(() => video.currentTime), n = Math.round(sec * FPS);
         await ev(o => { if (o.ann !== false && typeof Ann !== 'undefined') { annSetTool && Ann.on && annSetTool(null); Ann.exporting = { film: true }; $('#annBar').classList.add('dim'); $('#annInfo').classList.add('dim'); } if (o.v3) V3.exporting = true; }, o);
         for (let i = 1; i <= n; i++) {
+          if (DRAFT > 1 && i % DRAFT && i < n) { push(); continue; }
           await ev(async ([t, o]) => {
             await new Promise(r => { const f = () => { video.removeEventListener('seeked', f); r(); }; video.addEventListener('seeked', f); video.currentTime = t; setTimeout(r, 4000); });
             if (o.ann !== false) paintAnnotations();
@@ -214,7 +234,8 @@ const LAYER = ({ H, VH, band }) => {
             await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
           }, [t0 + i / FPS, o]);
           if (o.cw && ctx.pop) await wait(25);
-          await snap();
+          if (each) await each(i / n);
+          if (DRAFT > 1) { await shot(); push(); } else await snap();
         }
         await ev(o => { if (typeof Ann !== 'undefined') { Ann.exporting = null; $('#annBar').classList.remove('dim'); $('#annInfo').classList.remove('dim'); paintAnnotations(); } if (o.v3) V3.exporting = false; }, o);
       },
@@ -259,7 +280,7 @@ const LAYER = ({ H, VH, band }) => {
       film = { ci, title: C.title, frames: [], lines: [] };
       view = 'main'; crop = CROPS.full.slice(); last = null; bandDirty = true; RT = false;
       if ((C.dpr || DPR) !== curDpr) await ctx.setDpr(C.dpr || DPR);
-      try { if (C.before) await C.before(ctx); } catch (e) { log('  ! before: ' + (e.stack || e.message).split('\n').slice(0, 3).join(' | ')); }
+      try { if (C.before) await C.before(ctx); } catch (e) { log('  ! before: ' + (e.stack || e.message).split('\n').slice(0, 3).map(x => x.slice(0, 160)).join(' | ')); }
       await ev(([n, t]) => { if (!$('#scTag')) return; $('#scTag').innerHTML = n ? `<b>${n}</b>${t}` : ''; $('#scEn').textContent = ''; }, [ci && ci < CHAPTERS.length - 1 ? 'CHAPTER ' + ci : '', C.tag || C.title]);
       for (let li = 0; li < C.lines.length; li++) {
         const l = C.lines[li], id = lid(ci, li), d = DUR[id]; if (d == null) throw new Error('no voice for ' + id);
@@ -275,7 +296,7 @@ const LAYER = ({ H, VH, band }) => {
         await ev(([en, n, t]) => { if (!$('#scEn')) return; $('#scEn').innerHTML = en; $('#scTag').innerHTML = n ? `<b>${n}</b>${t}` : ''; }, [l.cap || l.en, ci && ci < CHAPTERS.length - 1 ? 'CHAPTER ' + ci : '', C.tag || C.title]); bandDirty = true;
         const f0 = film.frames.length; film.lines.push({ id, f: f0, d, en: (l.cap || l.en).replace(/<br>/g, ' ') });
         log(' ', id, l.en.slice(0, 70));
-        try { if (l.act) await l.act(ctx); } catch (e) { log('  ! ' + id + ': ' + (e.stack || e.message).split('\n').slice(0, 3).join(' | ')); }
+        try { if (l.act) await l.act(ctx); } catch (e) { log('  ! ' + id + ': ' + (e.stack || e.message).split('\n').slice(0, 3).map(x => x.slice(0, 160)).join(' | ')); }
         const need = Math.ceil((d + (l.gap == null ? GAP : l.gap)) * FPS) - (film.frames.length - f0); if (need > 0) await ctx.hold(need);
         if (film.frames.length - f0 > Math.ceil((d + 2.5) * FPS)) log('  (long: ' + ((film.frames.length - f0) / FPS).toFixed(1) + ' s for ' + d.toFixed(1) + ' s of voice)');
         if (ownCard) { await ctx.cardOff(); view = keepView; bandDirty = true; }
