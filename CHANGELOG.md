@@ -1,14 +1,24 @@
 # TACTIQ ANALYST – changelog
 
-## 5.0.0 – the show, broadcast graphics that move, matrix, expected goals, teams told apart
+## 5.0.0 – the show, moments found by the app, broadcast graphics that move, matrix, expected goals, teams told apart
 
 **🎤 Show mode**
 - 🎤 (under the video) or 🎤 Present (Playlist tab): the picture over the whole screen with a dock of tools, like the
   touch screen of a TV studio. One click on a player puts his graphic there at once, with its entrance; it follows him
   when the video goes on and leaves after 3 / 6 / 12 s or when cleared. The player under the mouse lights up. Tools: ring,
-  spotlight, name, card, link, trail, arrow, pen, circle, area, shape, units, marking, offside, closer, laser, hand;
+  spotlight, name, card, link, trail, arrow, pen, circle, area, shape, units, marking, offside, closer (the picture zooms in on a player; you go on drawing on it), 🪄 auto, laser, hand;
   colours, speed, clip by clip, keys for everything. With a playlist each clip can wait at its end. What is made in the
   show is not part of the project until you say so when you leave.
+
+**🪄 What stands out**
+- The app looks at where the players stand and says what it sees: a free man (between the lines), more attackers than
+  defenders round the ball, a run in behind, one against one on the wing, a gap between the lines, a high line, a stretched
+  block, a press – with the distances in metres. 🪄 in the ✨ palette lists what stands out at this moment, one click draws it
+  with a ⏸ freeze and a caption; W in the show brings the strongest in at once.
+- Matrix tab → 🪄 Moments goes through the whole tracked video (7:39 minutes in 0.3 s) and lists these moments as clips: play
+  them, send them to the playlist, save them, or draw the graphics on all of them. Stoppages are left out (a foul until its
+  free kick, the ball lying still or out, everybody walking). It needs tracking and a pitch calibration, and it only knows the
+  players in the picture: it proposes, the analyst decides.
 
 **Graphics**
 - ◎ Rings drawn anew in eleven designs (Pro, Twin, Chip, Arcs, Target, Dash, Radar, Direction, Sonar, Classic, Disc) after
@@ -65,7 +75,7 @@
 - A graphic made on a paused picture could stay invisible until the video went on (its beginning was rounded up past the
   picture) – about every second time after the video had been playing.
 - Surnames keep their particles (van Dijk, Mac Allister). Dark scroll bars.
-- Tests: t28 (37 checks), t29 (23), t30 (45), t31 (37) – 17 files, 509 checks in all.
+- Tests: t28 (37 checks), t29 (23), t30 (45), t31 (37), t32 (22) – 18 files, 531 checks in all.
 
 ## 4.4.7 – a broadcast player ring, the spotlight from the grass to the top
 - ◎ The default ring (halo) is now a broadcast player ring: a broad glassy band of the colour, clearer inwards and full at its bright outer edge, a fine inner line, a faint disc inside, a soft glow, short ticks turning slowly outside. Same entrance as 4.4.6.

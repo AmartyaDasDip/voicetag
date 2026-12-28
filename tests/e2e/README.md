@@ -22,6 +22,7 @@ They were lost once with a workspace change (t01–t14), so they now live in the
 | t29_v50stops | 23 | 5.0 ⏸ freeze and 🐌 slow motion while playing, in 🎬 and in exported clips; title cards, sweeps and the opening title in the video and in 🎤 Present |
 | t30_v50graphics | 45 | 5.0 every graphic with every option at every moment of its life (about 1,200 pictures), players in front (also those nobody follows), the palette's pages, pen, 2D, 3D, saving; the 🎤 show |
 | t31_v50stats | 37 | 5.0 matrix, sequences, momentum, xG, match and player report; kits measured against the grass, tracks cut at a change of kit, who is who |
+| t32_v50moments | 22 | 5.0 🪄 what stands out: each situation from a made-up scene in metres, stoppages, the list of a video and its clips, drawing with one click and one undo, the palette and the show |
 
 ## Setup
 

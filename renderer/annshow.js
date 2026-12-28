@@ -477,7 +477,7 @@ function apUnitsP(S) {
     });
   });
   U.forEach(l => { if (l.ps.length > 1) apHitGround(S, l.ps.map(o => o.m), true); l.ps.forEach(o => apHitGround(S, apShapePts(o.m, 1.1, 'circle', 0, 12))); });
-  if (annOpt(a, 'name') !== false && annIn(a, t, 0.3, 0.9) > 0) { const last = U[U.length - 1].d - U[0].d, top = ps.map(o => apScreen(S, o.m)).filter(Boolean); if (top.length) { const x = top.reduce((s, q) => s + q[0], 0) / top.length, y = Math.min(...top.map(q => q[1])) - S.fs * 4.2; S.ctx.save(); S.ctx.globalAlpha *= annIn(a, t, 0.3, 0.9); apHitRect(S, apPill(S, x, Math.max(S.fs * 1.2, y), a.text || `${teamName(a.team)} ${ps.length >= 9 ? U.map(l => l.ps.length).join('-') : ''} · ${Math.round(last)} m first to last line`)); S.ctx.restore(); } }
+  if (annOpt(a, 'name') !== false && annIn(a, t, 0.3, 0.9) > 0) { const last = U[U.length - 1].d - U[0].d, top = ps.map(o => apScreen(S, o.m)).filter(Boolean); if (top.length) { const x = top.reduce((s, q) => s + q[0], 0) / top.length, y = Math.min(...top.map(q => q[1])) - S.fs * 4.2; S.ctx.save(); S.ctx.globalAlpha *= annIn(a, t, 0.3, 0.9); apHitRect(S, apPill(S, x, Math.max(S.fs * 1.2, y), a.text || `${teamName(a.team)}${ps.length >= 9 ? ' ' + U.map(l => l.ps.length).join('-') : ''} · ${Math.round(last)} m first to last line`)); S.ctx.restore(); } }
 }
 
 /* ---------------------------------------------------------------- 📦 packing: who a pass takes out */

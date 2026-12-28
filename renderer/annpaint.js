@@ -811,7 +811,7 @@ function apCaptionP(S) {
   ctx.save();
   ctx.font = `700 ${f1}px ${AR_FONT_COND}`; const w1 = ctx.measureText(l1.toUpperCase()).width + pad * 2;
   ctx.font = `600 ${f2}px ${AR_FONT_COND}`; const w2 = l2 ? ctx.measureText(l2.toUpperCase()).width + pad * 1.6 : 0;
-  const x = W * 0.045, y = H * 0.8, h1 = f1 * 1.35, h2 = l2 ? f2 * 1.5 : 0;
+  const h1 = f1 * 1.35, h2 = l2 ? f2 * 1.5 : 0, x = W * 0.045, y = Math.min(H * 0.8, H - h1 - h2 - H * 0.03 - (typeof showDockH === 'function' ? showDockH(H) : 0));   // in the 🎤 show above the dock
   // the accent bar sits under the end of the title bar (as on TV), moved left when it is the longer one
   const x2 = x + Math.max(f1 * 0.6, w1 - w2);
   // it slides open from the left: the title bar first, then the accent bar under it

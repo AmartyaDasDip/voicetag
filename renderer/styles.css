@@ -291,6 +291,7 @@ button.chip.cutchip { border-color: #8e44ad; }
 #annBar .atitle{font-size:11px;font-weight:700;color:#ffd23b;text-align:center;letter-spacing:.3px;cursor:move;user-select:none;padding:2px 0}
 #annBar .atitle{position:relative}
 #annBar #annClose{position:absolute;right:0;top:-2px;padding:0 6px;font-size:11px;line-height:18px;border-color:transparent;background:transparent;color:var(--muted)}#annBar #annClose:hover{color:#fff;background:rgba(255,255,255,.12)}
+#annBar #annAuto{position:absolute;left:0;top:-3px;padding:0 5px;font-size:13px;line-height:19px;border-color:transparent;background:transparent}#annBar #annAuto:hover{background:rgba(255,210,59,.18)}
 #annBar .apages{display:grid;grid-template-columns:1fr 1fr;gap:3px}
 #annBar .apages button{padding:3px 2px;font-size:11px;border-radius:7px;color:var(--muted);background:transparent;border-color:rgba(255,255,255,.1)}
 #annBar .apages button.on{color:#ffd23b;border-color:rgba(255,210,59,.7);background:rgba(255,210,59,.1)}
@@ -480,3 +481,9 @@ body.showidle #showDock,body.showhide #showDock:not(:hover){opacity:0;transform:
 #showDock .scols{display:flex;gap:6px;margin:0 6px}#showDock .scols b{width:22px;height:22px;border-radius:50%;cursor:pointer;border:2px solid rgba(0,0,0,.4);box-shadow:0 0 0 1px rgba(255,255,255,.18)}#showDock .scols b.on{box-shadow:0 0 0 3px #fff}
 body.showmode #plBanner{left:28px;right:auto;top:24px;bottom:auto;transform:none;font-size:18px;padding:9px 16px;border-radius:8px}
 body.showmode #toast{top:24px}
+/* 5.0: 🪄 what stands out */
+.mmcards{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}
+.mmcard{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.025)}
+.mmcard .i{font-size:19px;width:26px;text-align:center}.mmcard .t{flex:1;min-width:0;line-height:1.35}.mmcard .t>i{font-style:normal;font-weight:600;font-size:12px;margin-left:8px}
+.mmh{margin:12px 0 4px}.mmprog{height:5px;border-radius:3px;background:rgba(255,255,255,.09);overflow:hidden;margin:8px 0}.mmprog i{display:block;height:100%;width:0;background:var(--accent,#3ea6ff);transition:width .12s}
+#tab-matrix .toolbar label input[type=number]{width:52px}

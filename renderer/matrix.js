@@ -85,10 +85,10 @@ function mxPresets() {
 /* ---------------------------------------------------------------- the tab */
 function mxRender() {
   const el = $('#tab-matrix'); if (!el) return; const scr = el.querySelector('.mxwrap'), keep = scr ? [scr.scrollLeft, scr.scrollTop] : null;
-  if (!events.length) { el.innerHTML = '<p class="muted">Tag the match first – then this table shows any two things against each other, and every number plays its clips.</p>'; return; }
+  if (!events.length && MX.view !== 'mom') { el.innerHTML = '<p class="muted">Tag the match first – then this table shows any two things against each other, and every number plays its clips.</p><p><button class="small" data-mxv="mom">🪄 Moments</button> <span class="muted small">works without tags: found from the tracking</span></p>'; return; }
   const opt = (v, n, cur) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(n)}</option>`, used = config.codes.filter(c => events.some(e => e.codeId === c.id));
-  const head = `<div class="mxsw"><button class="small ${MX.view === 'matrix' ? 'on' : ''}" data-mxv="matrix">▦ Matrix</button><button class="small ${MX.view === 'seq' ? 'on' : ''}" data-mxv="seq">🔎 Sequences</button><span class="grow"></span><button class="small" id="mxWide" title="Wider / narrower side panel">⇔</button></div>`;
-  el.innerHTML = head + (MX.view === 'seq' ? mxSeqHTML(opt, used) : mxMatrixHTML(opt, used)) + mxListHTML();
+  const head = `<div class="mxsw"><button class="small ${MX.view === 'matrix' ? 'on' : ''}" data-mxv="matrix">▦ Matrix</button><button class="small ${MX.view === 'seq' ? 'on' : ''}" data-mxv="seq">🔎 Sequences</button><button class="small ${MX.view === 'mom' ? 'on' : ''}" data-mxv="mom" title="The app finds moments by itself, from where the players stand">🪄 Moments</button><span class="grow"></span><button class="small" id="mxWide" title="Wider / narrower side panel">⇔</button></div>`;
+  el.innerHTML = head + (MX.view === 'mom' ? mmHTML() : MX.view === 'seq' ? mxSeqHTML(opt, used) : mxMatrixHTML(opt, used)) + mxListHTML();
   const s2 = el.querySelector('.mxwrap'); if (s2 && keep) { s2.scrollLeft = keep[0]; s2.scrollTop = keep[1]; }
 }
 function mxMatrixHTML(opt, used) {
@@ -118,14 +118,14 @@ function mxSeqHTML(opt, used) {
 // the clips of the cells chosen (or of the sequence)
 function mxListHTML() {
   if (MX.view === 'seq') { MX.list = MX.res && MX.steps.every(s => s.code) ? mxSeqItems(MX.res, MX.steps, MX.not) : []; MX.title = MX.steps.map(s => (codeById(s.code) || {}).name || '?').join(' → ') + (MX.not ? ' – not followed' : ''); }
-  else {
+  else if (MX.view !== 'mom') {   // the 🪄 moments bring their own list (moments.js)
     const T = MX.T, seen = new Map(), names = []; MX.sel.forEach(k => { const [r, c] = k.split('\u0001'), rr = T.rows.find(x => x.k === r), cc = T.cols.find(x => x.k === c); if ((r !== '*' && !rr) || (c !== '*' && !cc)) { MX.sel.delete(k); return; } (r === '*' && c === '*' ? T.rows.flatMap(x => x.list) : r === '*' ? cc.list : c === '*' ? rr.list : T.cell(rr, cc)).forEach(e => seen.set(e.id, e)); names.push([rr && rr.n, cc && cc.n].filter(Boolean).join(' · ') || 'All'); });
     MX.list = [...seen.values()].sort((a, b) => a.start - b.start); MX.title = names.slice(0, 3).join(', ') + (names.length > 3 ? ' …' : '');
   }
-  const L = MX.list; if (!L.length) return MX.view === 'seq' ? '' : '<p class="muted small">Click a number: its clips are listed here and you can play them. Ctrl+click adds more cells; the names of rows and columns work too.</p>';
+  const L = MX.list; if (!L.length) return MX.view !== 'matrix' ? '' : '<p class="muted small">Click a number: its clips are listed here and you can play them. Ctrl+click adds more cells; the names of rows and columns work too.</p>';
   return `<div class="mxlist"><div class="toolbar"><b>${esc(MX.title)}</b> <span class="muted small">${L.length} clip${L.length > 1 ? 's' : ''} · ${fmtTime(L.reduce((s, e) => s + e.end - e.start, 0))}</span></div>
     <div class="toolbar"><button class="primary" id="mxPlay">▶ Play</button><button id="mxPick" title="Put these clips in the Playlist tab – to sort out, to export as a video">➜ Playlist</button><button id="mxSave" title="Keep them as saved clips of the project">✂ Save as clips</button></div>
-    <div class="mxclips">${L.slice(0, 300).map((e, i) => `<div class="mxclip" data-mxg="${i}"><span class="tlink">${esc(matchClock(e.t) || fmtTime(e.start))}</span><span class="dot" style="background:${esc((VOC.codesById[e.codeId] || {}).color || '#8b97a5')}"></span><span class="t">${esc(clipName(e))}${e.note ? ' 📝' : ''}</span><span class="muted small">${fmtDur(e.end - e.start)}</span></div>`).join('')}${L.length > 300 ? `<p class="muted small">… and ${L.length - 300} more</p>` : ''}</div></div>`;
+    <div class="mxclips">${L.slice(0, 300).map((e, i) => `<div class="mxclip" data-mxg="${i}"><span class="tlink">${esc(matchClock(e.t) || fmtTime(e.start))}</span><span class="dot" style="background:${esc(MX.view === 'mom' ? teamColor(e.team) : (VOC.codesById[e.codeId] || {}).color || '#8b97a5')}"></span><span class="t">${MX.view === 'mom' ? `${esc(e.code)} <span class="muted small">${esc(e.note)}</span>` : esc(clipName(e)) + (e.note ? ' 📝' : '')}</span><span class="muted small">${fmtDur(e.end - e.start)}</span></div>`).join('')}${L.length > 300 ? `<p class="muted small">… and ${L.length - 300} more</p>` : ''}</div></div>`;
 }
 // clips handed to the playlist: they stay there until others are chosen
 function mxPick() { PL.pick = MX.list.map(e => e.type === 'seq' ? e : e.id); PL.pickName = MX.title; PL.excluded.clear(); const r = document.querySelector('input[name=plSrc][value=pick]'); if (r) r.checked = true; mxPickCount(); $('[data-tab=playlist]').click(); renderPlaylist(); }

@@ -69,7 +69,9 @@ async function launch() {
   };
   return h;
 }
-const step = async (name, fn) => { const t = Date.now(); try { await fn(); } catch (e) { check(name + ' (crashed)', false, e.stack || e.message); } note('time ' + name, ((Date.now() - t) / 1000).toFixed(1) + ' s'); };
+// SMOKE_SKIP: steps to leave out in a quick local run, e.g. SMOKE_SKIP='voice|ai|3d|board'
+const SKIP = process.env.SMOKE_SKIP ? new RegExp(process.env.SMOKE_SKIP) : null;
+const step = async (name, fn) => { if (SKIP && SKIP.test(name)) return; const t = Date.now(); try { await fn(); } catch (e) { check(name + ' (crashed)', false, e.stack || e.message); } note('time ' + name, ((Date.now() - t) / 1000).toFixed(1) + ' s'); };
 
 (async () => {
   makeMedia();
@@ -225,6 +227,23 @@ const step = async (name, fn) => { const t = Date.now(); try { await fn(); } cat
       check('no temporary annotation layers left', !fs.readdirSync(os.tmpdir()).some(x => /^tactiq-ann-/.test(x)));
       await h.ev(() => { PL.excluded = new Set(); renderPlaylist(); });
     }
+  });
+  await step('TV look (5.0)', async () => {
+    // two saved clips as one video: opening title, title cards, a ⏸ stop with a scoreboard; then the matrix and the show
+    const want = await h.ev(() => {
+      window.__was = { anns: TR.anns, clips, src: document.querySelector('input[name=plSrc]:checked') }; video.pause();
+      TR.anns = [{ id: 'sm1', type: 'stop', t0: 3, t1: 3.2, hold: 2, tracks: [], text: '', color: '#ffd23b' }, { id: 'sm2', type: 'score', t0: 0, t1: video.duration, tracks: [], text: '1-0', color: '#ffd23b' }];
+      const c = (name, s, e) => ({ id: name, name, start: s, end: e, team: 'Home', playerId: '', num: '', pname: '', pos: '', eventId: '', desc: '' }); clips = [c('One', 2, 4), c('Two', 6, 8)];
+      const r = document.querySelector('input[name=plSrc][value=clips]'); r.checked = true; ['#plTitle', '#plIntro', '#plAnn'].forEach(q => { document.querySelector(q).checked = true; }); PL.excluded = new Set(); document.querySelector('[data-tab=playlist]').click(); renderPlaylist();
+      const o = cardOpts(); return Math.max(3.4, o.dur) + 2 * o.dur + 6;
+    });
+    const f = path.join(OUT, 'tv-look.mp4'); await h.save(f); await page.click('#plExportOne');
+    await h.waitFor(() => document.querySelector('#plProgress').classList.contains('hidden') && !document.querySelector('#plExportOne').disabled, 300000);
+    const d = fs.existsSync(f) ? probe(f) : 0; check('video with opening title, title cards and a freeze (5.0)', Math.abs(d - want) < 0.6, JSON.stringify({ d, want }));
+    await h.ev(() => { const w = window.__was; TR.anns = w.anns; clips = w.clips; if (w.src) w.src.checked = true; ['#plTitle', '#plIntro'].forEach(q => { document.querySelector(q).checked = false; }); renderPlaylist(); });
+    await page.click('[data-tab=matrix]'); await h.wait(400); check('matrix counts the tags (5.0)', await h.ev(() => document.querySelectorAll('#tab-matrix td').length > 3));
+    await h.ev(() => showOpen({ noFull: true })); await h.wait(500); const sh = await h.ev(() => { const v = document.querySelector('#videoWrap').getBoundingClientRect(), d = document.querySelector('#showDock').getBoundingClientRect(); return { full: v.width >= innerWidth - 2 && v.height >= innerHeight - 2, dock: d.width > 300 && d.bottom <= innerHeight + 1 && d.left >= 0 && d.right <= innerWidth + 1 }; });
+    check('the show fills the window, its dock is all there (5.0)', sh.full && sh.dock, JSON.stringify(sh)); await h.shot('06-show'); await h.ev(() => showClose()); await h.wait(400);
   });
   await step('tactic board (4.0)', async () => {
     // from a moment of the video into the board (3D engine), a second step, the board as an MP4, back to the video

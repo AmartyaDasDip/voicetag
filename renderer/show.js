@@ -10,7 +10,7 @@ const Show = { on: false, tool: 'ring', stay: 6, wait: true, laser: [], idle: 0,
 const SHOW_TOOLS = [
   ['ring', '◎', 'Ring', '1'], ['spot', '🔦', 'Spotlight', '2'], ['label', '🏷', 'Name', '3'], ['card', '🪪', 'Card', '4'], ['link', '🔗', 'Link', '5'], ['trail', '💫', 'Trail', ''],
   null, ['arrow', '↗', 'Arrow', '6'], ['pen', '✏', 'Pen', '7'], ['zone:ellipse', '○', 'Circle', '8'], ['zone:rect', '▭', 'Area', ''],
-  null, ['shape', '⬟', 'Shape', '9'], ['units', '☰', 'Units', ''], ['marking', '🤝', 'Marking', ''], ['offside', '⇥', 'Offside', ''], ['zoom', '🔍', 'Closer', '0'],
+  null, ['shape', '⬟', 'Shape', '9'], ['units', '☰', 'Units', ''], ['marking', '🤝', 'Marking', ''], ['offside', '⇥', 'Offside', ''], ['zoom', '🔍', 'Closer', '0'], ['auto', '🪄', 'Auto', 'W'],
   null, ['laser', '🔴', 'Laser', 'L'], ['hand', '👆', 'Hand', '`']
 ];
 const SHOW_COLS = ['#ffd23b', '#ffffff', '#ff4757', '#2f9bff', '#2ee58a', '#ff8c1a'];
@@ -33,6 +33,8 @@ function showTick() {
   if (!Show.on) return; const c = PL.active && PL.queue[PL.idx], a = c ? c.start : 0, b = c ? c.end : video.duration || 1, s = $('#showSeek'); if (s && document.activeElement !== s) s.value = String(Math.round(clamp((video.currentTime - a) / Math.max(0.1, b - a), 0, 1) * 1000));
   const t = $('#showTime'); if (t) t.textContent = matchClock(video.currentTime) || fmtTime(video.currentTime); const p = showEl.querySelector('[data-sa=play]'); if (p) p.textContent = PL.hold ? '⏭' : video.paused ? '▶' : '⏸';
 }
+// how much of the picture (H pixels high) the dock covers at the bottom: a caption stands above it
+function showDockH(H) { if (!Show.on || Ann.exporting || document.body.classList.contains('showhide')) return 0; const d = showEl.getBoundingClientRect(), v = annView.getBoundingClientRect(); return d.height && v.height ? clamp((v.bottom - d.top) / v.height, 0, 0.4) * H : 0; }
 // the dock goes when the mouse rests while the video plays, and comes back with it
 function showWake() { Show.idle = performance.now(); document.body.classList.remove('showidle'); }
 setInterval(() => { if (Show.on && !video.paused && performance.now() - Show.idle > 2600 && !showEl.matches(':hover')) document.body.classList.add('showidle'); }, 400);
@@ -62,6 +64,7 @@ document.addEventListener('fullscreenchange', () => { if (Show.on && Show.full &
 
 /* ---------------------------------------------------------------- tools */
 function showTool(id) {
+  if (id === 'auto') { mmShow(); return; }   // 🪄 what stands out here comes in at once (moments.js)
   Show.tool = id; Show.laser = []; showLaser(); const paused = video.paused;
   if (id === 'hand' || id === 'laser') { if (Ann.tool) annSetTool(null); } else if (id.startsWith('zone:')) { Ann.tool = null; annSetZoneShape(id.slice(5)); } else if (Ann.tool !== id) annSetTool(id);
   if (!paused && (id === 'laser' || id === 'hand')) video.play().catch(() => {});

@@ -125,6 +125,7 @@ AI engine, and one <b>window</b> (Chromium) that is the whole user interface. Th
   <tr><td><code>renderer/annshow.js</code></td><td>TV graphics (card, scoreboard, stats, line-up, grass text) and units, marking, packing, heat map, trail, pen (5.0)</td></tr>
   <tr><td><code>renderer/annstops.js</code></td><td>⏸ freeze and 🐌 slow motion, the time as somebody watching sees it (5.0)</td></tr>
   <tr><td><code>renderer/show.js</code></td><td>🎤 the show: dock, tools, laser, graphics of the moment (5.0)</td></tr>
+  <tr><td><code>renderer/moments.js</code></td><td>🪄 what stands out: situations found from the places of the players, drawn, listed as clips (5.0)</td></tr>
   <tr><td><code>renderer/annotate3d.js</code></td><td>annotations in the 3D view (3.8: painted ground picture + standing parts)</td></tr>
   <tr><td><code>renderer/view3d.js</code>, <code>stage3d.js</code></td><td>the 3D view (three.js), cameras, replays, 3D video and pictures; the stadium and the figures</td></tr>
   <tr><td><code>renderer/board.js</code></td><td>📋 the tactic board in the 3D stadium (4.0)</td></tr>
@@ -132,7 +133,7 @@ AI engine, and one <b>window</b> (Chromium) that is the whole user interface. Th
 <p>The window's scripts are classic scripts sharing one global scope, loaded in this order: core, app, codewin, codehost,
 draw, match, playlist, analysis, matrix, insight, io, settings, project, livecap, clips, tracking, ai, ball, editor, follow,
 pick, shots, positions, roles, annotate, annrings, annfx, annrender, annstops, annpaint, annanalysis, annshow, cards, show,
-stage3d, annotate3d, view3d, board, chosen. Later files hook into earlier ones through
+moments, stage3d, annotate3d, view3d, board, chosen. Later files hook into earlier ones through
 <code>HOOKS</code> (render, afterTag, tick, key).</p>
 
 <!-- =============================================================== -->
@@ -438,6 +439,27 @@ is home minus away. Own codes get a weight by their name (box, corner, cross, at
 beginning of the first to the end of the last. “It did not happen” lists the first tags without a second.</p>
 
 <!-- =============================================================== -->
+<h1 id="momref2">🪄 What stands out (5.0)</h1>
+<p><code>mmScene(t)</code> gathers the players in metres, the ball, who defends which goal and who has the ball (the possession
+estimate, or the possession phases). <code>mmLook</code> goes through the situations; distances to the goal are measured to its
+middle, <i>depth</i> to the goal line.</p>
+<table class="wrap">
+  <tr><th style="width:24%">Situation</th><th>Rule</th></tr>
+  <tr><td>Free man</td><td>nearest defender ≥ 8 m away (can be set), within 40 m of the goal – or 52 m between back line and midfield in the central 36 m –, not offside, at least three quarters of that circle in the picture</td></tr>
+  <tr><td>Overload</td><td>2 – 5 attackers within 9, 12 or 15 m of the ball, more than defenders, no other defender within 2 m of that circle, not in the own third</td></tr>
+  <tr><td>Run in behind</td><td>≥ 18 km/h towards the goal, from 7 m past to 6 m before the last line but one player, within 50 m of the goal line</td></tr>
+  <tr><td>1 v 1 on the wing</td><td>on the ball, within 15 m of the touchline and 42 m of the goal line, one defender within 8 m, the next ≥ 11.5 m away</td></tr>
+  <tr><td>Gap between the lines</td><td>≥ 15 m (can be set) between back line and midfield (<code>swUnits</code>), an attacker in it</td></tr>
+  <tr><td>High line</td><td>back line ≥ 40 m from its goal, the ball at most 26 m in front of it, the pitch behind it in the picture</td></tr>
+  <tr><td>Stretched block</td><td>≥ 45 m from the last to the first of at least nine outfield players</td></tr>
+  <tr><td>Press</td><td>three or more defenders within 10 m of the ball in the attackers' own third</td></tr>
+</table>
+<p>Every finding has a score from 1 to 100 (how much room, how near the goal …). <code>mmScan</code> looks every half second (every
+second in videos over 25 minutes), joins what goes on, keeps the strongest picture of each and lists those with a score of 40
+or more that last a second. Stoppages are left out: from a tagged foul to its free kick, the ball lying still or out of play, the
+median player slower than 0.45 m/s.</p>
+
+<!-- =============================================================== -->
 <h1 id="v3ref">The 3D view</h1>
 <p>The 3D view is drawn with three.js (WebGL). It uses the same pitch positions as the 2D view, so it needs tracking
 and a calibration. It only draws when something changes (0 frames per second when idle).</p>
@@ -501,7 +523,10 @@ the frame pipeline. 📷 renders a 1920 × 1080 picture.</p>
 <h2 id="local">Local tests</h2>
 <p>Development runs on Linux with Xvfb. Besides the smoke test (<code>node tests/smoke/smoke.js
 node_modules/electron/dist/electron .</code>), the end-to-end tests in <code>tests/e2e</code> drive the app with
-@@TESTS@@</p>
+Playwright: follow (11 checks), AI tracker in the app (8), smoke tracking (4), annotations 3.5 (32), zoom (11), the
+broadcast look (20), zone shapes (28), 3.8 – voice annotations, 3D look and drawing (19), tactic board (27), analysis graphics
+(53), code window (61), live capture (76), team tags and maps (17), faults of the full check (37), stops and title cards (23),
+graphics of 5.0 and the show (45), matrix, xG, reports and kits (37), moments (22). All 531 checks pass on 5.0.0.</p>
 <h2 id="docsbuild">Rebuilding these manuals</h2>
 <pre>xvfb-run -a node tools/docs/shots.js [clip.mp4]       # pictures → docs/src/img
 xvfb-run -a node tools/docs/dump-ref.js               # reference tables → docs/src/ref
@@ -527,7 +552,7 @@ Help tab.</p>
 <h1 id="history">Version history</h1>
 <table class="wrap">
   <tr><th style="width:13%">Version</th><th>What changed</th></tr>
-  <tr><td><b>5.0.0</b></td><td>🎤 show mode; eleven ring designs; ⏸ freeze and 🐌 slow motion; TV graphics (card, scoreboard, match stats, line-up, grass text, trail, pen); units, marking, packing, heat map; animated title cards, sweeps, opening title; Matrix and Sequences; momentum, expected goals, player report; teams told apart by the kit against the grass; cleaner cut-out of the players, also without tracking; full check of the app</td></tr>
+  <tr><td><b>5.0.0</b></td><td>🎤 show mode; 🪄 moments found by the app; eleven ring designs; ⏸ freeze and 🐌 slow motion; TV graphics (card, scoreboard, match stats, line-up, grass text, trail, pen); units, marking, packing, heat map; animated title cards, sweeps, opening title; Matrix and Sequences; momentum, expected goals, player report; teams told apart by the kit against the grass; cleaner cut-out of the players, also without tracking; full check of the app</td></tr>
   <tr><td>4.4.0 – 4.4.7</td><td>live capture: record and tag a live match, instant replay; vision and scan from the eyes; team tags without a player; match clock from the clock on the screen; rings and spotlight as light</td></tr>
   <tr><td>4.3.0</td><td>a Sportscode-style code window, also on a second monitor</td></tr>
   <tr><td>4.2.0</td><td>analysis graphics: scanning, pass options, pressure, cover shadow, space, shot, free kick, grid, timer, ball trail</td></tr>
