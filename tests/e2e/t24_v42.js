@@ -38,7 +38,7 @@ const NEW = ['scan', 'passes', 'pressure', 'cover', 'space', 'shot', 'freekick',
     // screen points of a player (nearest track to a pitch spot) and of a pitch spot
     const player = m => h.ev(m => { const t = video.currentTime; let best = null, bd = 1e9; TR.tracks.forEach(tk => { if (tk.kind !== 'player') return; const p = annPos(tk, t); if (!p || !p.m) return; const d = Math.hypot(p.m[0] - m[0], p.m[1] - m[1]); if (d < bd) { bd = d; best = { tk, p }; } }); const r = annView.getBoundingClientRect(); return best ? { id: best.tk.id, team: best.tk.team, x: r.left + best.p.x * r.width, y: r.top + (best.p.y - 0.012) * r.height } : null; }, m);
     const spot = m => h.ev(m => { const q = annImg(annGeo(video.currentTime), m[0], m[1]), r = annView.getBoundingClientRect(); return q ? { x: r.left + q[0] * r.width, y: r.top + q[1] * r.height } : null; }, m);
-    const tool = async k => { await page.click(`#annBar [data-ann="${k}"]`); await h.wait(150); };
+    const tool = async k => { await h.ev(k => annToolPage(k), k); await page.click(`#annBar [data-ann="${k}"]`); await h.wait(150); };
     const last = () => h.ev(() => { const a = TR.anns[TR.anns.length - 1]; return a ? JSON.parse(JSON.stringify(a)) : null; });
     const nAnn = () => h.ev(() => (TR.anns || []).length);
     const clickAt = async q => { await page.mouse.click(q.x, q.y); await h.wait(250); };

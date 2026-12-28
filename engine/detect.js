@@ -124,7 +124,8 @@ function regionColour(rgb, w, h, box, fy0, fy1, fx0, fx1) {
    (soft weight), and kits are compared by their colour ratios (red : green, blue : green) and by the brightness
    against that grass – the same shirt near and far, in the sun and in the shade.
    → { shirt, shorts: average colours (0–255), f, q: the measures of shirt and shorts } */
-const kitVec = (c, g) => [Math.log((c[0] + 12) / (c[1] + 12)), Math.log((c[2] + 12) / (c[1] + 12)), Math.log((c[0] + c[1] + c[2] + 30) / (g[0] + g[1] + g[2] + 30))];
+// (o keeps very dark colours from jumping about; it goes with the light on the grass, so shade changes nothing)
+const kitVec = (c, g) => { const G = g[0] + g[1] + g[2], o = Math.max(4, G * 0.05); return [Math.log((c[0] + o) / (c[1] + o)), Math.log((c[2] + o) / (c[1] + o)), Math.log((c[0] + c[1] + c[2] + 3 * o) / (G + 3 * o))]; };
 function kitOf(rgb, w, h, box) {
   const [x0, y0, bw, bh] = box, gr = [[], [], []], med = a => { a.sort((p, q) => p - q); return a[a.length >> 1]; };
   const st = Math.max(1, Math.round(bw / 14)), side = [[x0 - bw * 0.9, x0 - bw * 0.25], [x0 + bw * 1.25, x0 + bw * 1.9]];

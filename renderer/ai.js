@@ -109,7 +109,10 @@ async function aiRunPieces(opts) {
     if (!r || !r.ok) return r;
     results.push(r);
   }
-  // one combined result: track ids and camera shots kept apart per piece
+  return aiJoin(results, pieces, opts);
+}
+// one combined result: track ids and camera shots kept apart per piece
+function aiJoin(results, pieces, opts) {
   const first = results[0], m = first.meta;
   // 5.0: every piece has found its own groups A and B: they are matched to the kits of the first piece that has two
   const ref = results.find(r => r.kits && r.kits.length === 2) || results.find(r => r.clusters && r.clusters.length === 2) || first;

@@ -223,8 +223,11 @@ function apRunP(S) {
   const w = 0.75 * (annOpt(a, 'width') || 1);
   apGroundLayer(S, gBounds(vis, 2.5), g => {
     // the part he has run already stays, lighter; the part still to come is a solid arrow
-    if (done > 0) { g.save(); g.globalAlpha *= 0.5; gRibbon(g, vis.slice(0, Math.min(done + 1, vis.length)), w * 0.85, col, { taper: 1.2, th: 0.04 }); g.restore(); }
-    const rest = vis.slice(Math.min(done, vis.length - 2));
+    // 5.0: with a ring at his feet where he is now; the ribbons end at its edge
+    const here = vis[Math.min(done, vis.length - 1)], rs = annOpt(a, 'ring') || 'classic', ringed = rs !== 'none' && vis.length > 2, cutAt = (P, end) => { if (!ringed) return P; const L = swLength(P), r = 0.95; if (L < r + 0.7) return end ? [] : P.slice(-2); const q = swAlong(end ? P.slice().reverse() : P, r).p; let k = 0, d = 0; const Q = end ? P.slice().reverse() : P; while (k + 1 < Q.length && d + anD(Q[k], Q[k + 1]) < r) { d += anD(Q[k], Q[k + 1]); k++; } const out = [q].concat(Q.slice(k + 1)); return end ? out.reverse() : out; };
+    if (done > 0) { const past = cutAt(vis.slice(0, Math.min(done + 1, vis.length)), true); if (past.length > 1) { g.save(); g.globalAlpha *= 0.5; gRibbon(g, past, w * 0.85, col, { taper: 1.2, th: 0.04 }); g.restore(); } }
+    const rest0 = vis.slice(Math.min(done, vis.length - 2)), rest = done < n - 3 ? cutAt(rest0, false) : rest0;
+    if (ringed) { const an = apRingAn(S, 0, { ripple: false }); if (an) apRing(g, here, 0.95, rs, col, null, 0, 'circle', an); }
     apPlateArrow(g, S, rest, w, col, { head: vis.length === n || grow >= 1, taper: done ? 0 : 1.6, wid: annOpt(a, 'width') || 1 });
     if (annOpt(a, 'flow') !== false && typeof swFlow === 'function') swFlow(g, rest, w * 0.9, col, S.clk);   // 5.0: chevrons running along it
   });
@@ -592,7 +595,7 @@ function apLensP(S) {
   const { a, ctx, col, frame, W, H, fs, tk } = S, P = apGround(S, tk); if (!P) return;
   const b = apBody(S, P); if (!b) return;
   const k = ease.back(annIn(a, S.t, 0.45)); if (k <= 0) return;
-  const R = H * 0.115 * (annOpt(a, 'size') || 1), r = R * k;
+  const R = H * 0.115 * (annOpt(a, 'size') || 1), r = R * k; if (r < 6) return;
   const z = Number(annOpt(a, 'zoom')) || clamp(R * 1.55 / Math.max(8, b.body), 1.6, 7);
   let side = annOpt(a, 'side'), cx, cy;
   if (side === 'auto') { const dx = b.x + R * 2.2 > W - 4 ? -1 : 1; cx = b.x + dx * R * 2.05; cy = b.y - b.body * 0.55 - R * 0.45; }

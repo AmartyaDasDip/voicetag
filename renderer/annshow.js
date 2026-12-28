@@ -388,6 +388,8 @@ function apTrailP(S) {
   const { a, t, col, G, tk } = S, P = apGround(S, tk); if (!P) return;
   const len = Number(annOpt(a, 'len')), k = ease.out(annIn(a, t, 0.6)), s0 = Math.max(0, len > 0 ? t - len * k : a.t0), pts = swPath(S, tk, s0, t); if (pts.length) pts.push(P);
   const L = pts.length > 1 ? swLength(pts) : 0, w = 0.62 * (annOpt(a, 'width') || 1), rs = annOpt(a, 'ring') || 'holo', an = rs !== 'none' ? apRingAn(S) : null;
+  // the ribbon ends at the edge of the ring
+  if (an && L > 1.6) { let d = 0; while (pts.length > 2 && anD(pts[pts.length - 2], P) < 1.12) pts.pop(); const q = pts[pts.length - 2]; d = anD(q, P); if (d > 1.12) pts[pts.length - 1] = anLerp(P, q, 1.12 / d); }
   if (an) apGlass(S, P, 1.0, col, 0.8, ease.out(clamp((an.k - 0.45) / 0.55, 0, 1)));
   apGroundLayer(S, gBounds(pts.concat([P]), 2.5), g => {
     if (L > 0.6) {
@@ -404,7 +406,7 @@ function apTrailP(S) {
 // samples (metres) → polygons of the levels: smoothed on a grid, each level cut out cell by cell along its edge
 function swHeatBands(P, L, W, cell = 1.25, sig = 3.1) {
   const nx = Math.ceil(L / cell) + 1, ny = Math.ceil(W / cell) + 1, v = new Float32Array(nx * ny), R = Math.ceil(sig * 2.6 / cell);
-  P.forEach(([x, y]) => { const ci = Math.round(x / cell), cj = Math.round(y / cell); for (let j = Math.max(0, cj - R); j <= Math.min(ny - 1, cj + R); j++) for (let i = Math.max(0, ci - R); i <= Math.min(nx - 1, ci + R); i++) { const d2 = (i * cell - x) ** 2 + (j * cell - y) ** 2; v[j * nx + i] += Math.exp(-d2 / (2 * sig * sig)); } });
+  P.forEach(([x, y, w = 1]) => { const ci = Math.round(x / cell), cj = Math.round(y / cell); for (let j = Math.max(0, cj - R); j <= Math.min(ny - 1, cj + R); j++) for (let i = Math.max(0, ci - R); i <= Math.min(nx - 1, ci + R); i++) { const d2 = (i * cell - x) ** 2 + (j * cell - y) ** 2; v[j * nx + i] += w * Math.exp(-d2 / (2 * sig * sig)); } });
   let max = 0; for (const x of v) if (x > max) max = x; if (!(max > 0)) return [];
   return [0.1, 0.24, 0.38, 0.52, 0.67, 0.83].map(q => {
     const th = q * max, polys = [];

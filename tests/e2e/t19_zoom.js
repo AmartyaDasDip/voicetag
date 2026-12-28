@@ -6,7 +6,7 @@ const fs = require('fs');
   try {
     check('project', await makeProject(h, { video: '/tmp/clips/c0.mp4', dir: '/tmp/e2e/proj19' }));
     await h.ev(() => { video.pause(); video.currentTime = 3.0; }); await h.wait(700);
-    await h.ev(() => annOpen()); await page.click('[data-ann=zoom]');
+    await h.ev(() => annOpen()); await h.ev(() => annToolPage('zoom')); await page.click('[data-ann=zoom]');
     await h.waitFor(() => pickBoxes().length > 12, 40000);
     const b = await h.ev(() => { const r = annView.getBoundingClientRect(); const x = pickBoxes().filter(b => !pickTrackOf(b) && b.y > 0.3 && b.x > 0.3 && b.x < 0.7).sort((p, q) => q.h - p.h)[0]; return { x: r.left + (x.x + x.w / 2) * r.width, y: r.top + (x.y + x.h * 0.6) * r.height, fx: x.x + x.w / 2, fy: x.y + x.h }; });
     await page.mouse.click(b.x, b.y); await h.wait(400);

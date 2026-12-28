@@ -57,7 +57,7 @@ const ANN_OPTS = {
     { k: 'width', label: 'Width', type: 'sel', def: 1, choices: [[0.7, 'thin'], [1, 'normal'], [1.5, 'thick']] },
     { k: 'meters', label: 'Length in metres', type: 'bool', def: false }
   ],
-  run: [{ k: 'width', label: 'Width', type: 'sel', def: 1, choices: [[0.7, 'thin'], [1, 'normal'], [1.5, 'wide']] }, { k: 'flow', label: 'Chevrons running along it', type: 'bool', def: true }],
+  run: [{ k: 'width', label: 'Width', type: 'sel', def: 1, choices: [[0.7, 'thin'], [1, 'normal'], [1.5, 'wide']] }, { k: 'flow', label: 'Chevrons running along it', type: 'bool', def: true }, { k: 'ring', label: 'Ring at his feet', type: 'sel', def: 'classic', choices: AP_RING_STYLES.concat([['none', 'no ring']]) }],
   chain: [
     { k: 'band', label: 'Band on the grass', type: 'bool', def: true },
     { k: 'slab', label: 'Raised band (3D edge)', type: 'bool', def: true },

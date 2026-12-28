@@ -1,0 +1,106 @@
+// 5.0: the ring designs, the graphics as on TV (card, scoreboard, match stats, line-up, grass text, trail), the new
+// analysis graphics (units, marking, packing, heat map), the ✏ pen, the pages of the palette, on the video, in 2D and in
+// 3D, in the saved project; and the 🎤 show mode with its keys, the graphics of the moment, 🧹 and keeping them.
+const { launch, check, summary, makeProject } = require('./harness');
+const fs = require('fs');
+(async () => {
+  fs.rmSync('/tmp/e2e/home_t30_v50graphics', { recursive: true, force: true });
+  const h = await launch(); const page = h.page;
+  try {
+    check('project', await makeProject(h, { video: '/tmp/clips/c0.mp4', dir: '/tmp/e2e/p30', name: 'Graphics' }));
+    const calH = JSON.parse(fs.readFileSync('/tmp/cal/c0_3.json', 'utf8')).H;
+    await h.ev(({ H }) => {
+      const Hi = inv3(H), pit = [[52.5, 0], [52.5, 68], [52.5, 24.85], [52.5, 43.15], [88.5, 13.84], [105, 0]];
+      TR.cals.push({ id: 'c1', t: 0, type: 'hom', points: pit.map((p, i) => { const r = applyH(Hi, p[0], p[1]); return { lm: 'x' + i, img: [r[0], r[1]], pitch: p }; }), H, blend: false, w: 1920, h: 1080 });
+      video.pause(); video.currentTime = 3; TR.settings.boxes = true; match.kickoffs['1'] = -600;
+    }, { H: calH });
+    await h.wait(700); await h.ev(() => { annOpen(); annSetTool('ring'); });
+    check('players found on the picture', await h.waitFor(() => pickBoxes().length > 12, 40000));
+    // two teams of ten that move a little, one of them a player of the squad with tags
+    const nT = await h.ev(() => {
+      const t = video.currentTime; pickBoxes().forEach((b, i) => { const tm = i % 2 ? 'Away' : 'Home', tk = newTrack({ team: tm, label: (tm === 'Home' ? 'H' : 'A') + (i + 1) }); const [x, y] = pickFeet(b); [-3, -1, 0, 1, 2, 4, 8].forEach(d => setPoint(tk, Math.max(0, t + d), { x: x + d * 0.006, y, src: 'manual' })); });
+      annSetTool(null); const tk = TR.tracks.find(k => k.team === 'Home'); config.players.forEach((p, i) => { if ((p.team || 'Home') === 'Home') { p.name = ['Gio Keeper', 'Rui Right', 'Lee Left', 'Virgil van Dijk', 'Alexis Mac Allister', 'Sam Six', 'Eli Eight', 'Tom Ten', 'Sue Seven', 'Al Eleven', 'Nat Nine'][i] || p.name; match.squad[p.id] = 'start'; } });
+      VOC = buildVocab(config); const p = config.players[7]; tk.playerId = p.id;
+      const e = (c, n, s, tm = 'Home', q = p) => { for (let i = 0; i < n; i++) { const x = tagInstant(VOC.codesById[c], 1 + i * 0.1, { source: 'button' }); const ev = events[events.length - 1]; ev.team = tm; if (q) setPlayer(ev, q); ev.success = i < s ? 1 : 0; } }; e('pass', 6, 5); e('shot', 2, 1); e('pass', 9, 4, 'Away', null);
+      events.push(Object.assign({}, events[0], { id: 9001, codeId: 'goal', code: 'Goal', t: 2, start: 1, end: 4, success: 1, outcome: '', outcomeId: '' })); return TR.tracks.length;
+    });
+    check('players tracked', nT > 12, nT);
+
+    // ---- the palette
+    const pal = await h.ev(() => { const b = $('#annBar'), pg = ['player', 'pitch', 'team', 'tv'].map(p => { annPage(p); return [p, $$(`#annBar .apage[data-apage="${p}"] [data-ann]`).length, b.scrollHeight <= b.clientHeight + 2]; }); return pg; });
+    check('palette: four pages, each fits', pal.length === 4 && pal.every(p => p[1] >= 8 && p[2]), JSON.stringify(pal));
+    check('choosing a tool by voice or key shows its page', await h.ev(() => { annSetTool('heat'); const ok = !$('#annBar [data-apage=team]').classList.contains('hidden'); annSetTool(null); return ok; }));
+
+    // ---- every graphic paints something, coming in and leaving; nothing throws
+    const res = await h.ev(() => {
+      const t = video.currentTime, W = 1280, H = 720, home = TR.tracks.filter(k => k.team === 'Home').map(k => k.id), away = TR.tracks.filter(k => k.team === 'Away').map(k => k.id), byX = home.slice().sort((a, b) => annPos(annTrack(a), t).m[0] - annPos(annTrack(b), t).m[0]);
+      const Z = { card: { tracks: [home[0]] }, cardrun: { type: 'card', tracks: [home[1]], opt: { rows: 'run' } }, score: {}, stats: {}, lineup: { team: 'Home' }, gtext: { text: 'Space', pt: { m: [60, 40] } }, trail: { tracks: [home[2]] }, heat: { tracks: [home[2]], opt: { who: 'team' } }, units: { team: 'Home' }, marking: { team: 'Away' }, packing: { tracks: [byX[1], byX[byX.length - 2]] }, pen: { pts: [[50, 30], [55, 33], [60, 30], [66, 28]].map(m => ({ m })) }, penloop: { type: 'pen', pts: [[60, 30], [68, 34], [62, 42], [54, 37], [59.8, 30.4]].map(m => ({ m })) } };
+      AP_RING_STYLES.forEach(s => { Z['ring_' + s[0]] = { type: 'ring', tracks: [home[3]], opt: { style: s[0] } }; });
+      const keep = TR.anns, out = {}; let warned = null; const ce = console.error; console.error = (...a) => { warned = a.map(String).join(' '); };
+      Object.keys(Z).forEach(k => {
+        const a = Object.assign({ id: 'z_' + k, type: k, tracks: [], text: '', color: '#ffd23b', t0: t - 2, t1: t + 3 }, Z[k]); TR.anns = [a]; Ann.exporting = { cancel: false }; const n = u => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); a.t0 = t - u; a.t1 = a.t0 + 5; drawAnnotations(x, W, H, t, { frame: video, clk: u }); const d = x.getImageData(0, 0, W, H).data; let p = 0; for (let i = 3; i < d.length; i += 16) p += d[i] / 255; return Math.round(p); };
+        out[k] = [n(0.12), n(2.4), n(4.93)];
+      });
+      Ann.exporting = null; TR.anns = keep; console.error = ce; return { out, warned };
+    });
+    const bad = Object.entries(res.out).filter(([k, v]) => v[1] < 60); check(`all ${Object.keys(res.out).length} graphics and ring designs paint`, !bad.length && !res.warned, JSON.stringify(bad) + ' ' + (res.warned || ''));
+    const anim = ['card', 'score', 'stats', 'lineup', 'gtext', 'trail', 'heat', 'units', 'marking', 'packing', 'pen'].filter(k => !(res.out[k][0] < res.out[k][1] * 0.92 && res.out[k][2] < res.out[k][1] * 0.98)); check('they come in piece by piece and leave', anim.length === 0, JSON.stringify(anim.map(k => [k, res.out[k]])));
+
+    // ---- every kind of graphic, at every moment of its life: nothing throws (a radius below zero for one picture …)
+    const life = await h.ev(() => {
+      const t = video.currentTime, W = 960, H = 540, home = TR.tracks.filter(k => k.team === 'Home').map(k => k.id), away = TR.tracks.filter(k => k.team === 'Away').map(k => k.id), pt = { m: [62, 36] }, [h0, h1, h2, h3] = home;
+      const Z = { spot: { tracks: [h0] }, label: { tracks: [h0] }, ring: { tracks: [h0] }, glow: { tracks: [h0] }, lens: { tracks: [h0] }, speed: { tracks: [h0] }, ghost: { tracks: [h0], pt }, vision: { tracks: [h0], pt }, scan: { tracks: [h0], pt }, run: { tracks: [h0] }, trail: { tracks: [h0] }, card: { tracks: [h0] }, arrow: { pts: [{ m: [50, 30] }, { m: [64, 40] }] }, pen: { pts: [[50, 30], [55, 33], [60, 30], [66, 28]].map(m => ({ m })) }, link: { tracks: [h0, h1] }, chain: { tracks: [h0, h1, h2], fill: true }, zone: { zone: [50, 20, 64, 40] }, gtext: { text: 'Space', pt }, shape: { team: 'Home', tracks: [h0] }, offside: { team: 'Away', tracks: [away[0]] }, backline: { team: 'Home', tracks: [h0] }, passes: { tracks: [h0] }, pressure: { tracks: [h0] }, cover: { tracks: [h0, away[0]] }, space: {}, units: { team: 'Home' }, marking: { team: 'Away' }, packing: { tracks: [h0, h3] }, heat: { tracks: [h0] }, shot: { tracks: [h0] }, freekick: { pt }, pitch: { team: 'Home' }, balltrail: {}, score: {}, stats: {}, lineup: { team: 'Away' }, caption: { text: 'A | b' }, timer: { pos: [0.8, 0.2] }, zoom: { tracks: [h0] } };
+      const keep = TR.anns, bad = [], ce = console.error; Ann.exporting = { cancel: false }; const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); let n = 0;
+      const opts = k => { const L = [{}]; (ANN_OPTS[k] || []).forEach(o => { if (o.field) return; if (o.type === 'bool') L.push({ [o.k]: !(o.def) }); else if (o.choices) o.choices.forEach(q => { if (q[0] !== o.def) L.push({ [o.k]: q[0] }); }); }); return L; };
+      Object.keys(Z).forEach(k => { opts(k).forEach((opt, oi) => { const a = Object.assign({ id: 'l_' + k, type: k, tracks: [], text: '', color: '#ffd23b' }, Z[k], { opt }); TR.anns = [a]; (oi ? [0.04, 1.6] : [0.002, 0.012, 0.03, 0.055, 0.1, 0.17, 0.26, 0.45, 0.9, 2.2, 4.72, 4.86, 4.95, 4.985, 4.998]).forEach(u => { let w = null; console.error = (...e) => { w = e.map(String).join(' '); }; annDrawAnnotationsWarned = false; a.t0 = t - u; a.t1 = a.t0 + 5; try { drawAnnotations(x, W, H, t, { frame: video, clk: u }); } catch (e) { w = String(e); } n++; if (w) bad.push(`${k} ${JSON.stringify(opt)} @${u}: ${w.slice(0, 120)}`); }); }); });
+      console.error = ce; Ann.exporting = null; TR.anns = keep; return { n, bad: bad.slice(0, 8), all: bad.length, kinds: Object.keys(ANN_PAINT).filter(k => !Z[k]) };
+    });
+    check(`every kind with every option at every moment: ${life.n} pictures without a fault`, life.all === 0, JSON.stringify(life.bad)); check('… and no kind left out', life.kinds.filter(k => !['stop', 'slow', 'board'].includes(k)).length === 0, life.kinds.join());
+
+    // ---- what they say
+    const say = await h.ev(() => {
+      const t = video.currentTime, tk = TR.tracks.find(k => k.playerId), a = { id: 'q', type: 'card', tracks: [tk.id], opt: {}, t0: t - 1, t1: t + 3 }, S = { a, t, tk, G: annGround(t, 1280, 720) }, E = swEleven('Home'), sc = swScore({}, t), man = swScore({ text: '2-1' }, t), rows = swStatRows(t, true, 6);
+      return { rows: swCardRows(S), form: E.form, names: E.list.map(o => surname(o.p.name)), sc: [sc.h, sc.a, sc.team], man: [man.h, man.a], stats: rows.map(r => [r.name, Math.round(r.h), Math.round(r.a)]), short: [swShort('Chelsea FC'), swShort('AFC Wimbledon'), swShort('Barnet')] };
+    });
+    check('card: his tags with the successful ones', say.rows.some(r => r[0] === 'Pass' && r[1] === '5/6') && say.rows.some(r => r[0] === 'Shot'), JSON.stringify(say.rows));
+    check('line-up: 4-3-3 with the surnames', say.form === '4-3-3' && say.names.includes('van Dijk') && say.names.includes('Mac Allister'), say.form + ' ' + say.names.join(', '));
+    check('score from the Goal tag, or written by hand', say.sc[0] === 1 && say.sc[1] === 0 && say.sc[2] === 'Home' && say.man.join() === '2,1', JSON.stringify([say.sc, say.man]));
+    check('match stats: passes of both teams', say.stats.some(r => r[0] === 'Pass' && r[1] === 6 && r[2] === 9), JSON.stringify(say.stats)); check('three letters', say.short.join() === 'CHE,WIM,BAR', say.short.join());
+    const tac = await h.ev(() => { const L = [], mk = (x, y, team) => ({ m: [x, y], team }), H = [[20, 10], [21, 26], [20, 42], [22, 58], [36, 18], [37, 34], [36, 50], [52, 14], [54, 34], [52, 54]].map(p => mk(p[0], p[1], 'Home')); const U = swUnits(H, 0, 0); L.push(U.map(u => u.ps.length).join('-')); const M = swMarking([mk(70, 30, 'Home'), mk(80, 60, 'Home'), mk(71, 31, 'Away'), mk(74, 58, 'Away')], 'Away', 105, 'all', 105); L.push(M.map(m => m.st).sort().join()); return L; });
+    check('units: 4-3-3 read from the places', tac[0] === '4-3-3', tac[0]); check('marking: one marked, one free', tac[1] === 'free,marked', tac[1]);
+
+    // ---- made with the palette
+    await h.ev(() => { TR.anns = []; annSetTool('score'); }); check('🆚 one scoreboard for the whole video', await h.ev(() => { const a = TR.anns[0]; annSetTool('score'); return TR.anns.length === 1 && a.type === 'score' && a.t0 === 0 && a.t1 > video.duration - 1; }));
+    const g2s1 = (x, y) => h.ev(([x, y]) => { const q = annImg(annGeo(video.currentTime), x, y), r = annView.getBoundingClientRect(); return [r.left + q[0] * r.width, r.top + q[1] * r.height]; }, [x, y]);
+    await h.ev(() => annSetTool('pen')); { const P = [[56, 36], [60, 40], [66, 41], [72, 38]]; for (let i = 0; i < P.length; i++) { const [x, y] = await g2s1(...P[i]); if (i) await page.mouse.move(x, y, { steps: 5 }); else { await page.mouse.move(x, y); await page.mouse.down(); } } await page.mouse.up(); await h.wait(200); }
+    const pen = await h.ev(() => { const a = TR.anns.find(x => x.type === 'pen'); return a && { n: a.pts.length, a: a.pts[0].m, b: a.pts[a.pts.length - 1].m }; }); check('✏ the pen writes on the grass where the mouse was', pen && pen.n >= 6 && Math.hypot(pen.a[0] - 56, pen.a[1] - 36) < 1 && Math.hypot(pen.b[0] - 72, pen.b[1] - 38) < 1, JSON.stringify(pen));
+    // ---- 2D and 3D
+    check('2D pitch: every kind on the grass is drawn', await h.ev(() => { const t = video.currentTime, home = TR.tracks.filter(k => k.team === 'Home').map(k => k.id), keep = TR.anns; const L = [['trail', { tracks: [home[2]] }], ['card', { tracks: [home[0]] }], ['gtext', { text: 'Hi', pt: { m: [50, 30] } }], ['heat', { tracks: [home[2]] }], ['units', { team: 'Home' }], ['marking', { team: 'Away' }], ['packing', { tracks: [home[0], home[3]] }], ['pen', { pts: [{ m: [50, 30] }, { m: [55, 35] }] }]].filter(([k, o]) => { TR.anns = [Object.assign({ id: 'd', type: k, tracks: [], text: '', color: '#ffd23b', t0: t - 1, t1: t + 3 }, o)]; return annSvg(t).length < 60; }); TR.anns = keep; return L.length === 0 ? true : L.map(x => x[0]).join(); }) === true);
+    const d3 = await h.ev(async () => { const t = video.currentTime, home = TR.tracks.filter(k => k.team === 'Home').map(k => k.id); TR.anns = [{ type: 'units', team: 'Home' }, { type: 'score' }, { type: 'pen', pts: [{ m: [50, 30] }, { m: [60, 36] }] }, { type: 'card', tracks: [home[0]] }, { type: 'marking', team: 'Away' }].map((a, i) => Object.assign({ id: 'e' + i, tracks: [], text: '', color: '#ffd23b', t0: t - 1, t1: t + 3 }, a)); await v3Open(); await new Promise(r => setTimeout(r, 2500)); const ok = V3.open; const c = $('#p3hud'); let n = 0; if (c.width) { const d = c.getContext('2d').getImageData(0, 0, c.width, Math.round(c.height * 0.2)).data; for (let i = 3; i < d.length; i += 16) if (d[i] > 20) n++; } v3Close(); return { ok, n }; });
+    check('3D view with them: the scoreboard stands in its picture', d3.ok && d3.n > 200, JSON.stringify(d3));
+
+    // ---- 🎤 show mode
+    await h.ev(() => { TR.anns = []; annChanged(); annClose(); dirty = false; showOpen({ noFull: true }); }); await h.wait(500);
+    check('show: the picture fills the window, the palette is away', await h.ev(() => { const r = $('#videoWrap').getBoundingClientRect(); return r.width >= innerWidth - 1 && r.height >= innerHeight - 1 && $('#annBar').offsetParent === null && !$('#showDock').classList.contains('hidden'); }));
+    const who = await h.ev(() => { const t = video.currentTime, r = annView.getBoundingClientRect(), d = $('#showDock').getBoundingClientRect(), k = TR.tracks.filter(k => k.kind === 'player').map(k => ({ id: k.id, p: annPos(k, t) })).filter(o => o.p && r.top + o.p.y * r.height < d.top - 40).sort((a, b) => b.p.y - a.p.y)[0]; return { id: k.id, x: r.left + k.p.x * r.width, y: r.top + k.p.y * r.height - 6 }; });
+    await page.mouse.move(who.x, who.y); await h.wait(350); check('the player under the mouse lights up', await h.ev(() => !!Show.hover)); await page.mouse.click(who.x, who.y); await h.wait(200);
+    const l1 = await h.ev(() => TR.anns.map(a => [a.type, a.live, a.tracks[0], +(a.t1 - a.t0).toFixed(1)])); check('one click: his ring, for the moment', l1.length === 1 && l1[0][0] === 'ring' && l1[0][1] === true && l1[0][2] === who.id && l1[0][3] === 6, JSON.stringify(l1));
+    await page.keyboard.press('2'); await page.mouse.click(who.x, who.y); await h.wait(150); await page.keyboard.press('8'); { const [a, b] = await g2s1(64, 34), [c, d] = await g2s1(70, 34); await page.mouse.move(a, b); await page.mouse.down(); await page.mouse.move(c, d, { steps: 5 }); await page.mouse.up(); await h.wait(250); }
+    check('keys choose the tools; a circle without a question', await h.ev(() => TR.anns.map(a => a.type).join() === 'ring,spot,zone' && !Dlg.isOpen()), await h.ev(() => TR.anns.map(a => a.type).join()));
+    await page.keyboard.press('z'); await h.wait(600); check('Z takes the last one back', await h.ev(() => TR.anns.length === 2)); check('the tag hotkeys rest', await h.ev(() => { const n = events.length; window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true })); return events.length === n; }));
+    await page.keyboard.press('l'); await page.mouse.move(who.x + 60, who.y - 60, { steps: 8 }); check('the laser follows the mouse', await h.ev(() => Show.laser.length > 2));
+    await page.keyboard.press(' '); await h.wait(500); check('Space plays', await h.ev(() => !video.paused)); await page.keyboard.press(' '); await h.wait(150); await page.keyboard.press('c'); await h.wait(650); check('C clears', await h.ev(() => TR.anns.length === 0));
+    await page.keyboard.press('1'); const w2 = await h.ev(id => { const p = annPos(annTrack(id), video.currentTime), r = annView.getBoundingClientRect(); return { x: r.left + p.x * r.width, y: r.top + p.y * r.height - 6 }; }, who.id); await page.mouse.click(w2.x, w2.y); await h.wait(200); check('nothing of the show is in the project’s changes yet', await h.ev(() => dirty === false && TR.anns.length === 1));
+    await page.keyboard.press('Escape'); await h.waitFor(() => Dlg.isOpen(), 4000); check('leaving asks whether to keep them', await h.ev(() => /You made/.test($('#dlgBody').textContent))); await h.ev(() => [...document.querySelectorAll('#dlgFoot button')].find(b => /Keep/.test(b.textContent)).click()); await h.wait(400);
+    check('kept: an ordinary annotation of the project', await h.ev(() => TR.anns.length === 1 && !TR.anns[0].live && dirty === true && !Show.on && !document.body.classList.contains('showmode')));
+    // with a playlist: wait at the end of a clip, go on with Space
+    await h.ev(() => { events.forEach((e, i) => { e.start = i ? 5 : 1; e.end = i ? 6 : 1.8; }); PL.excluded.clear(); $('#plTitle').checked = false; $('#plSting').checked = false; const L = sortedEvents().slice(0, 2); L[0].start = 1; L[0].end = 1.8; L[1].start = 5; L[1].end = 5.8; showOpen({ noFull: true }); startPlaylist(L, 0); });
+    check('playlist in the show: it waits at the end of the clip', await h.waitFor(() => PL.hold && video.paused && PL.idx === 0, 8000)); await page.keyboard.press(' '); check('Space: the next clip', await h.waitFor(() => PL.idx === 1 && video.currentTime > 4.9, 5000)); await h.ev(() => showClose()); await h.wait(300);
+    // ---- in the project file
+    const f = await h.ev(async () => { TR.anns = [{ id: 'a', type: 'units', team: 'Home', tracks: [], t0: 1, t1: 3, text: '', color: '#fff' }, { id: 'b', type: 'ring', live: true, tracks: [], t0: 1, t1: 3, text: '', color: '#fff' }]; await writeProjectFile(true); return project.file; });
+    await h.ev(f => openProjectFile(f), f); await h.waitFor(() => hasVideo() && video.readyState >= 2, 15000); check('saved and opened again; what was only for the show is gone', await h.ev(() => TR.anns.length === 1 && TR.anns[0].type === 'units'));
+    check('typed: “units home”, “trail of …”, “freeze”', await h.ev(() => { annOpen(); const a = annCommand('units home'), c = annCommand('freeze'); return !!(a && a.ok && c && c.ok); }));
+    check('no errors', h.errors.length === 0, h.errors.join(' | '));
+  } catch (e) { check('ran without exception', false, e.stack); }
+  await h.close(); summary();
+})();

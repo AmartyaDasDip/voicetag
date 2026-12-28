@@ -482,7 +482,13 @@ function annLoop() {
 function annKick() { if (!Ann.raf) Ann.raf = requestAnimationFrame(annLoop); }
 
 /* ---------------------------------------------------------------- authoring */
+// 5.0: the tools stand on four pages (player, pitch, analysis, TV)
+function annPage(id) { $$('#annBar .apage').forEach(p => p.classList.toggle('hidden', p.dataset.apage !== id)); $$('#annBar [data-apg]').forEach(b => b.classList.toggle('on', b.dataset.apg === id)); try { localStorage.setItem('tq_annpage', id); } catch (e) { /* ignore */ } }
+function annToolPage(tool) { const b = $(`#annBar .apage [data-ann="${tool}"]`), p = b && b.closest('.apage'); if (p && p.classList.contains('hidden')) annPage(p.dataset.apage); }
+$$('#annBar [data-apg]').forEach(b => b.addEventListener('click', () => annPage(b.dataset.apg)));
+try { const v = localStorage.getItem('tq_annpage'); if (v && $(`#annBar [data-apage="${v}"]`)) annPage(v); } catch (e) { /* the first page */ }
 function annSetTool(tool) {
+  if (tool) annToolPage(tool);
   // 5.0: ⏸ and 🐌 are made at once, at this moment
   if (tool && ANN_TYPES[tool] && ANN_TYPES[tool].now) { if (tool === 'stop') annAddStop(); else if (tool === 'slow') annAddSlow(); else { if (Ann.tool) annSetTool(null); swAdd(tool); } return; }
   Ann.tool = Ann.tool === tool ? null : tool; Ann.picks = []; Ann.drag = null; Ann.stage = null; Ann.fix = null; Ann.cursorPt = null; Ann.zpts = null;
@@ -1306,7 +1312,7 @@ async function annOverlayFile(t0, t1, w, h, onFrame, job, P) {
   const place = (x, y) => { const wrap = $('#videoWrap').getBoundingClientRect(), r = bar.getBoundingClientRect(); x = clamp(x, 0, wrap.width - r.width); y = clamp(y, 0, wrap.height - r.height); bar.style.left = x + 'px'; bar.style.top = y + 'px'; bar.style.transform = 'none'; return [x, y]; };
   try { const p = JSON.parse(localStorage.getItem('tq_annbar') || 'null'); if (p) requestAnimationFrame(() => place(p[0], p[1])); } catch (e) { /* default place */ }
   title.title = 'Drag to move the palette (double-click: back to the left side)';
-  title.addEventListener('mousedown', e => { const r = bar.getBoundingClientRect(), wrap = $('#videoWrap').getBoundingClientRect(); d = { dx: e.clientX - r.left, dy: e.clientY - r.top, wl: wrap.left, wt: wrap.top }; e.preventDefault(); });
+  title.addEventListener('mousedown', e => { if (e.target.closest('button')) return; const r = bar.getBoundingClientRect(), wrap = $('#videoWrap').getBoundingClientRect(); d = { dx: e.clientX - r.left, dy: e.clientY - r.top, wl: wrap.left, wt: wrap.top }; e.preventDefault(); });
   window.addEventListener('mousemove', e => { if (d) place(e.clientX - d.wl - d.dx, e.clientY - d.wt - d.dy); });
   window.addEventListener('mouseup', () => { if (!d) return; d = null; try { localStorage.setItem('tq_annbar', JSON.stringify([parseFloat(bar.style.left), parseFloat(bar.style.top)])); } catch (e) { /* ignore */ } });
   title.addEventListener('dblclick', () => { bar.style.left = ''; bar.style.top = ''; bar.style.transform = ''; try { localStorage.removeItem('tq_annbar'); } catch (e) { /* ignore */ } });

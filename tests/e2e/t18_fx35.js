@@ -20,7 +20,7 @@ fs.mkdirSync('/tmp/look', { recursive: true });
     await h.ev(() => annOpen()); await h.wait(300);
     const tools = await h.ev(() => [...document.querySelectorAll('#annBar [data-ann]')].map(b => b.dataset.ann));
     check('new tools in the palette', ['ring', 'glow', 'lens', 'speed', 'ghost', 'vision', 'arrow'].every(k => tools.includes(k)), tools.join());
-    await page.click('[data-ann=ring]');
+    await h.ev(() => annToolPage('ring')); await page.click('[data-ann=ring]');
     const got = await h.waitFor(() => pickBoxes().length > 12, 40000);
     const nb = await h.ev(() => ({ n: pickBoxes().length, ms: PK.ms, err: PK.err }));
     check('boxes on the players of this picture', got, JSON.stringify(nb));
@@ -74,7 +74,7 @@ fs.mkdirSync('/tmp/look', { recursive: true });
     await page.click('#aoClose');
 
     // --- a line through three players (two new ones are followed one after the other)
-    await page.click('[data-ann=chain]'); await h.wait(300);
+    await h.ev(() => annToolPage('chain')); await page.click('[data-ann=chain]'); await h.wait(300);
     await h.waitFor(() => pickBoxes().length > 12, 20000);
     const used = [b1.i];
     for (let k = 0; k < 3; k++) {

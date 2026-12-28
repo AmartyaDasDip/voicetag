@@ -130,7 +130,7 @@ function apRing(g, c, R, style, col, col2, rot = 0, shape = 'circle', an = null)
   if (spec.way && A.dir != null) {
     const u = ease.back(clamp((k - 0.45) / 0.5, 0, 1)), d = A.dir, q = (r, s) => [c[0] + Math.cos(d + s) * r * R, c[1] + Math.sin(d + s) * r * R], w = clamp((A.speed || 0) / 1.6, 0.25, 1);
     if (u > 0) {
-      const P = [q(0.96 + 0.42 * u, 0), q(0.98, 0.42), q(1.04, 0), q(0.98, -0.42)];
+      const P = [q(0.98 + 0.66 * u, 0), q(1.0, 0.5), q(1.1, 0), q(1.0, -0.5)];
       g.save(); g.globalAlpha *= w * clamp(u, 0, 1); gPath(g, P); g.fillStyle = pick.w; g.fill(); g.lineWidth = hair * 1.2; g.strokeStyle = 'rgba(6,10,16,0.8)'; g.stroke(); g.restore();
     }
   }

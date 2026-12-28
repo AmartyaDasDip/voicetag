@@ -278,6 +278,7 @@ button.chip.cutchip { border-color: #8e44ad; }
 /* dynamic annotations (3.1) */
 #annView{position:absolute;z-index:5;pointer-events:none}
 #cardView{position:absolute;z-index:7}
+#laserView{position:absolute;z-index:6;pointer-events:none}
 #annView.edit{pointer-events:auto;cursor:crosshair}
 #btnAnn.on{background:#ffd23b;color:#14110a}
 #annView.live{pointer-events:auto}
@@ -288,6 +289,12 @@ button.chip.cutchip { border-color: #8e44ad; }
 #annBar.dim:hover{opacity:1}
 #annInfo.dim{opacity:0;transition:opacity .35s}
 #annBar .atitle{font-size:11px;font-weight:700;color:#ffd23b;text-align:center;letter-spacing:.3px;cursor:move;user-select:none;padding:2px 0}
+#annBar .atitle{position:relative}
+#annBar #annClose{position:absolute;right:0;top:-2px;padding:0 6px;font-size:11px;line-height:18px;border-color:transparent;background:transparent;color:var(--muted)}#annBar #annClose:hover{color:#fff;background:rgba(255,255,255,.12)}
+#annBar .apages{display:grid;grid-template-columns:1fr 1fr;gap:3px}
+#annBar .apages button{padding:3px 2px;font-size:11px;border-radius:7px;color:var(--muted);background:transparent;border-color:rgba(255,255,255,.1)}
+#annBar .apages button.on{color:#ffd23b;border-color:rgba(255,210,59,.7);background:rgba(255,210,59,.1)}
+#annBar .apage{display:flex;flex-direction:column;gap:6px}
 #annBar .atools{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
 #annBar .asub{font-size:9.5px;font-weight:700;color:#9fb3c8;letter-spacing:.4px;text-transform:uppercase;margin:1px 2px -3px;user-select:none}
 #annBar .atools button{display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 1px;border-radius:8px;min-height:38px;min-width:0}

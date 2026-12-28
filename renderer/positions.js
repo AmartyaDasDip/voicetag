@@ -245,13 +245,8 @@ function shapeSVG(sh, team) {
 }
 function heatSVG(samples, col) {
   if (!samples.length) return '<p class="small muted">No calibrated positions for this selection.</p>';
-  samples = samples.map(p => ({ x: SX(p.x), y: SY(p.y), w: p.w }));
-  const cs = 2.5, gx = Math.ceil(105 / cs), gy = Math.ceil(68 / cs), g = new Float32Array(gx * gy);
-  // gaussian splat (σ ≈ 3 m), weighted by confidence
-  samples.forEach(p => { const ci = p.x / cs, cj = p.y / cs; for (let j = Math.max(0, Math.floor(cj - 3)); j <= Math.min(gy - 1, Math.ceil(cj + 3)); j++) for (let i = Math.max(0, Math.floor(ci - 3)); i <= Math.min(gx - 1, Math.ceil(ci + 3)); i++) { const d2 = (i + 0.5 - ci) ** 2 + (j + 0.5 - cj) ** 2; g[j * gx + i] += p.w * Math.exp(-d2 / 2.9); } });
-  const max = Math.max(...g) || 1; let s = '';
-  for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) { const v = g[j * gx + i] / max; if (v < 0.04) continue; s += `<rect x="${i * cs}" y="${j * cs}" width="${cs + 0.05}" height="${cs + 0.05}" fill="${v > 0.66 ? '#ff2d2d' : v > 0.33 ? '#ff8c1a' : col}" opacity="${(0.15 + 0.6 * v).toFixed(2)}"/>`; }
-  return pitchBase(s);
+  // 5.0: smooth colour bands, as on the grass (🌡) and in the Maps tab; positions weighted by confidence
+  return pitchBase(swHeatBands(samples.map(p => [SX(p.x), SY(p.y), p.w == null ? 1 : p.w]), 105, 68, 1.5, 3).map((polys, i) => polys.length ? `<path d="${polys.map(p => 'M' + p.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join('L') + 'Z').join('')}" fill="${SW_HEAT[i]}" fill-opacity="${i ? 0.62 : 0.4}"/>` : '').join(''));
 }
 function seriesSVG(shapes, keys) {
   if (shapes.length < 3) return '';

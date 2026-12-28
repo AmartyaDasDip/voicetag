@@ -1,5 +1,62 @@
 # TACTIQ ANALYST – changelog
 
+## 5.0.0 – the show, broadcast graphics that move, matrix, expected goals, teams told apart
+
+**🎤 Show mode**
+- 🎤 (under the video) or 🎤 Present (Playlist tab): the picture over the whole screen with a dock of tools, like the
+  touch screen of a TV studio. One click on a player puts his graphic there at once, with its entrance; it follows him
+  when the video goes on and leaves after 3 / 6 / 12 s or when cleared. The player under the mouse lights up. Tools: ring,
+  spotlight, name, card, link, trail, arrow, pen, circle, area, shape, units, marking, offside, closer, laser, hand;
+  colours, speed, clip by clip, keys for everything. With a playlist each clip can wait at its end. What is made in the
+  show is not part of the project until you say so when you leave.
+
+**Graphics**
+- ◎ Rings drawn anew in eleven designs (Pro, Twin, Chip, Arcs, Target, Dash, Radar, Direction, Sonar, Classic, Disc) after
+  the broadcast look: flat bands of the colour with fine dark lines, clear grass between them, cut into pieces that turn
+  slowly, a glass cylinder (⚙), a soft shadow; no glow any more. The Direction ring points where the player runs. The
+  point under a player's feet is moved to the middle of his body, so he stands in the middle of his ring.
+- Every graphic now has the same clock: it comes in, stays and leaves the way it came – also when it was added while the
+  video stood still, and during a ⏸ stop.
+- ⏸ Freeze and 🐌 Slow-mo: the video stops (or slows down) for the graphics, in playback, in 🎬 and in exported clips; the
+  sound follows. ⏸ in the palette switches them off for watching.
+- New: 🪪 player card, 🆚 scoreboard with clock and goal strip, 📊 match stats, 👥 line-up with the formation, 🅰 text
+  painted on the grass, 💫 trail, ✏ pen (on the grass, in perspective; round something = an area), ☰ units, 🤝 marking,
+  📦 packing, 🌡 heat map on the grass. On the video, in saved videos, in 2D and in 3D. Runs carry chevrons.
+- The palette has four pages (player, pitch, analysis, TV) and fits on small screens. Boxes with text no longer cover each
+  other; an arrow and the pen show their real look while they are drawn.
+
+**Playlist**
+- 🎬 Animated title cards, a sweep in the team colour between clips, an opening title (teams, score, your text), a new
+  caption bar – in the exported video and while the clips are played in the app. The title length setting now works.
+
+**Numbers**
+- Matrix tab: any two things of the tags against each other, with filters (team, code, half, minutes) and number, success,
+  time, per 90 or share; every number plays its clips; → playlist, saved clips, Excel.
+- 🔎 Sequences: a tag followed by another within so many seconds, up to five steps, same / other team, how often, by whom,
+  the times it did not happen; examples to start from.
+- Momentum and expected goals in the Stats tab and in the match report. xG is an estimate from distance and angle, fitted
+  on 9,774 shots of the StatsBomb Open Data (AUC 0.77 on matches it had not seen; StatsBomb's own model 0.81).
+- 👤 Player report: one page per player (numbers, places, passes, halves, share of the team, good moments, notes).
+- Heat maps (Maps, Positions, report) in smooth bands.
+
+**🤖 Auto-detect**
+- Kits are measured against the grass beside the player (colour ratios of what differs from it) instead of a plain average.
+  On 40 s of a Premier League broadcast 22 % of the player positions had the wrong team before; now 0.6 %.
+- A track that went on with a player in another kit after a crossing is cut there and the pieces are joined with the right
+  ones. A run in several pieces keeps the same two groups (they could be swapped from one camera shot to the next).
+
+**Faults found in a full check and put right**
+- Opening another video, a match from Season or a new project while a project was open could mix the two or lose tags –
+  now the old one is saved and closed first, and a second video asks what it is.
+- Goals tagged as a shot with the outcome Goal and as Goal were counted twice; goal kicks are no goals.
+- The match clock stops at the end of a half. A second kick-off for the same half is asked about.
+- Running phases survive a crash and are saved with the project. A drawing can be undone. Settings changed in a project are
+  saved with it. The KPI “Possession lost” counts turnovers.
+- XML import knows the team and is undoable; a file open in Excel gives “Try again” instead of an error; a playlist goes on
+  when the video ends before a clip; saved clips carry the drawings of their tags; a shaky click no longer moves a tag.
+- Surnames keep their particles (van Dijk, Mac Allister). Dark scroll bars.
+- Tests: t28 (37 checks), t29 (19), t30, t31.
+
 ## 4.4.7 – a broadcast player ring, the spotlight from the grass to the top
 - ◎ The default ring (halo) is now a broadcast player ring: a broad glassy band of the colour, clearer inwards and full at its bright outer edge, a fine inner line, a faint disc inside, a soft glow, short ticks turning slowly outside. Same entrance as 4.4.6.
 - 🔦 The spotlight goes from the grass all the way to the top of the picture, wide at the player and only a little narrower at the top, still visible up there.

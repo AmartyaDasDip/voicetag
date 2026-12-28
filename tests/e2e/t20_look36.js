@@ -96,12 +96,12 @@ const fs = require('fs');
     check('3.5 projects: rings true/false understood', R.compat[0] === 'none' && R.compat[1] === 'duo' && R.compat[2] === 'holo' && R.compat[3] === 'classic', JSON.stringify(R.compat));
 
     // --- the palette: Team shape on a player, Caption with its dialog
-    await h.ev(() => { annOpen(); }); await page.click('[data-ann=shape]'); await h.wait(300);
+    await h.ev(() => { annOpen(); }); await h.ev(() => annToolPage('shape')); await page.click('[data-ann=shape]'); await h.wait(300);
     const pp = await h.ev(id => { const r = annView.getBoundingClientRect(), p = annPos(annTrack(id), video.currentTime); return { x: r.left + p.x * r.width, y: r.top + (p.y - 0.02) * r.height, team: annTrack(id).team }; }, ids[5]);
     await page.mouse.click(pp.x, pp.y); await h.wait(500);
     const shp = await h.ev(() => TR.anns.find(a => a.type === 'shape'));
     check('Team shape from the palette', shp && shp.team === pp.team, JSON.stringify(shp && { team: shp.team, want: pp.team }));
-    await page.click('[data-ann=caption]'); await h.wait(300);
+    await h.ev(() => annToolPage('caption')); await page.click('[data-ann=caption]'); await h.wait(300);
     const vr = await h.ev(() => { const r = annView.getBoundingClientRect(); return { x: r.left + r.width * 0.3, y: r.top + r.height * 0.5 }; });
     await page.mouse.click(vr.x, vr.y); await h.wait(400);
     const asked = await h.ev(() => Dlg.isOpen());
