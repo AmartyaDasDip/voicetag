@@ -245,8 +245,8 @@ function shapeSVG(sh, team) {
 }
 function heatSVG(samples, col) {
   if (!samples.length) return '<p class="small muted">No calibrated positions for this selection.</p>';
-  // 5.0: smooth colour bands, as on the grass (🌡) and in the Maps tab; positions weighted by confidence
-  return pitchBase(swHeatBands(samples.map(p => [SX(p.x), SY(p.y), p.w == null ? 1 : p.w]), 105, 68, 1.5, 3).map((polys, i) => polys.length ? `<path d="${polys.map(p => 'M' + p.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join('L') + 'Z').join('')}" fill="${SW_HEAT[i]}" fill-opacity="${i ? 0.62 : 0.4}"/>` : '').join(''));
+  // 5.0: smooth, as on the grass (🌡) and in the Maps tab; positions weighted by confidence
+  return pitchBase(swHeatSVG(swHeatBands(samples.map(p => [SX(p.x), SY(p.y), p.w == null ? 1 : p.w]), 105, 68, 1.5, 3), null, pitchMarks()));
 }
 function seriesSVG(shapes, keys) {
   if (shapes.length < 3) return '';

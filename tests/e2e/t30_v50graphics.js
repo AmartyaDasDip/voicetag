@@ -71,6 +71,39 @@ const fs = require('fs');
     const disc = await h.ev(() => { const n = 41, v = new Float32Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) v[j * n + i] = Math.max(0, 1 - Math.hypot(i - 20, j - 20) / 15) - Math.max(0, 1 - Math.hypot(i - 20, j - 20) / 5) * 2; const P = swContour(v, n, n, 0.3), ar = P.map(p => p.reduce((s, q, i) => { const o = p[(i + 1) % p.length]; return s + (q[0] * o[1] - o[0] * q[1]) / 2; }, 0)); return ar.map(x => Math.round(x)).sort((a, b) => a - b); });
     check('heat map outlines: a disc with a hole is two loops running the other way round', disc.length === 2 && Math.sign(disc[0]) !== Math.sign(disc[1]) && Math.abs(Math.max(...disc.map(Math.abs)) - 346) < 9, disc.join());
 
+    // fifteen fine levels, each stronger than the one before; the maps have the lines of the pitch on top
+    const ht = await h.ev(() => { const st = Array.from({ length: SW_HEAT_N }, (_, i) => swHeatStep(i)), one = Array.from({ length: SW_HEAT_N }, (_, i) => swHeatStep(i, '#ff0000')), B = swHeatBands([[30, 30], [31, 31], [32, 30], [70, 40]], 105, 68), svg = heatSVG([{ x: 30, y: 30 }, { x: 31, y: 32 }], '#fff');
+      return { n: B.length, up: st.every((q, i) => !i || q[1] > st[i - 1][1]) && one.every((q, i) => !i || q[1] > one[i - 1][1]), cols: new Set(st.map(q => q[0])).size, lines: (svg.match(/class="ln"/g) || []).length, bad: /NaN|undefined/.test(svg) }; });
+    check('heat map: fifteen levels from thin and blue to full and red, the lines of the pitch on top', ht.n === 15 && ht.up && ht.cols === 15 && ht.lines === 2 && !ht.bad, JSON.stringify(ht));
+
+    // ---- the numbers of the card belong together: never a top speed below the speed, nothing runs back when it leaves
+    const card = await h.ev(() => {
+      const tk = newTrack({ team: 'Home', label: 'R' }); let x = 20; for (let t = 0; t <= 8.001; t += 0.1) { const v = t < 2 ? 1 : t < 5 ? 1 + (t - 2) * 2 : Math.max(1, 7 - (t - 5) * 3); x += v * 0.1; const p = applyH(annGround(t, 1, 1).Hi, x, 34); setPoint(tk, t, { x: p[0], y: p[1], src: 'manual' }); }
+      const num = s => Number(String(s).replace(/[^\d.]/g, '')), G = annGround(3, 1280, 720), S = t => ({ a: { id: 'cd', type: 'card', tracks: [tk.id], t0: 4, t1: 8, opt: { rows: 'run' } }, t, tk, G }), rows = [4, 4.6, 5.2, 6, 7].map(t => swCardRows(S(t)));
+      const ok = rows.every(r => r.length === 3 && num(r[1][1]) >= num(r[0][1])), grow = rows.every((r, i) => !i || (num(r[1][1]) >= num(rows[i - 1][1][1]) && num(r[2][1]) >= num(rows[i - 1][2][1]))), first = rows[0];
+      const a = S(7.9).a; Ann.exporting = { cancel: false }; const up = [annUp(a, 4.7, 0.6, 0.55), annUp(a, 5.4, 0.6, 0.55), annUp(a, 7.95, 0.6, 0.55)], dn = annIn(a, 7.95, 0.6, 0.55); Ann.exporting = null;
+      TR.tracks = TR.tracks.filter(k => k !== tk); return { ok, grow, first, last: rows[4], up, dn };
+    });
+    check('player card: top speed is never below the speed, top speed and metres only grow', card.ok && card.grow, JSON.stringify([card.first, card.last]));
+    check('… counted from the start of his run, not from when the card came in', card.first[2][0] === 'This run' && Number(card.first[2][1].replace(/\D/g, '')) >= 5, JSON.stringify(card.first));
+    check('numbers count up when a graphic comes in and do not run back when it leaves', card.up[0] > 0 && card.up[0] < 0.5 && card.up[1] === 1 && card.up[2] === 1 && card.dn < 0.5, JSON.stringify([card.up, card.dn]));
+
+    // ---- numbers on the grass: letters set for the camera, none written over another, steady from picture to picture
+    const nums = await h.ev(() => {
+      const t = 3, W = 1920, H = 1080, G = annGround(t, W, H), out = {}, keep = TR.anns, old = gText; let Q = []; window.gText = (...q) => { const b = gTextQuad(q[0], q[1], q[2], q[3], q[4], q[5], q[7] || {}); if (b) Q.push([q[4], b, q[2], q[3]]); return old(...q); };
+      const home = TR.tracks.filter(k => k.team === 'Home').map(k => k.id), draw = (anns, tt = t) => { Q = []; const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); TR.anns = anns; Ann.exporting = { cancel: false }; drawAnnotations(x, W, H, tt, { frame: video, clk: 2.5 }); Ann.exporting = null; return Q; };
+      const hit = L => { let n = 0; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) if (quadHit(L[i][1], L[j][1])) n++; return n; }, A = o => Object.assign({ tracks: [], text: '', color: '#ffd23b', t0: t - 2.5, t1: t + 4 }, o);
+      SAY.clear(); const all = draw([A({ id: 'p1', type: 'passes', tracks: [home[0]] }), A({ id: 'p2', type: 'pressure', tracks: [home[0]] }), A({ id: 'c1', type: 'chain', tracks: home.slice(0, 5) }), A({ id: 'm1', type: 'marking', team: 'Away' }), A({ id: 'b1', type: 'backline', team: 'Home' }), A({ id: 'u1', type: 'units', team: 'Home' })]);
+      out.n = all.length; out.hits = hit(all);
+      // two links on the same two players: the second number stands somewhere else
+      SAY.clear(); const two = draw([A({ id: 'k1', type: 'link', tracks: [home[0], home[1]] }), A({ id: 'k2', type: 'link', tracks: [home[0], home[1]] })]); out.two = two.length; out.twoHit = hit(two);
+      const again = draw([A({ id: 'k1', type: 'link', tracks: [home[0], home[1]] }), A({ id: 'k2', type: 'link', tracks: [home[0], home[1]] })], t + 0.04); out.steady = again.length === 2 && again.every((q, i) => Math.hypot(q[2] - two[i][2], q[3] - two[i][3]) < 0.5);
+      window.gText = old; TR.anns = keep; const f = gFrame(G, 60, 40), k = gTextFit(G, 60, 40, f.right, f.up); out.fit = k.map(v => +v.toFixed(2)); out.flat = +(f.py / f.px).toFixed(2); out.top = gTextFit(Object.assign({}, G, { real: false }), 60, 40, f.right, f.up); return out;
+    });
+    check('numbers on the grass never lie on each other', nums.n >= 6 && nums.hits === 0 && nums.two === 2 && nums.twoHit === 0, JSON.stringify(nums));
+    check('… and stay where they are from one picture to the next', nums.steady);
+    check('letters on the grass are set taller as far as the camera squashes them', nums.flat < 0.66 ? nums.fit[1] > 1.05 && Math.abs(nums.fit[0] * nums.fit[1] - 1) < 0.02 && nums.top[0] === 1 : nums.fit[1] >= 0.75, JSON.stringify([nums.flat, nums.fit]));
+
     // made on a paused picture: there at once, wherever between two milliseconds the video stands
     check('a graphic made on a paused picture is there at once', await h.ev(async () => { const keep = TR.anns, out = []; for (const t of [3.0007, 3.2003, 3.40049, 3.6]) { video.currentTime = t; await new Promise(r => { const f = () => { video.removeEventListener('seeked', f); r(); }; video.addEventListener('seeked', f); setTimeout(f, 2000); }); TR.anns = []; const a = annAdd({ type: 'ring', tracks: [TR.tracks[0].id] }); out.push(annActive(video.currentTime).includes(a) && a.t0 <= video.currentTime); } TR.anns = keep; video.currentTime = 3; await new Promise(r => setTimeout(r, 400)); return out.every(Boolean); }));
 

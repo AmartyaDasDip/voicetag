@@ -36,6 +36,12 @@
   measure, so there is no fringe of old grass round red shirts any more, and dark hair, black kits and socks are no
   longer painted over. This now also works for the ball, the referee and everybody nobody follows – so in a video without
   any tracking too (it needs the pitch calibration). The highlight, the magnifier and the ghost use the same outline.
+- Numbers and words on the grass are set taller as far as the camera squashes them (like the lettering on a road) and find
+  a free place: none is written over another any more (passing options, chains, marking, back line).
+- 🪪 On the card the top speed and the metres are those of this run, so they fit the speed beside them. Numbers count up when
+  a graphic comes in and no longer run back when it leaves.
+- Arrows, runs and trails are painted about ten times quicker (the passing options as a whole twice as quick on a PC without a
+  graphics card), with the same look.
 - The palette has four pages (player, pitch, analysis, TV) and fits on small screens. Boxes with text no longer cover each
   other; an arrow and the pen show their real look while they are drawn.
 
@@ -52,7 +58,8 @@
 - Momentum and expected goals in the Stats tab and in the match report. xG is an estimate from distance and angle, fitted
   on 9,774 shots of the StatsBomb Open Data (AUC 0.77 on matches it had not seen; StatsBomb's own model 0.81).
 - 👤 Player report: one page per player (numbers, places, passes, halves, share of the team, good moments, notes).
-- Heat maps (Maps, Positions, report, 🌡 on the grass) in smooth bands with round outlines.
+- Heat maps (Maps, Positions, report, 🌡 on the grass) are smooth: fifteen fine levels from thin and blue to full and red,
+  the lines of the pitch stay visible.
 
 **🤖 Auto-detect**
 - Kits are measured against the grass beside the player (colour ratios of what differs from it) instead of a plain average.
@@ -85,7 +92,7 @@
 - A graphic made on a paused picture could stay invisible until the video went on (its beginning was rounded up past the
   picture) – about every second time after the video had been playing.
 - Surnames keep their particles (van Dijk, Mac Allister). Dark scroll bars.
-- Tests: t28 (37 checks), t29 (23), t30 (45), t31 (37), t32 (22), t33 (30), t26 + 1 – 19 files, 562 checks in all.
+- Tests: t28 (37 checks), t29 (23), t30 (52), t31 (37), t32 (22), t33 (30), t26 + 1 – 19 files, 569 checks in all.
 
 ## 4.4.7 – a broadcast player ring, the spotlight from the grass to the top
 - ◎ The default ring (halo) is now a broadcast player ring: a broad glassy band of the colour, clearer inwards and full at its bright outer edge, a fine inner line, a faint disc inside, a soft glow, short ticks turning slowly outside. Same entrance as 4.4.6.

@@ -264,18 +264,16 @@ function apChain(S, nodes, fill, kind, extra) {
     else segs.forEach(sg => { const k = clamp((shown - sg.L0) / (sg.d || 1), 0, 1); if (k <= 0) return; gRibbon(g, [sg.A, [sg.A[0] + (sg.B[0] - sg.A[0]) * k, sg.A[1] + (sg.B[1] - sg.A[1]) * k]], 0.14, col, { shadow: false }); });
     if (style !== 'none') nodes.forEach((c, i) => { const an = apRingAn(S, i * 0.06, { ripple: false }); if (an) apRing(g, c, R, style || 'duo', col, annOpt(a, 'col2'), 0, 'circle', an); });
     // the gaps in metres, painted beside each band on the camera's side
-    if (labels && metres && grow >= 1 && (kind === 'link' || nodes.length <= 7)) segs.forEach(sg => {
-      const mx = (sg.A[0] + sg.B[0]) / 2, my = (sg.A[1] + sg.B[1]) / 2, tw = apToward(S, mx, my);
-      let nx = -(sg.B[1] - sg.A[1]) / (sg.d || 1), ny = (sg.B[0] - sg.A[0]) / (sg.d || 1); if (nx * tw[0] + ny * tw[1] < 0) { nx = -nx; ny = -ny; }
-      const size = kind === 'link' ? 2.3 : 2.0, off = w / 2 + size * 0.85;
-      gText(g, G, mx + nx * off, my + ny * off, fmtMs(sg.d), size, annOpt(a, 'textCol') || '#ffffff', { dir: [sg.B[0] - sg.A[0], sg.B[1] - sg.A[1]], outline: 'rgba(8,12,18,0.55)' });
+    if (labels && metres && grow >= 1 && (kind === 'link' || nodes.length <= 7)) segs.forEach((sg, i) => {
+      const tw = apToward(S, (sg.A[0] + sg.B[0]) / 2, (sg.A[1] + sg.B[1]) / 2), size = clamp(sg.d * 0.3, 1.4, kind === 'link' ? 2.3 : 2.0);
+      gSay(g, G, a.id + ':' + i, gBeside(sg.A, sg.B, w / 2 + size * 0.85, tw), fmtMs(sg.d), size, annOpt(a, 'textCol') || '#ffffff', { dir: [sg.B[0] - sg.A[0], sg.B[1] - sg.A[1]], outline: 'rgba(8,12,18,0.55)', must: segs.length === 1 });
     });
     if (extra) extra(g);
   });
   segs.forEach(sg => apHitGround(S, [sg.A, sg.B], true));
   nodes.forEach(c => apHitGround(S, apShapePts(c, R * 1.2, 'circle', 0, 16)));
 }
-const fmtMs = d => (d < 100 ? d.toFixed(1) : Math.round(d)) + 'm';
+const fmtMs = d => (d < 100 ? d.toFixed(1) : Math.round(d)) + ' m';
 // the area of a polygon (ground points): stripes, a grid or a flat fill, and its outline
 function apArea(g, S, P, kind, k = 1, o = {}) {
   const { col } = S;
@@ -559,7 +557,8 @@ function apBackP(S) {
     // the height of the line from its own goal, painted on the grass in front of the line (towards goal)
     const mid = nodes.reduce((s, q) => [s[0] + q[0] / nodes.length, s[1] + q[1] / nodes.length], [0, 0]);
     const dir = b.goal === 0 ? -1 : 1;
-    gText(g, G, mid[0] + dir * 3.2, mid[1], `${Math.round(b.height)}m`, 2.2, '#ffffff', {});
+    const lo = Math.min(...nodes.map(q => q[1])), hi = Math.max(...nodes.map(q => q[1])), xg = dir < 0 ? Math.min(...nodes.map(q => q[0])) : Math.max(...nodes.map(q => q[0]));
+    gSay(g, G, a.id + ':h', [[xg + dir * 3.2, mid[1]], [xg + dir * 3.2, (lo + mid[1]) / 2], [xg + dir * 3.2, (hi + mid[1]) / 2], [xg + dir * 6, mid[1]], [xg + dir * 8.5, mid[1]]], `${Math.round(b.height)} m to goal`, 1.9, '#ffffff', { outline: 'rgba(8,12,18,0.55)' });
   });
   if (a.text) { const s = apScreen(S, nodes[0]); if (s) apHitRect(S, apPill(S, s[0], s[1] - S.fs * 3, a.text)); }
 }

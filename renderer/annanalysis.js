@@ -353,7 +353,16 @@ function apPassesP(S) {
   if (show === 'open') lanes = lanes.filter(l => l.state !== 'cut');
   if (show === 'best') lanes = best ? [best] : [];
   lanes.sort((x, y) => x.d - y.d);
-  const ph = (S.clk * 0.8) % 1;
+  const ph = (S.clk * 0.8) % 1, say = [];
+  // the boxes first (they lie in the layer on top anyway): the numbers on the grass keep off them
+  const kT = annIn(a, t, 0.3, 0.5), bi = best ? lanes.indexOf(best) : -1;
+  // the best option's label once its lane has reached him
+  if (kT > 0 && best && annOpt(a, 'best') !== false && annIn(a, t, 0.42, 0.12 + Math.max(0, bi) * 0.07) >= 1) { const h = anHead(S, best.o.m, 1.1); if (h) apHitRect(S, anPill(S, h.x, h.y, 'best option', AN_OPEN)); }
+  if (kT > 0 && (annOpt(a, 'count') !== false || a.text)) {
+    const all = anPassLanes(S, P, tk), n = st => all.filter(l => l.state === st).length, h = anHead(S, P, 1.3);
+    const parts = [[n('open'), 'open'], [n('tight'), 'tight'], [n('cut'), 'cut out']].filter(x => x[0]).map(x => x.join(' '));
+    if (h) apHitRect(S, apPill(S, h.x, h.y, (a.text ? a.text + (annOpt(a, 'count') !== false ? ' · ' : '') : '') + (annOpt(a, 'count') !== false ? (parts.join(' · ') || 'no team-mate in range') : '')));
+  }
   apGroundLayer(S, gBounds([P].concat(lanes.map(l => l.o.m)), 4), g => {
     lanes.forEach((l, i) => {
       const k = ease.inOut(annIn(a, t, 0.42, 0.12 + i * 0.07)); if (k <= 0) return;
@@ -375,24 +384,14 @@ function apPassesP(S) {
       const kr = apRingAn(S, 0.3 + i * 0.07, { dur: 0.4, ripple: false });
       if (kr) apRing(g, l.o.m, l.state === 'cut' ? 0.7 : 0.85, 'classic', c, null, 0, 'circle', kr);
       if (isBest && k >= 1) { const r = 1.1 + ph * 2.2; apBand(g, l.o.m, r, r + 0.16, 'circle', 0, hexA(lite(c, 0.4), 0.75 * (1 - ph)), { edge: false }); apGlowDraw(g, gg => apBand(gg, l.o.m, r - 0.1, r + 0.26, 'circle', 0, hexA(c, 1 - ph), { edge: false })); }
-      if (labels && l.state !== 'cut' && l.d > 8 && k >= 1) {
-        const m = anLerp(A, B0, 0.5), tw = apToward(S, m[0], m[1]); let n2 = [-u[1], u[0]]; if (n2[0] * tw[0] + n2[1] * tw[1] < 0) n2 = [-n2[0], -n2[1]];
-        gText(g, G, m[0] + n2[0] * 1.5, m[1] + n2[1] * 1.5, fmtMs(l.d), 1.5, '#ffffff', { dir: u, outline: 'rgba(8,12,18,0.55)' });
-      }
+      if (labels && l.state !== 'cut' && l.d > 8 && k >= 1) say.push({ l, A, B: B0, u, rank: isBest ? -1 : l.d });
     });
+    // the distances last, the best option's first: where two passes run side by side each number finds its own place
+    say.sort((x, y) => x.rank - y.rank).forEach(({ l, A, B, u }) => { const m = anLerp(A, B, 0.5); gSay(g, G, a.id + ':' + l.o.tk.id, gBeside(A, B, 1.5, apToward(S, m[0], m[1]), [0.55, 0.68, 0.42, 0.8, 0.3]), fmtMs(l.d), 1.5, '#ffffff', { dir: u, outline: 'rgba(8,12,18,0.55)' }); });
     apRing(g, P, 1.05, 'holo', col, null, apRot(S, 22), 'circle', apRingAn(S));
   });
   lanes.forEach(l => apHitGround(S, [P, l.o.m], true));
   apHitGround(S, apShapePts(P, 1.4, 'circle', 0, 16));
-  const kT = annIn(a, t, 0.3, 0.5); if (kT <= 0) return;
-  // the best option's label once its lane has reached him
-  const bi = best ? lanes.indexOf(best) : -1;
-  if (best && annOpt(a, 'best') !== false && annIn(a, t, 0.42, 0.12 + Math.max(0, bi) * 0.07) >= 1) { const h = anHead(S, best.o.m, 1.1); if (h) apHitRect(S, anPill(S, h.x, h.y, 'best option', AN_OPEN)); }
-  if (annOpt(a, 'count') !== false || a.text) {
-    const all = anPassLanes(S, P, tk), n = st => all.filter(l => l.state === st).length, h = anHead(S, P, 1.3);
-    const parts = [[n('open'), 'open'], [n('tight'), 'tight'], [n('cut'), 'cut out']].filter(x => x[0]).map(x => x.join(' '));
-    if (h) apHitRect(S, apPill(S, h.x, h.y, (a.text ? a.text + (annOpt(a, 'count') !== false ? ' · ' : '') : '') + (annOpt(a, 'count') !== false ? (parts.join(' · ') || 'no team-mate in range') : '')));
-  }
 }
 
 /* ---------------------------------------------------------------- 🔥 pressure */
@@ -418,8 +417,7 @@ function apPressureP(S) {
       { const an = apRingAn(S, 0.1 + i * 0.08, { dur: 0.4, ripple: false }); if (an) apRing(g, x.o.m, 0.75, 'classic', c, null, 0, 'circle', an); }
       if (anD(A, B0) > 0.25) apPlateArrow(g, S, [A, anLerp(A, B0, k)], 0.36 + 0.4 * clamp((R0 - x.d) / R0, 0, 1), c, { wid: 0.7, headL: 1.25, headW: 1.45, head: k > 0.5, taper: x.d * 0.5 });
       if (labels && k >= 1 && x.d > 2.6) {
-        const m = anLerp(A, B0, 0.42), tw = apToward(S, m[0], m[1]); let n2 = [-u[1], u[0]]; if (n2[0] * tw[0] + n2[1] * tw[1] < 0) n2 = [-n2[0], -n2[1]];
-        gText(g, G, m[0] + n2[0] * 1.3, m[1] + n2[1] * 1.3, fmtMs(x.d), 1.35, '#ffffff', { dir: u, outline: 'rgba(8,12,18,0.55)' });
+        const m = anLerp(A, B0, 0.42); gSay(g, G, a.id + ':' + x.o.tk.id, gBeside(A, B0, 1.3, apToward(S, m[0], m[1]), [0.42, 0.28, 0.56, 0.16]), fmtMs(x.d), 1.35, '#ffffff', { dir: u, outline: 'rgba(8,12,18,0.55)' });
       }
     });
     apRing(g, P, 1.05, 'duo', hc, '#ffffff', 0, 'circle', apRingAn(S));

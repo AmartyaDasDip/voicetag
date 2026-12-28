@@ -85,13 +85,13 @@ $('#sumPer90').onchange = renderSummary;
 
 /* ---------------------------------------------------------------- MAPS TAB */
 function evColor(e) { return e.success === 1 ? '#2ecc71' : e.success === 0 ? '#ff5a5f' : ((VOC.codesById[e.codeId] || {}).color || '#f5b041'); }
-// 5.0: a heat map in smooth colour bands (places in % of the pitch), as the 🌡 graphic on the grass
+// 5.0: a smooth heat map (places in % of the pitch), as the 🌡 graphic on the grass
 function heatBandsSVG(list) {
-  return swHeatBands(list.map(e => [e.x / 100 * 105, e.y / 100 * 68]), 105, 68, 1.5, list.length > 400 ? 2.8 : 4).map((polys, i) => polys.length ? `<path d="${polys.map(p => 'M' + p.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join('L') + 'Z').join('')}" fill="${SW_HEAT[i]}" fill-opacity="${i ? 0.62 : 0.4}"/>` : '').join('');
+  return swHeatSVG(swHeatBands(list.map(e => [e.x / 100 * 105, e.y / 100 * 68]), 105, 68, 1.5, list.length > 400 ? 2.8 : 4), null, pitchMarks());
 }
 function pitchMapSVG(list, mode, opts = {}) {
   let body = '';
-  if (mode === 'heat' && list.length >= 12 && typeof swHeatBands === 'function') body = heatBandsSVG(list);   // 5.0: smooth bands
+  if (mode === 'heat' && list.length >= 12 && typeof swHeatBands === 'function') body = heatBandsSVG(list);   // 5.0: smooth
   else if (mode === 'heat') {
     const gx = 12, gy = 8, grid = Array.from({ length: gx * gy }, () => 0);
     list.forEach(e => { const i = Math.min(gx - 1, Math.floor(e.x / 100 * gx)), j = Math.min(gy - 1, Math.floor(e.y / 100 * gy)); grid[j * gx + i]++; });

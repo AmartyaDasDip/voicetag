@@ -19,6 +19,8 @@ const ease = {
 // 5.0: the same clock for every graphic (annAge) – added while the video is paused, each one plays its entrance once;
 // at its end it leaves the way it came (quicker), as graphics on TV do
 const annIn = (a, t, s = 0.45, delay = 0) => Math.min(clamp((annAge(a, t) - delay) / s, 0, 1), clamp(annLeft(a, t) / 0.3, 0, 1));
+// the same without the way out: numbers count up when a graphic comes in and never back (5.0)
+const annUp = (a, t, s = 0.45, delay = 0) => clamp((annAge(a, t) - delay) / s, 0, 1);
 // 4.4.6: seconds since an annotation began. With the video paused: since it was added – so a ring or a spotlight just
 // added plays its entrance once, there and then – and otherwise long ago (shown whole)
 const ANN_BORN = new Map();
@@ -192,6 +194,9 @@ class GroundCtx {
     // a gradient across the grass in true perspective: the area is cut (inside the path) into strips across the
     // gradient, each in its own colour, added up in a scratch layer so that neighbouring strips join without a seam
     const c = this.c, G = this.G;
+    // 5.0: something narrow along the gradient (an arrow, a ribbon, a trail): one gradient of the canvas along its axis, with
+    // its stops where the perspective puts them – looks the same and takes a tenth of the time
+    if (this._fillNarrow(S, st, rule)) return;
     let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
     for (const s of S) for (const [x, y] of s.pts) { if (x < bx0) bx0 = x; if (y < by0) by0 = y; if (x > bx1) bx1 = x; if (y > by1) by1 = y; }
     bx0 = Math.max(0, Math.floor(bx0) - 2); by0 = Math.max(0, Math.floor(by0) - 2); bx1 = Math.min(this.R.W, Math.ceil(bx1) + 2); by1 = Math.min(this.R.H, Math.ceil(by1) + 2);
@@ -214,6 +219,14 @@ class GroundCtx {
     }
     lx.restore();
     c.drawImage(Lc, bx0, by0, w, h, bx0, by0, w, h);
+  }
+  _fillNarrow(S, st, rule) {
+    const G = this.G, [ox, oy, x1, y1] = st.p, dx = x1 - ox, dy = y1 - oy, len = Math.hypot(dx, dy); if (!(len > 0)) return false;
+    let n0 = Infinity, n1 = -Infinity; for (const s of this.sub) for (const [X, Y] of s.pts) { const b = (-(X - ox) * dy + (Y - oy) * dx) / len; if (b < n0) n0 = b; if (b > n1) n1 = b; } if (n1 - n0 > len * 0.35) return false;
+    const A = g2s(G, ox, oy), B = g2s(G, x1, y1); if (!A || !B) return false; const vx = B[0] - A[0], vy = B[1] - A[1], L2 = vx * vx + vy * vy; if (L2 < 9) return false;
+    const lg = this.c.createLinearGradient(A[0], A[1], B[0], B[1]), us = [...new Set(st.stops.map(q => q[0]).concat([0, 0.12, 0.25, 0.37, 0.5, 0.62, 0.75, 0.87, 1]))].sort((a, b) => a - b); let last = 0;
+    for (const u of us) { const q = g2s(G, ox + dx * u, oy + dy * u); if (!q) return false; last = Math.max(last, clamp(((q[0] - A[0]) * vx + (q[1] - A[1]) * vy) / L2, 0, 1)); lg.addColorStop(last, arGradAt(st.stops, u)); }
+    this._trace(S); this.c.fillStyle = lg; this.c.fill(rule || 'nonzero'); return true;
   }
   _fillRadial(S, st, rule) {
     // the path goes through the calibration as usual; the gradient takes the local perspective at its centre
@@ -531,10 +544,13 @@ function arFinish(R, ctx) {
     ctx.drawImage(D, 0, 0);
   }
   if (R.glowUsed && R.GL) {
-    const B = afxLayer('arGlowB', R.GL.width, R.GL.height), bx = B.getContext('2d'), r = Math.max(2, R.W / 300);
-    bx.setTransform(1, 0, 0, 1, 0, 0); bx.globalCompositeOperation = 'source-over'; bx.globalAlpha = 1; bx.clearRect(0, 0, B.width, B.height);
-    bx.filter = `blur(${r.toFixed(1)}px)`; bx.globalAlpha = 0.7; bx.drawImage(R.GL, 0, 0); bx.filter = `blur(${(r * 3).toFixed(1)}px)`; bx.globalAlpha = 0.5; bx.drawImage(R.GL, 0, 0); bx.filter = 'none'; bx.globalAlpha = 1;
-    R.kx.save(); R.kx.setTransform(1, 0, 0, 1, 0, 0); R.kx.globalAlpha = 1; R.kx.globalCompositeOperation = 'lighter'; R.kx.drawImage(B, 0, 0, R.W, R.H); R.kx.restore();
+    // 5.0: blurred at a quarter of the picture's size – it is soft anyway, and on a PC without a graphics card this took
+    // longer than everything else in the picture
+    const bw = Math.max(2, R.GL.width >> 1), bh = Math.max(2, R.GL.height >> 1), Q = afxLayer('arGlowQ', bw, bh), qx = Q.getContext('2d'), B = afxLayer('arGlowB', bw, bh), bx = B.getContext('2d'), r = Math.max(1, R.W / 600);
+    for (const c of [qx, bx]) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.filter = 'none'; c.clearRect(0, 0, bw, bh); }
+    qx.imageSmoothingQuality = 'high'; qx.drawImage(R.GL, 0, 0, bw, bh);
+    bx.filter = `blur(${r.toFixed(1)}px)`; bx.globalAlpha = 0.7; bx.drawImage(Q, 0, 0); bx.filter = `blur(${(r * 3).toFixed(1)}px)`; bx.globalAlpha = 0.5; bx.drawImage(Q, 0, 0); bx.filter = 'none'; bx.globalAlpha = 1;
+    R.kx.save(); R.kx.setTransform(1, 0, 0, 1, 0, 0); R.kx.globalAlpha = 1; R.kx.globalCompositeOperation = 'lighter'; R.kx.imageSmoothingEnabled = true; R.kx.imageSmoothingQuality = 'high'; R.kx.drawImage(B, 0, 0, R.W, R.H); R.kx.restore();
   }
   try { arKey(R); } catch (e) { /* without keying */ }
   ctx.drawImage(R.K, 0, 0);
@@ -617,6 +633,13 @@ function gRibbon(g, pts, w, col, o = {}) {
   if (w / g.px > 3) { gPath(g, gBand(pts, w * 0.3, tp)); g.fillStyle = style(0.05, 0.9, lite(col)); g.fill(); }
   if (o.glow !== false) apGlowDraw(g, gg => { gPath(gg, P); gg.fillStyle = style(0.1, 0.85, col); gg.fill(); });
 }
+// 5.0: letters on the grass are set taller (or wider) as far as the camera squashes them – like the lettering on a road –
+// so they read as letters; their area stays the same. r, u: the direction of the writing and its "up" → [width, height]
+function gTextFit(G, X, Y, r, u) {
+  const j = G.real ? gJac(G, X, Y) : null; if (!j) return [1, 1];
+  const len = v => Math.hypot(j.a * v[0] + j.c * v[1], j.b * v[0] + j.d * v[1]), q = len(u) / (len(r) || 1), k = clamp(Math.sqrt(clamp(q, 0.66, 1.05) / (q || 1)), 0.75, 1.5);
+  return [1 / k, k];
+}
 // text painted on the grass, upright for the camera (or along `dir`), centred at X, Y; size = letter height (ground units)
 function gText(g, G, X, Y, text, size, col, o = {}) {
   const f = gFrame(G, X, Y); if (!f) return null;
@@ -639,9 +662,9 @@ function gText(g, G, X, Y, text, size, col, o = {}) {
   // "up" on the grass: away from the camera, at a right angle to the writing
   let ux = -ry, uy = rx; if (ux * f.up[0] + uy * f.up[1] < 0) { ux = -ux; uy = -uy; }
   // fonts are set 100× larger in a space scaled down 100× (a 1.7 px font would be drawn poorly)
-  const k = 0.01, fsz = size / k;
+  const k = 0.01, fsz = size / k, [fw, fh] = o.flat ? [1, 1] : gTextFit(G, X, Y, [rx, ry], [ux, uy]);
   g.save();
-  g.transform(rx * k, ry * k, -ux * k, -uy * k, X, Y);
+  g.transform(rx * k * fw, ry * k * fw, -ux * k * fh, -uy * k * fh, X, Y);
   g.font = `${o.weight || 700} ${fsz}px ${o.font || AR_FONT_PAINT}`;
   g.textAlign = o.align || 'center'; g.textBaseline = 'middle';
   if (o.shadow !== false) { g.save(); g.fillStyle = o.shadowCol || 'rgba(0,0,0,0.5)'; g.translate(fsz * 0.06, fsz * 0.07); g.fillText(text, 0, 0); g.restore(); }
@@ -649,7 +672,48 @@ function gText(g, G, X, Y, text, size, col, o = {}) {
   if (o.bold) { g.lineWidth = fsz * o.bold; g.strokeStyle = col; g.lineJoin = 'round'; g.strokeText(text, 0, 0); }
   g.fillStyle = col; g.fillText(text, 0, 0);
   g.restore();
-  return { h: size, rx, ry, ux, uy };
+  return { h: size * fh, rx, ry, ux, uy };
+}
+// 5.0: numbers on the grass keep off each other and off the boxes with text: of the places offered (ground points) the first
+// free one in the picture is taken, none free: the number is left out (o.must: then it stands at the first). A number stays
+// where it was in the picture before as long as that place is free, so it does not hop about while the players move
+const SAY = new Map(), SAY_W = new Map();
+// the width of a text at size 1 (kept: a number is measured at every place it is tried)
+function gTextWidth(c, text, o) {
+  const font = `${o.weight || 700} 100px ${o.font || AR_FONT_PAINT}`, key = font + '|' + text; let w = SAY_W.get(key); if (w != null) return w;
+  c.save(); c.font = font; w = c.measureText(text).width / 100; c.restore();
+  if (!document.fonts || document.fonts.status === 'loaded') { if (SAY_W.size > 3000) SAY_W.clear(); SAY_W.set(key, w); }
+  return w;
+}
+function gTextQuad(g, G, X, Y, text, size, o) {
+  const f = gFrame(G, X, Y); if (!f) return null; const tw = gTextWidth(g.c, text, o);
+  if (!o.flat && G.real && f.py / f.px < 0.2) { const px = clamp(size * f.px * 0.8, 10, 120), w = tw * px / 2, h = px * 0.5, [x, y] = f.s; return [[x - w, y - h], [x + w, y - h], [x + w, y + h], [x - w, y + h]]; }
+  let r = f.right; if (o.dir) { const l = Math.hypot(o.dir[0], o.dir[1]) || 1; r = [o.dir[0] / l, o.dir[1] / l]; if (r[0] * f.right[0] + r[1] * f.right[1] < 0) r = [-r[0], -r[1]]; }
+  let u = [-r[1], r[0]]; if (u[0] * f.up[0] + u[1] * f.up[1] < 0) u = [-u[0], -u[1]];
+  const [fw, fh] = o.flat ? [1, 1] : gTextFit(G, X, Y, r, u), w = tw * size * fw / 2, h = size * fh * 0.42, q = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([a, b]) => g2s(G, X + r[0] * a + u[0] * b, Y + r[1] * a + u[1] * b));
+  return q.every(Boolean) ? q : null;
+}
+function quadHit(A, B) {   // two convex outlines: no line fits between them
+  for (const P of [A, B]) for (let i = 0; i < P.length; i++) {
+    const a = P[i], b = P[(i + 1) % P.length], nx = b[1] - a[1], ny = a[0] - b[0], lim = Q => { let lo = Infinity, hi = -Infinity; for (const p of Q) { const v = p[0] * nx + p[1] * ny; if (v < lo) lo = v; if (v > hi) hi = v; } return [lo, hi]; }, [a0, a1] = lim(A), [b0, b1] = lim(B);
+    if (a1 <= b0 || b1 <= a0) return false;
+  }
+  return true;
+}
+function gSay(g, G, key, spots, text, size, col, o = {}) {
+  const R = g.R, said = R.said || (R.said = []), was = SAY.get(key), near = was && Math.abs(was.t - R.t) < 0.3 && was.i < spots.length, order = spots.map((_, i) => i); if (near) { order.splice(was.i, 1); order.unshift(was.i); }
+  for (const i of order) {
+    const q = gTextQuad(g, G, spots[i][0], spots[i][1], text, size, o); if (!q) continue;
+    const x = (q[0][0] + q[2][0]) / 2, y = (q[0][1] + q[2][1]) / 2, z = near && was.i === i ? 0.9 : 1.14, Q = q.map(p => [x + (p[0] - x) * z, y + (p[1] - y) * z]); if (!R.top && (x < 0 || y < 0 || x > R.W || y > R.H)) continue;
+    if (said.some(b => quadHit(Q, b)) || (R.pills || []).some(b => quadHit(Q, [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]]))) continue;
+    said.push(q); if (SAY.size > 600) SAY.clear(); SAY.set(key, { i, t: R.t }); return gText(g, G, spots[i][0], spots[i][1], text, size, col, o);
+  }
+  SAY.delete(key); return o.must && spots.length ? gText(g, G, spots[0][0], spots[0][1], text, size, col, o) : null;
+}
+// places for a number along a line A–B, `off` beside it: on the camera's side first, from the middle outwards
+function gBeside(A, B, off, tw, at = [0.5, 0.39, 0.61, 0.29, 0.71]) {
+  const l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1; let nx = -(B[1] - A[1]) / l, ny = (B[0] - A[0]) / l; if (nx * tw[0] + ny * tw[1] < 0) { nx = -nx; ny = -ny; }
+  const pt = (k, s) => [A[0] + (B[0] - A[0]) * k + nx * off * s, A[1] + (B[1] - A[1]) * k + ny * off * s]; return at.map(k => pt(k, 1)).concat(at.map(k => pt(k, -1.15)));
 }
 // an arrow head on the grass: long and sharp with a notch, bright inside, glowing (o.flat: the 3.6 look)
 function gHead(g, tip, dir, len, width, col, o = {}) {

@@ -11,7 +11,7 @@ const cardOpts = () => { const g = config.general; return { title: $('#plTitle')
 /* ---------------------------------------------------------------- what a card says */
 function cardClip(e, i, n) {
   const code = VOC.codesById[e.codeId], p = e.playerId ? VOC.playersById[e.playerId] : null, team = e.team === 'Home' || e.team === 'Away' ? e.team : null, mc = matchClock(e.t);
-  return { kind: 'clip', i: i + 1, n, color: (code && code.color) || '#3ea6ff', team, tcol: team ? teamColor(team) : (code && code.color) || '#3ea6ff', title: e.code || e.name || 'Clip', outcome: e.outcome || '', good: e.success,
+  return { kind: 'clip', i: i + 1, n, color: (code && code.color) || (team ? teamColor(team) : '#3ea6ff'), team, tcol: team ? teamColor(team) : (code && code.color) || '#3ea6ff', title: e.code || e.name || 'Clip', outcome: e.outcome || '', good: e.success,
     num: p && p.num !== '' && p.num != null ? String(p.num) : e.num !== '' && e.num != null ? String(e.num) : '', name: p ? (p.name || p.pos || '') : (e.name && !e.clipId ? e.name : ''), pos: p && p.name ? p.pos || '' : '', tname: team ? swTeamName(team) : '',
     clock: mc ? mc : fmtTime(e.t), info: [match.info.opponent ? `${config.general.homeName} v ${match.info.opponent}` : '', match.info.competition || '', match.info.date || ''].filter(Boolean).join('   ·   '), note: e.note || '' };
 }

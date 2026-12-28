@@ -10,7 +10,7 @@
 
 /* ---------------------------------------------------------------- the kinds, their options, where they lie */
 Object.assign(ANN_TYPES, {
-  card: { name: 'Player card', icon: '🪪', picks: 1, hint: 'Click a player – a card with his number, his name and his numbers so far (from the tags), or his speed and distance, stands beside him.' },
+  card: { name: 'Player card', icon: '🪪', picks: 1, hint: 'Click a player – a card with his number, his name and his numbers so far (from the tags), or his speed and the top speed and metres of this run, stands beside him.' },
   score: { name: 'Scoreboard', icon: '🆚', picks: 0, now: true, hint: 'The score and the match clock in the corner, for the whole video; the score comes from your Goal tags.' },
   stats: { name: 'Match stats', icon: '📊', picks: 0, now: true, hint: 'A board with the numbers of both teams, from the tags.' },
   lineup: { name: 'Line-up', icon: '👥', picks: 0, now: true, hint: 'The starting eleven on a little pitch.' },
@@ -152,9 +152,15 @@ function swCardRows(S) {
   }
   if (mode !== 'tags' && out.length < 2 && G.real) {
     out.length = Math.min(out.length, 1);
-    const v = annSpeedAt(tk, t); let top = v || 0, d = 0, l = null;
-    for (let s = a.t0; s <= t + 1e-6; s += 0.2) { const u = annSpeedAt(tk, s); if (u != null) top = Math.max(top, u); const q = annPos(tk, s); if (q && q.m) { if (l) d += anD(l, q.m); l = q.m; } }
-    if (v != null) out.push(['Speed', annSpeedTxt(v, 'kmh')]); if (top > 0) out.push(['Top speed', annSpeedTxt(top, 'kmh')]); if (d > 1) out.push(['Distance', Math.round(d) + ' m']);
+    // 5.0: from the start of the run he was on when the card came in (he walked or stood: the ten seconds before it) –
+    // so the fastest moment and the metres belong to what is seen, and are never smaller than the speed beside them
+    const [from, run] = Memo.get('swfrom|' + tk.id + '|' + a.t0, () => {
+      let s0 = a.t0, slow = 0; for (let s = a.t0; s > a.t0 - 12 && s >= 0; s -= 0.2) { const u = annSpeedAt(tk, s); if (u == null) break; if (u < 3) { slow += 0.2; if (slow > 0.7) break; } else { slow = 0; s0 = s; } }
+      if (a.t0 - s0 > 0.9) return [s0, true]; let s1 = a.t0; while (s1 > 0.2 && s1 > a.t0 - 10 && annSpeedAt(tk, s1 - 0.2) != null) s1 -= 0.2; return [s1, false];
+    });
+    const v = annSpeedAt(tk, t); let top = v || 0, d = 0; for (let s = from; s <= t + 1e-6; s += 0.2) { const u = annSpeedAt(tk, s); if (u != null) { top = Math.max(top, u); if (u > 0.4) d += u * 0.2; } }
+    if (v != null) out.push(['Speed', annSpeedTxt(v, 'kmh')]); if (top > 0) out.push(['Top speed', annSpeedTxt(top, 'kmh')]);
+    if (d > 1) out.push([run ? 'This run' : 'Last ' + Math.max(1, Math.round(t - from)) + ' s', Math.round(d) + ' m']);
   }
   return out.slice(0, 3);
 }
@@ -193,7 +199,7 @@ function apCardP(S) {
       ctx.save(); ctx.globalAlpha *= clamp(q * 1.3 - 0.2, 0, 1); const dx = (1 - q) * fs * 1.6 * (right ? -1 : 1);
       if (i) { ctx.fillStyle = 'rgba(255,255,255,0.09)'; ctx.fillRect(x + pad, ry, w - pad * 2, 1); }
       ctx.fillStyle = col; ctx.fillRect(x + dx * 0, ry + rh * 0.22, fs * 0.14, rh * 0.56);
-      const vt = swCount(v, clamp(annIn(a, t, 0.6, 0.55 + i * 0.13), 0, 1)), vw = swWidth(ctx, String(v).toUpperCase(), fs * 1.05), lp = swFit(ctx, String(lb).toUpperCase(), fs * 0.78, w - pad * 2.4 - vw, { weight: 600, space: 0.05 });
+      const vt = swCount(v, annUp(a, t, 0.6, 0.55)), vw = swWidth(ctx, String(v).toUpperCase(), fs * 1.05), lp = swFit(ctx, String(lb).toUpperCase(), fs * 0.78, w - pad * 2.4 - vw, { weight: 600, space: 0.05 });
       swText(ctx, String(lb).toUpperCase(), x + pad + dx, ry + rh * 0.53, lp, { weight: 600, space: 0.05, col: 'rgba(226,234,246,0.72)' }); swText(ctx, vt.toUpperCase(), x + w - pad + dx, ry + rh * 0.53, fs * 1.05, { align: 'right' });
       ctx.restore();
     }
@@ -269,7 +275,7 @@ function apStatsP(S) {
   if (!rows.length) swText(ctx, 'NO TAGS YET', x + w / 2, y + hh + fs * 0.6 + rh * 0.5, fs, { align: 'center', col: 'rgba(226,234,246,0.7)', space: 0.06 });
   rows.forEach((r, i) => {
     const q = annIn(a, t, 0.7, 0.45 + i * 0.12), e = ease.out(q), y0 = y + hh + fs * 0.6 + i * rh, cy = y0 + rh * 0.36, by = y0 + rh * 0.76, tot = r.h + r.a, bw = w / 2 - fs * 1.3; if (q <= 0) return;
-    const fm = v => r.pct ? Math.round(v * e) + '%' : String(Math.round(v * e)); ctx.save(); ctx.globalAlpha *= clamp(q * 2, 0, 1);
+    const up = ease.out(annUp(a, t, 0.7, 0.45 + i * 0.12)), fm = v => r.pct ? Math.round(v * up) + '%' : String(Math.round(v * up)); ctx.save(); ctx.globalAlpha *= clamp(q * 2, 0, 1);
     const best = r.h === r.a ? 0 : r.h > r.a ? -1 : 1;
     swText(ctx, fm(r.h), x + fs, cy, fs * 1.32, { col: best <= 0 ? '#ffffff' : 'rgba(255,255,255,0.72)' }); swText(ctx, fm(r.a), x + w - fs, cy, fs * 1.32, { align: 'right', col: best >= 0 ? '#ffffff' : 'rgba(255,255,255,0.72)' });
     swText(ctx, String(r.name).toUpperCase(), x + w / 2, cy, swFit(ctx, String(r.name).toUpperCase(), fs * 0.95, w * 0.5, { weight: 600, space: 0.06 }), { align: 'center', weight: 600, space: 0.06, col: 'rgba(226,234,246,0.86)' });
@@ -346,10 +352,10 @@ function apGrassTextP(S) {
   const text = String(a.text || 'Text').slice(0, 60), size = (annOpt(a, 'size') || 3.6) * (G.real ? 1 : 0.9), dirO = annOpt(a, 'dir') || 'cam', f = gFrame(G, P[0], P[1]); if (!f) return;
   let r = dirO === 'along' && G.real ? [1, 0] : dirO === 'across' && G.real ? [0, 1] : f.right.slice(); if (r[0] * f.right[0] + r[1] * f.right[1] < 0) r = [-r[0], -r[1]];
   let u = [-r[1], r[0]]; if (u[0] * f.up[0] + u[1] * f.up[1] < 0) u = [-u[0], -u[1]];
-  const white = !a.color || a.color === '#ffd23b' ? '#ffffff' : col, u0 = annAge(a, t), left = annLeft(a, t), ks = 0.01, fsz = size / ks; let box = null;
+  const white = !a.color || a.color === '#ffd23b' ? '#ffffff' : col, u0 = annAge(a, t), left = annLeft(a, t), ks = 0.01, fsz = size / ks, [fw, fh] = gTextFit(G, P[0], P[1], r, u); let box = null;
   apGroundLayer(S, [P[0] - size * 4, P[1] - size * 2, P[0] + size * 4, P[1] + size * 2], g => {
-    g.save(); g.transform(r[0] * ks, r[1] * ks, -u[0] * ks, -u[1] * ks, P[0], P[1]); g.font = `700 ${fsz}px ${AR_FONT_COND}`; g.textAlign = 'left'; g.textBaseline = 'middle';
-    const T = text.toUpperCase(), wAll = g.measureText(T).width, x0 = -wAll / 2; box = [wAll * ks, size];
+    g.save(); g.transform(r[0] * ks * fw, r[1] * ks * fw, -u[0] * ks * fh, -u[1] * ks * fh, P[0], P[1]); g.font = `700 ${fsz}px ${AR_FONT_COND}`; g.textAlign = 'left'; g.textBaseline = 'middle';
+    const T = text.toUpperCase(), wAll = g.measureText(T).width, x0 = -wAll / 2; box = [wAll * ks * fw, size * fh];
     // the letters are painted one after another, each one settling onto the grass
     for (let i = 0; i < T.length; i++) {
       const st = 0.05 * i, k = Math.min(clamp((u0 - st) / 0.32, 0, 1), clamp((left - 0.02 * (T.length - i) * 0.5) / 0.3, 0, 1)); if (k <= 0 || T[i] === ' ') continue; const e = ease.out(k), cx = x0 + g.measureText(T.slice(0, i)).width, lift = (1 - e) * fsz * 0.55;
@@ -395,20 +401,21 @@ function apTrailP(S) {
     if (L > 0.6) {
       gRibbon(g, pts, w, col, { grad: [pts[0], pts[pts.length - 1]], taper: Math.min(3, L * 0.5), th: 0.03 });
       if (annOpt(a, 'flow') !== false) swFlow(g, pts, w, col, S.clk);
-      if (annOpt(a, 'meters') !== false && G.real && L > 4 && k >= 1) { const m = swAlong(pts, L * 0.45), tw = apToward(S, m.p[0], m.p[1]); let n = [-m.u[1], m.u[0]]; if (n[0] * tw[0] + n[1] * tw[1] < 0) n = [-n[0], -n[1]]; gText(g, G, m.p[0] + n[0] * (w / 2 + 1.5), m.p[1] + n[1] * (w / 2 + 1.5), Math.round(L) + ' m', 1.9, '#ffffff', { dir: m.u, outline: 'rgba(8,12,18,0.5)' }); }
+      if (annOpt(a, 'meters') !== false && G.real && L > 4 && k >= 1) { const m = swAlong(pts, L * 0.45), tw = apToward(S, m.p[0], m.p[1]), at = f => { const q = swAlong(pts, L * f); let n = [-q.u[1], q.u[0]]; if (n[0] * tw[0] + n[1] * tw[1] < 0) n = [-n[0], -n[1]]; return [q.p[0] + n[0] * (w / 2 + 1.5), q.p[1] + n[1] * (w / 2 + 1.5)]; }; gSay(g, G, a.id + ':m', [0.45, 0.6, 0.3, 0.72].map(at), Math.round(L) + ' m', 1.9, '#ffffff', { dir: m.u, outline: 'rgba(8,12,18,0.5)' }); }
     }
     if (an) apRing(g, P, 1.15, rs, col, null, 0, 'circle', an);
   });
   if (pts.length > 1) apHitGround(S, pts, true); apHitGround(S, apShapePts(P, 1.3, 'circle', 0, 16));
 }
 
-/* ---------------------------------------------------------------- 🌡 heat map on the grass, in flat bands */
+/* ---------------------------------------------------------------- 🌡 heat map on the grass */
 // samples (metres) → polygons of the levels: smoothed on a grid, each level cut out cell by cell along its edge
+const SW_HEAT_N = 15;
 function swHeatBands(P, L, W, cell = 1.25, sig = 3.1) {
   const nx = Math.ceil(L / cell) + 1, ny = Math.ceil(W / cell) + 1, v = new Float32Array(nx * ny), R = Math.ceil(sig * 2.6 / cell);
   P.forEach(([x, y, w = 1]) => { const ci = Math.round(x / cell), cj = Math.round(y / cell); for (let j = Math.max(0, cj - R); j <= Math.min(ny - 1, cj + R); j++) for (let i = Math.max(0, ci - R); i <= Math.min(nx - 1, ci + R); i++) { const d2 = (i * cell - x) ** 2 + (j * cell - y) ** 2; v[j * nx + i] += w * Math.exp(-d2 / (2 * sig * sig)); } });
   let max = 0; for (const x of v) if (x > max) max = x; if (!(max > 0)) return [];
-  return [0.1, 0.24, 0.38, 0.52, 0.67, 0.83].map(q => swContour(v, nx, ny, q * max).map(P => swRound(swRound(P)).map(([x, y]) => [clamp(x * cell, 0, L), clamp(y * cell, 0, W)])));
+  return Array.from({ length: SW_HEAT_N }, (_, i) => 0.07 + i * 0.06).map(q => swContour(v, nx, ny, q * max).map(P => swRound(swRound(P)).map(([x, y]) => [clamp(x * cell, 0, L), clamp(y * cell, 0, W)])));
 }
 // the outlines of everything at or above th on a grid: closed loops, the inside always on the same side (so holes come
 // out as holes when they are filled together)
@@ -430,7 +437,35 @@ function swContour(v, nx, ny, th) {
 }
 // a closed outline with its corners cut off (Chaikin)
 const swRound = P => { const o = []; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } return o; };
-const SW_HEAT = ['#1f6bff', '#19c3e6', '#35d36b', '#ffe14a', '#ff9a2e', '#ff3b30'];
+// from cool to hot: where, colour, strength – the edge is thin and blue, the middle red and full
+const SW_RAMP = [[0, '#1c4be0', 0.12], [0.15, '#1f86ff', 0.32], [0.31, '#18c6ea', 0.46], [0.46, '#31db78', 0.56], [0.61, '#ffe648', 0.66], [0.79, '#ff972a', 0.74], [1, '#ff2a1f', 0.82]];
+const swMix = (a, b, k) => { const p = h => { const v = parseInt(h.slice(1), 16); return [v >> 16 & 255, v >> 8 & 255, v & 255]; }, x = p(a), y = p(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
+// colour and strength of level i; one: a single colour, only its strength grows
+function swHeatStep(i, one) {
+  const q = i / (SW_HEAT_N - 1); if (one) return [lite(one, 0.45 * q), 0.1 + 0.62 * q];
+  let j = 1; while (j < SW_RAMP.length - 1 && q > SW_RAMP[j][0]) j++; const [q0, c0, a0] = SW_RAMP[j - 1], [q1, c1, a1] = SW_RAMP[j], k = clamp((q - q0) / (q1 - q0), 0, 1); return [swMix(c0, c1, k), a0 + (a1 - a0) * k];
+}
+// on the picture: painted small on a sheet of its own (soft when it is brought up to size, and quick), every level takes
+// the place of the one below it – painted over each other the colours would add up to mud
+function swHeatPaint(g, R, B, k, one) {
+  const z = R.top ? 0.5 : clamp(640 / R.W, 0.25, 1), w = Math.max(2, Math.round(R.W * z)), h = Math.max(2, Math.round(R.H * z)), C = afxLayer('swHeat', w, h), x = C.getContext('2d');
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, w, h); x.setTransform(w / R.W, 0, 0, h / R.H, 0, 0);
+  B.forEach((polys, i) => {
+    const q = ease.out(clamp((k - i / SW_HEAT_N * 0.6) / 0.4, 0, 1)); if (q <= 0 || !polys.length) return;
+    g.beginPath(); polys.forEach(P => { P.forEach(([a, b], j) => j ? g.lineTo(a, b) : g.moveTo(a, b)); g.closePath(); }); const S = g._screen(true); if (!S.length) return; g._note(S, 3);
+    x.beginPath(); for (const s of S) { s.pts.forEach(([a, b], j) => j ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); }
+    const [c, al] = swHeatStep(i, one);
+    if (i) { x.globalCompositeOperation = 'destination-out'; x.globalAlpha = q; x.fillStyle = '#000'; x.fill('nonzero'); x.globalCompositeOperation = 'source-over'; }
+    x.globalAlpha = q * al; x.fillStyle = c; x.fill('nonzero');
+  });
+  const c = g.c; c.save(); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(C, 0, 0, w, h, 0, 0, R.W, R.H); c.restore();
+}
+// on a drawn pitch (Maps, Positions, reports, 2D): the levels cover each other in one group, a level's strength is mixed
+// into its colour (grass: the colour of the drawn pitch); marks: the lines of the pitch, once more on top
+function swHeatSVG(B, one, marks = '', grass = '#1f5f33') {
+  const d = polys => polys.map(p => 'M' + p.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join('L') + 'Z').join(''), op = marks ? 0.92 : 0.7;
+  const s = B.map((polys, i) => { if (!polys.length) return ''; const [c, al] = swHeatStep(i, one); return `<path d="${d(polys)}" fill="${swMix(grass, c, Math.min(1, al * 1.12 / op))}"/>`; }).join(''); return s ? `<g opacity="${op}">${s}</g>${marks ? `<g opacity=".7">${marks}</g>` : ''}` : '';
+}
 function swHeatOf(a, t) {
   const tk = annTrack(a.tracks[0]); if (!tk) return [];
   const team = annOpt(a, 'who') === 'team', now = annOpt(a, 'upto') === 'now', { L, W } = pitchDims(), turned = homeFrame(t, [0, 0])[0] > 1;
@@ -444,8 +479,8 @@ function apHeatP(S) {
   const { a, t, G, col } = S; if (!G.real) return; const B = swHeatOf(a, t), { L, W } = pitchDims(); if (!B.length) return;
   const one = annOpt(a, 'pal') === 'one', k = annIn(a, t, 0.9);
   apGroundLayer(S, [0, 0, L, W], g => {
-    g.save(); gPath(g, [[0, 0], [L, 0], [L, W], [0, W]]); g.clip(); const a0 = g.globalAlpha;
-    B.forEach((polys, i) => { const q = ease.out(clamp((k - i * 0.12) / 0.4, 0, 1)); if (q <= 0 || !polys.length) return; g.beginPath(); polys.forEach(P => { P.forEach(([x, y], j) => j ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); }); g.globalAlpha = a0 * q * (one ? 0.2 : i ? 0.62 : 0.42); g.fillStyle = one ? lite(col, i * 0.07) : SW_HEAT[i]; g.fill('nonzero'); });
+    g.save(); gPath(g, [[0, 0], [L, 0], [L, W], [0, W]]); g.clip();
+    swHeatPaint(g, S.R, B, k, one ? col : null);
     g.restore();
   });
   if (S.tk) { const P = apGround(S, S.tk), an = P && apRingAn(S); if (an) apGroundLayer(S, gBounds([P], 2), g => apRing(g, P, 1.0, 'classic', col, null, 0, 'circle', an)); if (P) { apHitGround(S, apShapePts(P, 1.4, 'circle', 0, 16)); if (a.text) { const b = anHead(S, P, 1.4); if (b) apHitRect(S, apPill(S, b.x, b.y, a.text)); } } }
@@ -468,7 +503,7 @@ function apUnitsP(S) {
     for (let i = 0; i + 1 < U.length; i++) {
       const A = U[i].ps.map(o => o.m), B = U[i + 1].ps.map(o => o.m), kB = ease.out(annIn(a, t, 0.5, 0.45 + i * 0.2)), show = bt === 'all' || (bt === 'first' && i === 0); if (kB <= 0) continue;
       const Q = A.concat(B.slice().reverse()); if (show && Q.length >= 3) { gPath(g, Q); g.fillStyle = `rgba(255,255,255,${(0.26 * kB).toFixed(3)})`; g.fill(); }
-      if (annOpt(a, 'gaps') !== false && kB >= 1) { const y = Q.reduce((s, q) => s + q[1], 0) / Q.length, gap = U[i + 1].d - U[i].d, xm = goal + dir * (U[i].d + gap / 2); gText(g, G, xm, y, gap.toFixed(1) + 'm', clamp(gap * 0.22, 1.5, 2.6), '#ffffff', { outline: 'rgba(8,12,18,0.5)' }); }
+      if (annOpt(a, 'gaps') !== false && kB >= 1) { const y = Q.reduce((s, q) => s + q[1], 0) / Q.length, gap = U[i + 1].d - U[i].d, xm = goal + dir * (U[i].d + gap / 2); gSay(g, G, a.id + ':' + i, [0, 5, -5, 10, -10].map(v => [xm, y + v]), gap.toFixed(1) + ' m', clamp(gap * 0.22, 1.5, 2.6), '#ffffff', { outline: 'rgba(8,12,18,0.5)' }); }
     }
     U.forEach((l, i) => {
       const P = l.ps.map(o => o.m), kL = ease.inOut(annIn(a, t, 0.55, i * 0.22)), tot = swLength(P); if (kL <= 0) return; let left = tot * kL;
@@ -515,8 +550,8 @@ function swMarking(ps, team, goal, area, L) {
 const SW_MARK_COL = { marked: AN_OPEN, loose: AN_TIGHT, free: AN_CUT };
 function apMarkingP(S) {
   const { a, t, G } = S; if (!G.real) return; const { L } = pitchDims(), M = swMarking(anPlayers(S), a.team, annOwnGoal(a.team, t), annOpt(a, 'area') || 'half', L); if (!M.length) return;
-  const lab = annOpt(a, 'labels') !== false, far = m => clamp(m.d - 0.5, 0, 9), said = [];
-  const note = (g, p, dir, tx, sz) => { if (said.some(q => anD(q, p) < 3.2)) return; said.push(p); gText(g, G, p[0], p[1], tx, sz, '#ffffff', Object.assign({ outline: 'rgba(8,12,18,0.55)' }, dir ? { dir } : {})); };
+  const lab = annOpt(a, 'labels') !== false, far = m => clamp(m.d - 0.5, 0, 9);
+  const note = (g, m, spots, dir, sz) => gSay(g, G, a.id + ':' + m.o.tk.id, spots, m.d.toFixed(1) + ' m', sz, '#ffffff', Object.assign({ outline: 'rgba(8,12,18,0.55)' }, dir ? { dir } : {}));
   apGroundLayer(S, gBounds(M.flatMap(m => [m.o.m, m.b.m]), 10), g => {
     // the room a free man has: a disc out to the nearest defender (9 m at most)
     M.forEach((m, i) => {
@@ -532,8 +567,8 @@ function apMarkingP(S) {
     M.forEach((m, i) => {
       const c = SW_MARK_COL[m.st], an = apRingAn(S, 0.05 + i * 0.05, { ripple: m.st === 'free', pulse: 0 }); if (an) apRing(g, m.o.m, 0.95, m.st === 'free' ? 'holo' : 'classic', c, null, 0, 'circle', an);
       if (!lab || m.st === 'marked' || annIn(a, t, 0.4, 0.35 + i * 0.05) < 1) return; const u = anUnit(m.o.m, m.b.m), q = m.st === 'free' ? m.o.m : anLerp(m.o.m, m.b.m, 0.5), tw = apToward(S, q[0], q[1]);
-      if (m.st === 'free') { note(g, [q[0] + tw[0] * 2.6, q[1] + tw[1] * 2.6], null, m.d.toFixed(1) + ' m', 1.9); return; }
-      let n = [-u[1], u[0]]; if (n[0] * tw[0] + n[1] * tw[1] < 0) n = [-n[0], -n[1]]; note(g, [q[0] + n[0] * 1.2, q[1] + n[1] * 1.2], u, m.d.toFixed(1) + ' m', 1.5);
+      if (m.st === 'free') { const sd = [-tw[1], tw[0]]; note(g, m, [[2.6, 0], [3.8, 0], [2.6, 3.4], [2.6, -3.4], [-3.6, 0]].map(([f, w]) => [q[0] + tw[0] * f + sd[0] * w, q[1] + tw[1] * f + sd[1] * w]), null, 1.9); return; }
+      note(g, m, gBeside(m.o.m, m.b.m, 1.2, tw, [0.5, 0.3, 0.7]), u, 1.5);
     });
   });
   M.forEach(m => { apHitGround(S, apShapePts(m.o.m, 1.1, 'circle', 0, 12)); });
@@ -568,7 +603,7 @@ function annSvgShow(a, t, al, col) {
   else if (a.type === 'trail') { const tk = annTrack(a.tracks[0]), len = Number(annOpt(a, 'len')), pts = []; for (let q = Math.max(0, len > 0 ? t - len : a.t0); q <= t + 1e-6; q += 0.1) { const m = pm(a.tracks[0], q); if (m) pts.push(m); } if (tk && pts.length > 1) s = `<polyline points="${P2(pts)}" fill="none" stroke="${col}" stroke-width=".8" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>` + ring(pts[pts.length - 1], col); }
   else if (a.type === 'card') { const m = pm(a.tracks[0]); if (m) s = ring(m, col, 2.4) + txt([m[0], m[1] - 3.2], a.text || trackLabel(annTrack(a.tracks[0])), 2.1, col); }
   else if (a.type === 'gtext') { const m = a.pt && a.pt.m; if (m) s = txt([m[0], m[1] + 1], String(a.text || '').toUpperCase(), Math.min(6, annOpt(a, 'size') || 3.6)); }
-  else if (a.type === 'heat') swHeatOf(a, t).forEach((polys, i) => { if (polys.length) s += `<path d="${polys.map(p => 'M' + p.map(q => f2(q[0]) + ',' + f2(q[1])).join('L') + 'Z').join('')}" fill="${annOpt(a, 'pal') === 'one' ? col : SW_HEAT[i]}" fill-opacity="${i ? 0.6 : 0.4}"/>`; });
+  else if (a.type === 'heat') s += swHeatSVG(swHeatOf(a, t), annOpt(a, 'pal') === 'one' ? col : null);
   else if (a.type === 'units') { const goal = annOwnGoal(a.team, t), U = swUnits(ps(t).filter(o => o.team === a.team && !o.gk), goal, Number(annOpt(a, 'lines')) || 0); if (U) U.forEach((l, i) => { s += `<polyline points="${P2(l.ps.map(o => o.m))}" fill="none" stroke="${i ? '#fff' : col}" stroke-width=".7" stroke-linejoin="round"/>` + l.ps.map(o => ring(o.m, col)).join(''); }); }
   else if (a.type === 'marking') swMarking(ps(t), a.team, annOwnGoal(a.team, t), annOpt(a, 'area') || 'half', L).forEach(m => { const c = SW_MARK_COL[m.st]; s += line(m.o.m, m.b.m, c, 0.45, m.st === 'marked' ? '' : '1 .7') + ring(m.o.m, c); });
   else if (a.type === 'packing') { const A = pm(a.tracks[0], a.t0) || pm(a.tracks[0]), B = pm(a.tracks[1], a.t0) || pm(a.tracks[1]), tk = annTrack(a.tracks[0]); if (A && B && tk) { const dir = anGoal(tk.team, a.t0).dir, out = ps(a.t0).filter(o => o.team !== tk.team && dir * (o.m[0] - A[0]) > 0.3 && dir * (B[0] - o.m[0]) > 0.3); s = `<rect x="${f2(Math.min(A[0], B[0]))}" y="0" width="${f2(Math.abs(B[0] - A[0]))}" height="${W}" fill="${col}" fill-opacity=".14"/>` + line(A, B, '#fff', 0.7) + ring(A, col) + ring(B, col, 2.4) + out.map(o => ring(o.m, AN_CUT)).join('') + txt([B[0], B[1] - 3.4], `${out.length} out`, 2.3); } }
