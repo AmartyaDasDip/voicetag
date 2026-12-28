@@ -114,8 +114,6 @@ function afxLayer(k, w, h, read) {
 }
 const annKeyOn = () => TR.settings.annKey !== false;
 const frameW = f => f ? (f.videoWidth || f.width || 0) : 0, frameH = f => f ? (f.videoHeight || f.height || 0) : 0;
-// is this pixel grass? (generous: shadowed and sunlit grass, the green of the stripes)
-const afxGrass = (r, g, b) => g > 42 && g > r * 1.1 && g > b * 1.03;
 // the picture for a saved video: a hidden copy of the video, moved to time t (null if it cannot be read)
 async function annFrameAt(t) {
   if (!hasVideo()) return null;
@@ -214,28 +212,6 @@ function annPeople(t, W, H) {
   if (!Ann.exporting && typeof pickBoxes === 'function' && PK.t != null && Math.abs(PK.t - qt(t)) < 1e-6) pickBoxes().forEach(b => out.push([b.x + b.w / 2, b.y + b.h, b.h * 1.04]));
   return out;
 }
-// cut the people out of the layer with the things on the grass
-function annKeyCut(gctx, W, H, t, frame) {
-  const people = annPeople(t, W, H); if (!people.length || !frameW(frame)) return 0;
-  const fw = Math.min(Math.round(W), 1280), fh = Math.max(2, Math.round(fw * H / W));
-  const fc = afxLayer('kframe', fw, fh, true), fx = fc.getContext('2d', { willReadFrequently: true });
-  fx.drawImage(frame, 0, 0, fw, fh);
-  const mc = afxLayer('kmask', fw, fh), mx = mc.getContext('2d'); mx.clearRect(0, 0, fw, fh);
-  let n = 0;
-  for (const [px, py, bh] of people) {
-    const h = bh * fh; if (h < 4) continue;
-    const x0 = Math.max(0, Math.floor(px * fw - h * 0.42)), x1 = Math.min(fw, Math.ceil(px * fw + h * 0.42));
-    const y0 = Math.max(0, Math.floor(py * fh - h * 1.12)), y1 = Math.min(fh, Math.ceil(py * fh + h * 0.07));
-    if (x1 - x0 < 2 || y1 - y0 < 2) continue;
-    const id = fx.getImageData(x0, y0, x1 - x0, y1 - y0), d = id.data;
-    for (let i = 0; i < d.length; i += 4) { d[i + 3] = afxGrass(d[i], d[i + 1], d[i + 2]) ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = 0; }
-    const tc = afxLayer('kpiece', x1 - x0, y1 - y0); tc.getContext('2d').putImageData(id, 0, 0);
-    mx.drawImage(tc, x0, y0); n++;
-  }
-  if (!n) return 0;
-  gctx.save(); gctx.globalAlpha = 1; gctx.globalCompositeOperation = 'destination-out'; gctx.imageSmoothingEnabled = true; gctx.drawImage(mc, 0, 0, W, H); gctx.restore();
-  return n;
-}
 // a player cut out of the picture: his pixels (grass made transparent) in a box around his feet
 function annCutout(frame, p, bh, W, H, key = 'sil') {
   const fwid = frameW(frame), fhei = frameH(frame); if (!fwid || bh < 6) return null;
@@ -248,12 +224,13 @@ function annCutout(frame, p, bh, W, H, key = 'sil') {
   const c = afxLayer(key, w, h, true), cx = c.getContext('2d', { willReadFrequently: true });
   cx.clearRect(0, 0, w, h); cx.drawImage(frame, x * sx, y * sy, w * sx, h * sy, 0, 0, w, h);
   const id = cx.getImageData(0, 0, w, h), d = id.data;
-  // soft: not-grass pixels kept, grass gone, fading out at the sides and the top of the frame
+  // soft: his pixels kept, grass gone, fading out at the sides and the top of the frame
+  const K = arPerson(d, w, h, w / 2, h * 0.93, h * 0.82, w * 0.2, w * 0.33);
   for (let yy = 0; yy < h; yy++) {
     const fy = smooth(0, h * 0.06, yy) * (1 - smooth(h * 0.96, h, yy));
     for (let xx = 0; xx < w; xx++) {
       const i = (yy * w + xx) * 4, fx = smooth(0, w * 0.12, xx) * (1 - smooth(w * 0.88, w, xx));
-      d[i + 3] = Math.round(255 * fx * fy * (1 - smooth(0.25, 0.75, arGrassy(d[i], d[i + 1], d[i + 2]))));
+      d[i + 3] = Math.round(255 * fx * fy * K[yy * w + xx]);
     }
   }
   cx.putImageData(id, 0, 0);

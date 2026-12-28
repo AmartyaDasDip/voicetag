@@ -7,7 +7,7 @@
    “Shown time”: the time as it passes for somebody watching – the video's time plus the stops, slow stretches longer.
    Everything that moves with its age (entrances, exits, fades) is counted in it: annShown, annShownStart, annShownEnd. */
 'use strict';
-const STOP = { cur: null, passed: new Set(), prev: null, w0: 0, own: false, rate0: null, tab: null };
+const STOP = { cur: null, from: null, passed: new Set(), prev: null, w0: 0, own: false, rate0: null, tab: null };
 const stopsOn = () => TR.settings.stops !== false;
 const STOP_NEAR = 0.3;   // graphics that begin this near to a stop build up while the picture stands
 
@@ -31,7 +31,8 @@ const STOP_NONE = new Set(['stop', 'slow', 'zoom', 'board']);
 function stopShare(s, t) {
   if (STOP.cur && STOP.cur.id === s.id) return Math.min(STOP.cur.u, s.hold);
   if (STOP.passed.has(s.id)) return s.hold;
-  if (Ann.exporting) return 0;                          // a saved video goes through them one after another
+  // a saved video goes through its stops one after another; those before its beginning are over
+  if (Ann.exporting) return s.T < (STOP.from != null ? STOP.from : t - STOP_NEAR) - 1e-4 ? s.hold : 0;
   return t > s.T + STOP_NEAR ? s.hold : 0;              // jumped to a place behind it
 }
 const slowShare = (w, t) => t <= w.t0 ? 0 : (Math.min(t, w.t1) - w.t0) * (1 / w.r - 1);
@@ -142,13 +143,13 @@ function annPieces(t0, t1, draws) {
 // the video time at `o` seconds of the saved video, and the stop it stands in; sets the clock of the graphics to it
 function annPieceSet(P, o) {
   let p = P.list[0]; for (const x of P.list) if (x.at <= o + 1e-6) p = x;
-  STOP.piece = p;
+  STOP.piece = p; STOP.from = P.list[0].hold ? P.list[0].T : P.list[0].v0;
   STOP.passed = new Set(P.list.filter(x => x.hold && x.at + x.hold <= o + 1e-6 && x !== p).map(x => x.id));
   if (p.hold) { STOP.cur = { id: p.id, u: clamp(o - p.at, 0, p.hold) }; return p.T; }
   STOP.cur = null; return Math.min(p.v1, p.v0 + (o - p.at) * p.rate);
 }
 // around saving a video: the clock of what plays on the screen is kept and put back
-function annClockSave() { const was = { cur: STOP.cur, passed: STOP.passed }; return () => { STOP.cur = was.cur; STOP.passed = was.passed; }; }
+function annClockSave() { const was = { cur: STOP.cur, passed: STOP.passed, from: STOP.from }; return () => { STOP.cur = was.cur; STOP.passed = was.passed; STOP.from = was.from; }; }
 
 /* ---------------------------------------------------------------- making them */
 function annAddStop() {

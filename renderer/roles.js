@@ -88,17 +88,16 @@ function classifyAiTracks(res) {
   // the assistant referees wear the referee's kit: a person inside the pitch with the colour of somebody on the
   // touchline is the referee, never a goalkeeper
   const officialKit = tr => touch.some(r => near(tr, r.tr, 0.11));
-  // goalkeepers: at most one per goal – the one nearest the goal line among those who stay in that penalty area
-  const gk = { L: null, R: null };
-  cands.forEach(r => {
-    const s = r.pl, side = s.boxL >= s.boxR ? 'L' : 'R';
-    if (Math.max(s.boxL, s.boxR) / s.n < 0.6 || officialKit(r.tr)) return;
-    if (!gk[side] || s.goalD < gk[side].pl.goalD) gk[side] = r;
-  });
+  // goalkeepers: those who stay in a penalty area, nearest the goal line first. 5.0: a goalkeeper is many tracks (one per
+  // camera shot), so every one that does not stand there at the same time as another counts; and a keeper in black, the
+  // colour of the officials, is one when he stays right in front of the goal
+  const gk = { L: [], R: [] }, span = r => [r.tr.points[0].t, r.tr.points[r.tr.points.length - 1].t], meet = (a, b) => { const p = span(a), q = span(b); return Math.min(p[1], q[1]) - Math.max(p[0], q[0]) > 1; };
+  cands.filter(r => { const s = r.pl; return Math.max(s.boxL, s.boxR) / s.n >= 0.6 && (!officialKit(r.tr) || s.goalD < 12); }).sort((a, b) => a.pl.goalD - b.pl.goalD)
+    .forEach(r => { const side = r.pl.boxL >= r.pl.boxR ? 'L' : 'R'; if (r.pl.goalD < 17 && !gk[side].some(q => meet(q, r))) gk[side].push(r); });
   // the referee: of the rest, the one seen the longest (preferring the officials' kit)
-  const rest = cands.filter(r => r !== gk.L && r !== gk.R);
+  const rest = cands.filter(r => !gk.L.includes(r) && !gk.R.includes(r));
   const ref = rest.slice().sort((a, b) => (officialKit(b.tr) - officialKit(a.tr)) || (b.pl.n - a.pl.n))[0];
-  ['L', 'R'].forEach(side => { if (gk[side]) set(gk[side], 'gk', null, 'stays in the ' + (side === 'L' ? 'left' : 'right') + ' penalty area'); });
+  ['L', 'R'].forEach(side => gk[side].forEach(r => set(r, 'gk', null, 'stays in the ' + (side === 'L' ? 'left' : 'right') + ' penalty area')));
   if (ref) set(ref, 'ref', null, 'not a team kit, moving inside the pitch');
   const refKit = tr => !!ref && near(tr, ref.tr, 0.12);
   rest.forEach(r => { if (r !== ref) set(r, refKit(r.tr) ? 'ref' : 'unknown', null, refKit(r.tr) ? 'referee kit' : 'not a team kit and not an official'); });

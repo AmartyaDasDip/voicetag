@@ -36,32 +36,27 @@ game with broadcast-style graphics on the video, on a 2D pitch and in a 3D view.
 <p>Everything runs on your own PC. The voice recognition and the player detection work offline; the internet is
 only used, if you allow it, to check once a day whether a newer version exists.</p>
 
-<h2 id="new38">What is new in 3.8 <span class="new">3.8</span></h2>
+<h2 id="new50">What is new in 5.0 <span class="new">5.0</span></h2>
 <ul>
-  <li><b>The 3D view has the broadcast look of the video.</b> Everything that lies on the grass – zones, rings,
-  bands with the metres, arrows, offside shade, team shape – is now painted with exactly the same graphics as on the
-  video. Walls, light columns, passes in the air and name callouts stand up in 3D. Captions also appear over the 3D
-  picture.</li>
-  <li><b>Every zone shape can be drawn in 3D</b>: triangle and polygon by clicking corners, free outline by drawing,
-  rectangle / circle / diamond / hexagon by dragging (see <a href="#draw3d">Drawing in 3D</a>).</li>
-  <li><b>More annotations by voice or typing</b>: <span class="say">circle nine</span>,
-  <span class="say">triangle nine four seven</span>, <span class="say">zone between nine four seven and eleven</span>,
-  <span class="say">team shape home</span>, <span class="say">arrow from nine to four</span> and
-  <span class="say">caption …</span> (see <a href="#annvoice">Annotations by voice</a>).</li>
-  <li>Reports, exports and clips are offered in the project's own folders (<code>reports</code>, <code>clips</code>).</li>
-  <li>This guide and the Documentation are back, up to date, and open from the Help tab.</li>
-  <li>Electron 44.13.3 (security update); the whole app was checked again.</li>
+  <li><b>🎤 Show mode</b>: the picture over the whole screen with a dock of tools, like a TV studio's touch screen – one
+  click on a player and his graphic is there (see <a href="#show">Showing it to the team</a>).</li>
+  <li><b>New graphics as on TV</b>: player card, scoreboard, match stats, line-up, text painted on the grass, trail, pen;
+  and for the analysis units, marking, packing and a heat map on the grass. Rings in eleven new designs. Every graphic
+  comes in, moves and leaves (see <a href="#annkinds">The tools</a>).</li>
+  <li><b>⏸ Freeze and 🐌 Slow motion</b> stop the video for the explanation (see <a href="#freeze">Freeze and slow motion</a>).</li>
+  <li><b>Animated title cards, sweeps between clips and an opening title</b> in playlists and exported videos.</li>
+  <li><b>Matrix and sequences</b>: any two things of your tags against each other, and what followed what – every number
+  plays its clips (see <a href="#matrix">Matrix and sequences</a>).</li>
+  <li><b>Momentum, expected goals and a one-page player report</b> (see <a href="#story">Momentum and expected goals</a>).</li>
+  <li><b>The AI tells the two teams apart much better</b> – run Auto-detect again on older projects to profit from it.</li>
 </ul>
-<h3>Since the last guide (3.3)</h3>
+<h3>Since the last guide (3.8)</h3>
 <ul>
-  <li><b>3.4</b> – a new AI tracker (fewer swaps and broken tracks), camera movement with zoom, and
-  <b>🎯 follow a player from one click</b>.</li>
-  <li><b>3.5</b> – new annotations (ring, highlight, magnifier, speed, ghost, vision, arrow, zoom) and
-  <b>boxes on the players</b>: nobody has to be tracked before you annotate.</li>
-  <li><b>3.6</b> – <b>the broadcast look</b>: every annotation redrawn in true perspective, measured in metres, with
-  team shape and TV captions.</li>
-  <li><b>3.7</b> – <b>zone shapes</b>: circle, triangle, diamond, hexagon, polygon and free outlines, with their
-  sizes in metres and an optional wall.</li>
+  <li><b>4.0</b> – <b>📋 tactic board</b> in 3D and 2D that starts from the picture; tracking only the players you choose.</li>
+  <li><b>4.2</b> – analysis graphics: scanning, pass options, pressure, cover shadow, space control, shot angle, free kick,
+  pitch grid, timer, ball trail.</li>
+  <li><b>4.3</b> – <b>the code window</b>: your own layout of buttons with links between them, in its own window too.</li>
+  <li><b>4.4</b> – <b>🔴 live capture</b>: record a camera or a stream while you tag, with instant replay.</li>
 </ul>
 
 <h2 id="pc">Your PC</h2>
@@ -242,6 +237,29 @@ you want, then <b>▶ Play selected</b>; ⏮ ⏭ step through them and ■ stops
 </ul>
 <p>The save window starts in the project's <code>clips</code> folder.</p>
 <div class="clear"></div>
+<p><b>Title cards</b> <span class="new">5.0</span>: with <b>🎬 Title card before each clip</b> an animated title says what comes –
+the code and its result, the player, the match minute, your note – and sweeps away into the clip. Without titles a
+<b>sweep</b> in the team colour leads from one clip to the next. <b>Opening title</b> puts both teams, the score and your
+text in front of one whole video (“Title | smaller line”). The same cards run in 🎤 Present. How long a card
+stays: Settings → General → Title card length.</p>
+<figure><img src="img/titlecard.jpg"><figcaption>A title card: it sweeps in over the last picture of the clip before and out into the next clip.</figcaption></figure>
+<h2 id="show">Showing it to the team <span class="new">5.0</span></h2>
+<p><b>🎤</b> under the video – or <b>🎤 Present</b> in the Playlist tab, with the clips you chose – shows the picture over the
+whole screen. The dock at the bottom has the tools; it hides while the video plays and comes back with the mouse. Click a
+player: his ring, spotlight, name, card or trail is there at once and goes with him when the video goes on. Drag for an
+arrow, a circle or an area; the <b>✏ pen</b> writes on the grass. The player under the mouse lights up before you click.</p>
+<figure><img src="img/show.jpg"><figcaption>The show: a spotlight, a ring and an arrow drawn with the pen, made while talking.</figcaption></figure>
+<p>What you make here is for the moment: it leaves after some seconds (“stays 6 s”) or with <b>🧹 Clear</b>. When you leave the
+show with <kbd>Esc</kbd>, you are asked whether to keep the graphics in the project. With a playlist, <b>⏸ wait</b> stops at the
+end of every clip until you press <kbd>Space</kbd>.</p>
+<table class="wrap">
+  <tr><th style="width:30%">Key in the show</th><th>Action</th></tr>
+  <tr><td><kbd>1</kbd> … <kbd>9</kbd>, <kbd>0</kbd></td><td>ring, spotlight, name, card, link, arrow, pen, circle, team shape, closer</td></tr>
+  <tr><td><kbd>Space</kbd> · <kbd>←</kbd> <kbd>→</kbd></td><td>play / pause · a second back / on (with <kbd>Shift</kbd> one picture)</td></tr>
+  <tr><td><kbd>N</kbd> <kbd>P</kbd></td><td>next / previous clip</td></tr>
+  <tr><td><kbd>Z</kbd> · <kbd>C</kbd></td><td>take the last graphic back · clear them all (a right click takes one out)</td></tr>
+  <tr><td><kbd>L</kbd> · <kbd>H</kbd> · <kbd>Esc</kbd></td><td>laser pointer · hide the dock · leave the show</td></tr>
+</table>
 <h2 id="draw">Drawing on a frozen picture</h2>
 <p><b>✏</b> under the video freezes the picture and opens simple drawing tools: arrow, line, dashed run, circle,
 zone, freehand and text in five colours. A drawing belongs to a tag; in playback and in exported clips the video
@@ -257,6 +275,26 @@ players and lie on the grass in perspective, use the annotations (chapter <a hre
 <p>A table of every player and code (totals, successful, per 90 minutes), your <b>KPIs</b> with target and result,
 1st half against 2nd half, phase times, and – with ball tracking – an estimate of ball possession. Set your KPIs in
 Settings → KPIs (for example “Pass completion % ≥ 75”).</p>
+<h2 id="story">Momentum and expected goals <span class="new">5.0</span></h2>
+<p>At the top of the Stats tab. <b>Momentum</b> shows minute by minute which team was on top: shots weigh more than
+entries, entries more than passes; click a bar to go there. <b>Expected goals (xG)</b> adds up the chances of both teams.
+It is an <b>estimate</b> from the place of the shot – its distance and angle to the goal, learned from 9,774 real shots of
+the StatsBomb Open Data. It does not see defenders or the goalkeeper. A shot needs its place on the pitch (click the small
+pitch when tagging, or ✎ the tag). Both charts are in the PDF match report too.</p>
+<figure><img src="img/story.jpg"><figcaption>Momentum and expected goals of a match.</figcaption></figure>
+<p><b>👤 Player report</b> (top right in the Stats tab) makes a PDF with one page per player: his numbers, where he acted, his
+passes, both halves, his share of the team, good moments and moments to look at again, your notes and – with tracking –
+his distance and top speed.</p>
+<h2 id="matrix">Matrix and sequences <span class="new">5.0</span></h2>
+<p>The <b>Matrix</b> tab sets any two things of your tags against each other: players, codes, outcomes, your label groups,
+teams, halves, blocks of 5 or 15 minutes, thirds, lanes. Choose what the rows and columns are (⇄ swaps them), filter by
+team, code, half or minutes, and what to show: number, success, time, per 90, share. <b>Every number is a button</b>: a click
+lists its clips below, <kbd>Ctrl</kbd>+click adds more cells, the names of rows and columns work too. Then <b>▶ Play</b>,
+<b>➜ Playlist</b> (to export them as a video), <b>✂ Save as clips</b>, or <b>⬇ Excel</b> for the table.</p>
+<figure><img src="img/matrix.jpg"><figcaption>The matrix with the clips of one column (left) and a sequence: ball won, then a shot within 15 seconds (right).</figcaption></figure>
+<p><b>🔎 Sequences</b> finds what followed what: a first tag, <i>then</i> another within so many seconds, by the same or the other
+team, up to five steps. You see how often it happened, by whom, and every time as a clip – also the times it did
+<i>not</i> happen. The examples at the top fill in the steps.</p>
 <h2 id="maps">Maps</h2>
 <p>Choose team, player, code and period: tag locations (passes and crosses with their line, green = successful,
 red = not), a heat map of the tags, and from tracking a tracking heat map, average positions and a ball heat map.</p>
@@ -359,7 +397,7 @@ need the calibration.</p>
   <tr><td>▭ Zone</td><td>a space on the pitch in seven shapes (next page), named; a number is painted big</td></tr>
   <tr><td>📏 Offside</td><td>the defending team's second-last player, every frame: a see-through wall and the shaded space behind it</td></tr>
   <tr><td>🛡 Back line</td><td>the 4 deepest outfield players of a team, linked, with the line's height from its goal</td></tr>
-  <tr><td>◎ Ring</td><td>a ring under a player: holo (turning segments), two colours, thin, target or disc; marker, name or number above</td></tr>
+  <tr><td>◎ Ring</td><td>a ring under a player in eleven designs (⚙), one of them pointing where he runs; marker, name or number above</td></tr>
   <tr><td>🖍 Highlight</td><td>the player's own outline glowing, cut out of the picture while he moves</td></tr>
   <tr><td>🔍 Magnifier</td><td>a round glass beside him shows him close up</td></tr>
   <tr><td>⚡ Speed</td><td>his speed live and his top speed in a callout (km/h, m/s or mph)</td></tr>
@@ -369,9 +407,28 @@ need the calibration.</p>
   <tr><td>🎥 Zoom</td><td>the whole picture zooms in on a player, follows him and zooms out again</td></tr>
   <tr><td>⬚ Shape</td><td>a team's block: shaded, framed, with its length and width in metres</td></tr>
   <tr><td>🅃 Caption</td><td>a TV caption bar (lower third); “Title | smaller line” adds a second bar</td></tr>
+  <tr><td>🪪 Card</td><td>number, name and his numbers so far (from the tags), or his speed and distance, beside the player</td></tr>
+  <tr><td>💫 Trail · ✏ Pen</td><td>where he has just run, with the metres · a line drawn by hand on the grass; round something it becomes an area</td></tr>
+  <tr><td>🅰 Text</td><td>words painted on the grass; they stay there when the camera moves</td></tr>
+  <tr><td>☰ Units</td><td>the lines of a team joined up, its formation and the gaps between the lines in metres</td></tr>
+  <tr><td>🤝 Marking</td><td>every attacker with his nearest defender: marked, loose, or free with the room he has</td></tr>
+  <tr><td>📦 Packing</td><td>passer, then receiver: how many opponents this pass takes out of the game</td></tr>
+  <tr><td>🌡 Heat</td><td>where a player (⚙ his team) has been, as a heat map on the grass</td></tr>
+  <tr><td>🆚 Score · 📊 Stats</td><td>a scoreboard with the match clock for the whole video · a board with both teams' numbers, from the tags</td></tr>
+  <tr><td>👥 Line-up</td><td>the starting eleven of Match → squad on a little pitch, with the formation</td></tr>
 </table>
 <figure><img src="img/player_anns.jpg"><figcaption>Spotlight, speed callout, run and distance.</figcaption></figure>
 <figure><img src="img/offside_shape.jpg"><figcaption>Offside wall with the shaded space, the team shape and a caption.</figcaption></figure>
+<figure><img src="img/rings.jpg"><figcaption>The ring designs of 5.0.</figcaption></figure>
+<p>The palette has four pages – player, pitch, analysis, TV. Below them: colours, how long a graphic stays, ⏮ ⏭ from
+graphic to graphic, 📋 the tactic board, ☰ the list, ⏸ stops on / off, 🧍 players in front of the graphics, 🎬 save as a
+video.</p>
+<h2 id="freeze">Freeze and slow motion <span class="new">5.0</span></h2>
+<p>On the TV page of the palette. <b>⏸ Freeze</b> stops the video at this moment for some seconds (−1 s / +1 s): the graphics that
+begin there build up one after another (⚙), then the video goes on. <b>🐌 Slow-mo</b> plays a stretch slower: press it where it
+begins, go to its end and press <i>end here</i>. Both work while you watch, in 🎬 and in exported clips; the button ⏸ below
+the tools switches them off for watching.</p>
+<figure><img src="img/units.jpg"><figcaption>☰ Units during a freeze, with the scoreboard: the lines of a team, its formation and the gaps.</figcaption></figure>
 <h2 id="zones">Zones and their shapes</h2>
 <p>The row under the tools chooses the shape of a zone:</p>
 <table>

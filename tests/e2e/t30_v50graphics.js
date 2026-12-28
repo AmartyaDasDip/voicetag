@@ -57,6 +57,20 @@ const fs = require('fs');
     });
     check(`every kind with every option at every moment: ${life.n} pictures without a fault`, life.all === 0, JSON.stringify(life.bad)); check('… and no kind left out', life.kinds.filter(k => !['stop', 'slow', 'board'].includes(k)).length === 0, life.kinds.join());
 
+    // ---- the people stand in front of what lies on the grass – also those nobody follows
+    const front = await h.ev(() => {
+      const t = video.currentTime, W = 1920, H = 1080, B = pickBoxes().filter(b => b.y > 0.2 && b.y + b.h < 0.97 && b.h * H > 40), keep = TR.anns, tks = TR.tracks, { L, W: PW } = pitchDims(), inside = b => { const m = toPitch(t, b.x + b.w / 2, b.y + b.h); return m && m[0] > 2 && m[0] < L - 2 && m[1] > 2 && m[1] < PW - 2; };
+      const pic = document.createElement('canvas'); pic.width = W; pic.height = H; const px = pic.getContext('2d'); px.drawImage(video, 0, 0, W, H); const F = px.getImageData(0, 0, W, H).data;
+      const run = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.drawImage(video, 0, 0, W, H); TR.anns = [{ id: 'fr', type: 'zone', zone: [0, 0, L, PW], tracks: [], text: '', color: '#ff2bd6', t0: t - 3, t1: t + 3, opt: { fill: 'flat', strength: 1 } }]; Ann.exporting = { cancel: false }; drawAnnotations(x, W, H, t, { frame: video, clk: 3 }); Ann.exporting = null; const D = x.getImageData(0, 0, W, H).data;
+        // the middle of the shirts: as in the picture; the grass beside them: painted
+        const out = B.filter(inside).map(b => { let n = 0, ok = 0; for (let v = 0.25; v < 0.5; v += 0.03) for (let u = 0.4; u < 0.61; u += 0.05) { const i = (Math.round((b.y + b.h * v) * H) * W + Math.round((b.x + b.w * u) * W)) * 4; if (arGrassy(F[i], F[i + 1], F[i + 2]) > 0.3) continue; n++; if (Math.abs(F[i] - D[i]) + Math.abs(F[i + 1] - D[i + 1]) + Math.abs(F[i + 2] - D[i + 2]) < 36) ok++; } return n > 8 ? ok / n : null; }).filter(q => q != null);
+        let g = 0, gn = 0; for (let i = 0; i < 400; i++) { const X = Math.round((0.25 + 0.5 * ((i * 37) % 400) / 400) * W), Y = Math.round((0.45 + 0.35 * i / 400) * H), k = (Y * W + X) * 4; if (arGrassy(F[k], F[k + 1], F[k + 2]) < 0.95) continue; gn++; if (Math.abs(F[k] - D[k]) + Math.abs(F[k + 1] - D[k + 1]) + Math.abs(F[k + 2] - D[k + 2]) > 20) g++; } return { n: out.length, ok: out.filter(q => q > 0.7).length, grass: +(g / gn).toFixed(2) }; };
+      const a = run(); TR.tracks = []; const b = run(); TR.tracks = tks; TR.anns = keep; return { followed: a, nobody: b };
+    });
+    check('the players stand in front of a zone', front.followed.n > 8 && front.followed.ok >= front.followed.n * 0.9 && front.followed.grass > 0.95, JSON.stringify(front.followed)); check('… also those nobody follows', front.nobody.ok >= front.nobody.n * 0.75 && front.nobody.grass > 0.95, JSON.stringify(front.nobody));
+    const disc = await h.ev(() => { const n = 41, v = new Float32Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) v[j * n + i] = Math.max(0, 1 - Math.hypot(i - 20, j - 20) / 15) - Math.max(0, 1 - Math.hypot(i - 20, j - 20) / 5) * 2; const P = swContour(v, n, n, 0.3), ar = P.map(p => p.reduce((s, q, i) => { const o = p[(i + 1) % p.length]; return s + (q[0] * o[1] - o[0] * q[1]) / 2; }, 0)); return ar.map(x => Math.round(x)).sort((a, b) => a - b); });
+    check('heat map outlines: a disc with a hole is two loops running the other way round', disc.length === 2 && Math.sign(disc[0]) !== Math.sign(disc[1]) && Math.abs(Math.max(...disc.map(Math.abs)) - 346) < 9, disc.join());
+
     // ---- what they say
     const say = await h.ev(() => {
       const t = video.currentTime, tk = TR.tracks.find(k => k.playerId), a = { id: 'q', type: 'card', tracks: [tk.id], opt: {}, t0: t - 1, t1: t + 3 }, S = { a, t, tk, G: annGround(t, 1280, 720) }, E = swEleven('Home'), sc = swScore({}, t), man = swScore({ text: '2-1' }, t), rows = swStatRows(t, true, 6);

@@ -366,6 +366,11 @@ function arRects(R) {
   return (typeof annPeople === 'function' ? annPeople(R.t, R.W, R.H) : []).filter(p => p[2] > 0.004)
     .map(([x, y, h]) => [(x - h * 0.36 * asp) * R.W, (y - h * 1.1) * R.H, (x + h * 0.36 * asp) * R.W, (y + h * 0.07) * R.H]);
 }
+// 5.0: the ball too, where it is known (it is drawn over the graphics as the players are)
+function arBallRect(R) {
+  const tk = TR.tracks.find(k => k.kind === 'ball'), p = tk && typeof annPos === 'function' ? annPos(tk, R.t) : null; if (!p || !p.m || !R.G.real) return [];
+  const r = clamp((gScale(R.G, p.m[0], p.m[1]) || 0) * 0.34, 3, R.W / 40), x = p.x * R.W, y = p.y * R.H; return [[x - r, y - r, x + r, y + r, 1]];
+}
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 // how much a pixel looks like grass (0–1), soft at the border so the cut-out edge is smooth
 function arGrassy(r, g, b) { return smooth(1.02, 1.17, g / Math.max(r, 1)) * smooth(0.98, 1.08, g / Math.max(b, 1)) * smooth(23, 48, g); }
@@ -388,10 +393,82 @@ function arLineMask(R) {
   });
   ARL.key = key; ARL.c = c; return c;
 }
+// 5.0: people nobody follows – the referee, a player the detection missed, a video without any tracking: what is not
+// grass on the pitch and as big as a person at that place (the calibration says how big that is). Looked for at a
+// quarter of the size, only where something is painted; have: the rectangles that are cut anyway
+function arBlobs(R, have) {
+  const G = R.G; if (!G.real || R.top) return [];
+  const w = 480, q = R.W / w, h = Math.max(2, Math.round(R.H / q)); let x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (const d of R.drawn) { x0 = Math.min(x0, d[0] / q); y0 = Math.min(y0, d[1] / q); x1 = Math.max(x1, d[2] / q); y1 = Math.max(y1, d[3] / q); }
+  x0 = Math.max(0, Math.floor(x0) - 3); y0 = Math.max(0, Math.floor(y0) - 14); x1 = Math.min(w, Math.ceil(x1) + 3); y1 = Math.min(h, Math.ceil(y1) + 3); const W = x1 - x0, H = y1 - y0; if (W < 6 || H < 6) return [];
+  const c = afxLayer('arBlob', w, h, true), cx = c.getContext('2d', { willReadFrequently: true }); cx.globalCompositeOperation = 'copy'; cx.drawImage(R.frame, 0, 0, w, h); cx.globalCompositeOperation = 'source-over';
+  const lines = arLineMask(R), lk = lines ? lines.width / w : 0, d = cx.getImageData(x0, y0, W, H).data, M = new Uint8Array(W * H), ld = lines ? lines.getContext('2d', { willReadFrequently: true }).getImageData(Math.floor(x0 * lk), Math.floor(y0 * lk), Math.ceil(W * lk) + 1, Math.ceil(H * lk) + 1) : null;
+  // the grass of every cell of 16 × 16; then for every pixel – 1: not grass · 3: much darker than the grass around it
+  // (black clothes take its green on – or it is a shadow)
+  const cell = 16, gw = Math.ceil(W / cell), gh = Math.ceil(H / cell), S = new Float32Array(gw * gh * 4), cellOf = i => { const x = i % W; return (((i - x) / W / cell | 0) * gw + (x / cell | 0)) * 4; };
+  for (let i = 0, j = 0; i < M.length; i++, j += 4) { const gs = arGrassy(d[j], d[j + 1], d[j + 2]); if (gs < 0.4) M[i] = 1; else if (gs > 0.9) { const k = cellOf(i); S[k] += d[j]; S[k + 1] += d[j + 1]; S[k + 2] += d[j + 2]; S[k + 3]++; } }
+  for (let k = 0; k < S.length; k += 4) { const n = S[k + 3]; if (n < 50) { S[k + 3] = 0; continue; } const r = S[k] / n, b = S[k + 2] / n, y = 0.299 * r + 0.587 * S[k + 1] / n + 0.114 * b; S[k] = r - y; S[k + 1] = y; S[k + 2] = b - y; }
+  for (let i = 0, j = 0; i < M.length; i++, j += 4) {
+    if (M[i]) continue; const k = cellOf(i), y = S[k + 1]; if (!S[k + 3]) continue; const v = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
+    if (v < y * 0.62) M[i] = 3; else if (Math.abs(v - y) + 0.5 * Math.hypot(d[j] - v - S[k], d[j + 2] - v - S[k + 2]) > Math.max(55, y) * 0.3) M[i] = 1;
+  }
+  if (ld) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (M[i] && ld.data[(Math.min(ld.height - 1, Math.round(y * lk)) * ld.width + Math.min(ld.width - 1, Math.round(x * lk))) * 4 + 3] > 40 && Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) > 60) M[i] = 0; }
+  for (const r of have) { const a = Math.max(0, Math.floor(r[0] / q) - x0), b = Math.min(W, Math.ceil(r[2] / q) - x0), e = Math.min(H, Math.ceil(r[3] / q) - y0); for (let y = Math.max(0, Math.floor(r[1] / q) - y0); y < e; y++) if (b > a) M.fill(0, y * W + a, y * W + b); }
+  const out = [], st = [], { L, W: PW } = pitchDims();
+  for (let i = 0; i < M.length; i++) {
+    if (M[i] !== 1) continue;
+    // the light parts first; when they are too small for a person, with the dark ones that hang on to them
+    for (const dark of [false, true]) {
+      let n = 0, a = W, b = 0, e = H, f = 0; const to = dark ? 4 : 2; st.push(i); M[i] = to;
+      while (st.length) {
+        const k = st.pop(), x = k % W, y = (k - x) / W; n++; if (x < a) a = x; if (x > b) b = x; if (y < e) e = y; if (y > f) f = y;
+        for (let v = Math.max(0, y - 1); v <= Math.min(H - 1, y + 1); v++) for (let u = Math.max(0, x - 1); u <= Math.min(W - 1, x + 1); u++) { const m = v * W + u, c = M[m]; if (c === 1 || (dark && (c === 2 || c === 3))) { M[m] = to; st.push(m); } }
+      }
+      const bw = b - a + 1, bh = f - e + 1; if (n < 2) continue;
+      const at = s2g(G, (x0 + (a + b + 1) / 2) * q, (y0 + f + 1) * q); if (!at || at[0] < -1.5 || at[0] > L + 1.5 || at[1] < -1.5 || at[1] > PW + 1.5) break;
+      const tall = gScale(G, at[0], at[1]) * 1.8 / q; if (bh > tall * 1.7 || bw > tall * 1.7) break; if (bh < 2 || bh < tall * (dark ? 0.3 : 0.6) || bw < tall * 0.12 || n < bw * bh * 0.16) continue;
+      // often only a shirt is found: the rectangle goes on to his head and his feet (what is grass in it stays painted)
+      const m = Math.max(1.5, tall * 0.22), up = Math.max(m, bh < tall * 0.75 ? tall * 0.4 : 0), dn = Math.max(m, bh < tall * 0.75 ? tall * 0.75 : 0), r = [(x0 + a - m) * q, (y0 + e - up) * q, (x0 + b + 1 + m) * q, (y0 + f + 1 + dn) * q, 1];
+      if (!out.some(o => r[0] > o[0] - 9 && r[2] < o[2] + 9 && r[1] > o[1] - 9 && r[3] < o[3] + 9)) out.push(r); break;
+    }
+    if (out.length > 40) break;
+  }
+  return out;
+}
+// 5.0: how much of a person each pixel is (0–1). d: the pixels of a piece of the picture around him (w × h) · mid, feet:
+// where he stands in it · c0, c1: how far from there his dark clothes may reach (full … none).
+// The grass around him is the measure: the colour of a shirt runs into the grass beside it (a video keeps its colours only
+// at half the size), so a pixel as bright as the grass with a little of the shirt's colour is grass. And black kits, dark
+// hair and socks take on the green of the grass: what is much darker than the grass beside him, in the middle, is him –
+// row by row, against the darker side, as a shadow may lie there
+function arPerson(d, w, h, mid, feet, bh, c0, c1) {
+  const out = new Float32Array(w * h), lum = i => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+  let gy = 0, gr = 0, gb = 0, gn = 0, all = 0; for (let i = 0; i < d.length; i += 12) { all++; if (arGrassy(d[i], d[i + 1], d[i + 2]) > 0.9) { gn++; gr += d[i]; gy += d[i + 1]; gb += d[i + 2]; } }
+  const ref = gn > all * 0.1 && gn > 12; if (ref) { gr /= gn; gb /= gn; gy = 0.299 * gr + 0.587 * gy / gn + 0.114 * gb; gr -= gy; gb -= gy; }
+  const gk = Math.max(55, gy), T0 = gk * 0.14, T1 = gk * 0.6, xa = Math.max(2, Math.round(w * 0.2)); let last = gy;
+  for (let y = 0; y < h; y++) {
+    let dk = 0;
+    if (ref && y < feet + bh * 0.03) {
+      let a = 0, an = 0, b = 0, bn = 0;
+      for (let x = 0; x < xa; x++) { let i = (y * w + x) * 4; if (arGrassy(d[i], d[i + 1], d[i + 2]) > 0.8) { a += lum(i); an++; } i = (y * w + w - 1 - x) * 4; if (arGrassy(d[i], d[i + 1], d[i + 2]) > 0.8) { b += lum(i); bn++; } }
+      const A = an > 1 ? a / an : 0, B = bn > 1 ? b / bn : 0; last = A && B ? Math.min(A, B) : A || B || last; dk = last * (1 - smooth(feet - bh * 0.03, feet + bh * 0.03, y + 0.5));
+    }
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4; let k = 1 - smooth(0.25, 0.75, arGrassy(d[i], d[i + 1], d[i + 2]));
+      if (ref) {
+        const v = lum(i); if (k > 0.01) k *= smooth(T0, T1, Math.abs(v - gy) + 0.5 * Math.hypot(d[i] - v - gr, d[i + 2] - v - gb));
+        if (v < dk * 0.74) k = Math.max(k, smooth(0.74, 0.58, v / dk) * (1 - smooth(c0, c1, Math.abs(x + 0.5 - mid))));
+      }
+      out[y * w + x] = k;
+    }
+  }
+  return out;
+}
 // cut the people out of the keyed layer, with a soft edge – only where something is drawn under them
 function arKey(R) {
   if (!R.frame || !annKeyOn() || !R.drawn.length) return 0;
-  const rects = arRects(R).filter(r => R.keyAll || R.drawn.some(d => d[0] < r[2] && d[2] > r[0] && d[1] < r[3] && d[3] > r[1]));
+  const all = arRects(R), near = r => R.keyAll || R.drawn.some(d => d[0] < r[2] && d[2] > r[0] && d[1] < r[3] && d[3] > r[1]);
+  const rects = all.concat(arBallRect(R), arBlobs(R, all)).filter(near);
   if (!rects.length) return 0;
   const fw = frameW(R.frame), fh = frameH(R.frame), sx = fw / R.W, sy = fh / R.H, lines = arLineMask(R);
   let n = 0;
@@ -400,18 +477,18 @@ function arKey(R) {
     const w = x1 - x0, h = y1 - y0; if (w < 3 || h < 3) continue;
     const c = afxLayer('arKeyPiece', w, h, true), cx = c.getContext('2d', { willReadFrequently: true });
     cx.globalCompositeOperation = 'copy'; cx.drawImage(R.frame, x0 * sx, y0 * sy, w * sx, h * sy, 0, 0, w, h); cx.globalCompositeOperation = 'source-over';
-    const id = cx.getImageData(0, 0, w, h), d = id.data;
+    const id = cx.getImageData(0, 0, w, h), d = id.data, free = r[4] === 1;
     // the person's area: full in the middle, fading out at the sides and the top (a box is never exact)
     const fx = (r[2] - r[0]) * 0.18, fy = (r[3] - r[1]) * 0.05, wxs = new Float32Array(w);
     for (let x = 0; x < w; x++) { const X = x0 + x + 0.5; wxs[x] = smooth(r[0] - fx, r[0] + fx * 0.35, X) * (1 - smooth(r[2] - fx * 0.35, r[2] + fx, X)); }
     // a line of the pitch beside or in front of his feet (where he himself stands, in the middle, everything white stays his)
     const lw = Math.ceil(w / 2) + 1, lh = Math.ceil(h / 2) + 1, ld = lines ? lines.getContext('2d', { willReadFrequently: true }).getImageData(Math.floor(x0 / 2), Math.floor(y0 / 2), lw, lh).data : null;
-    const bh = (r[3] - r[1]) / 1.17, feet = r[1] + bh * 1.1, midX = (r[0] + r[2]) / 2, own = Math.max(3, bh * 0.13);
+    const bh = (r[3] - r[1]) / 1.17, feet = r[1] + bh * 1.1, midX = (r[0] + r[2]) / 2, own = Math.max(3, bh * 0.13), K = arPerson(d, w, h, midX - x0, feet - y0, bh, bh * (free ? 0.24 : 0.17), bh * (free ? 0.36 : 0.27));
     for (let y = 0; y < h; y++) {
       const Y = y0 + y + 0.5, wy = smooth(r[1] - fy, r[1] + fy, Y) * (1 - smooth(r[3] - fy, r[3] + fy * 0.6, Y));
       for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4; let cut = wxs[x] * wy * (1 - smooth(0.25, 0.75, arGrassy(d[i], d[i + 1], d[i + 2])));
-        if (ld && cut > 0.02 && (Y > feet - bh * 0.02 || Math.abs(x0 + x + 0.5 - midX) > own)) {
+        const i = (y * w + x) * 4; let cut = wxs[x] * wy * K[y * w + x];
+        if (ld && cut > 0.02 && (free || Y > feet - bh * 0.02 || Math.abs(x0 + x + 0.5 - midX) > own)) {
           const la = ld[((y >> 1) * lw + (x >> 1)) * 4 + 3];
           if (la > 20) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]); cut *= 1 - la / 255 * smooth(90, 130, mn) * (1 - smooth(0.42, 0.6, (mx - mn) / Math.max(1, mx))); }
         }

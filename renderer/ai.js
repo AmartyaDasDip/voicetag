@@ -268,7 +268,7 @@ async function aiResultDialog(res, opts) {
 function aiImport(res, ch) {
   checkpoint();
   const m = res.meta, t0 = m.start, t1 = m.start + m.duration, run = 'ai' + Date.now().toString(36);
-  if (ch.replace) TR.tracks.forEach(tk => { if (tk.ai) tk.points = tk.points.filter(p => p.src !== 'ai' || p.t < t0 - 0.01 || p.t > t1 + 0.01); });
+  if (ch.replace) TR.tracks.forEach(tk => { if (tk.ai && (tk.kind !== 'ball' || ch.ball)) tk.points = tk.points.filter(p => p.src !== 'ai' || p.t < t0 - 0.01 || p.t > t1 + 0.01); });
   TR.tracks = TR.tracks.filter(tk => !tk.ai || tk.points.length);
   // camera first: cuts, shot boundaries and camera movement (the calibration follows the camera with them)
   aiApplyCamera(res, run);
@@ -310,8 +310,10 @@ function aiImport(res, ch) {
     tk.points = keep.concat(add).sort((a, b) => a.t - b.t);
   }
   // goalkeepers: the team whose outfield players are, on average, nearer the other goal defends this one
-  const means = teamSideMeans(t0, t1), { L } = pitchDims();
+  const all = teamSideMeans(t0, t1), { L } = pitchDims();
   gks.forEach(tk => {
+    // 5.0: where the teams stood at the time of this track (over a whole match they change ends)
+    const near = teamSideMeans(tk.points[0].t - 8, tk.points[tk.points.length - 1].t + 8), means = near.Home != null && near.Away != null ? near : all;
     const s = trackPlaces({ points: tk.points }), left = s.n ? s.mx < L / 2 : null;
     let team = null;
     if (left != null && means.Home != null && means.Away != null) team = left === (means.Home < means.Away) ? 'Home' : 'Away';

@@ -408,19 +408,28 @@ function swHeatBands(P, L, W, cell = 1.25, sig = 3.1) {
   const nx = Math.ceil(L / cell) + 1, ny = Math.ceil(W / cell) + 1, v = new Float32Array(nx * ny), R = Math.ceil(sig * 2.6 / cell);
   P.forEach(([x, y, w = 1]) => { const ci = Math.round(x / cell), cj = Math.round(y / cell); for (let j = Math.max(0, cj - R); j <= Math.min(ny - 1, cj + R); j++) for (let i = Math.max(0, ci - R); i <= Math.min(nx - 1, ci + R); i++) { const d2 = (i * cell - x) ** 2 + (j * cell - y) ** 2; v[j * nx + i] += w * Math.exp(-d2 / (2 * sig * sig)); } });
   let max = 0; for (const x of v) if (x > max) max = x; if (!(max > 0)) return [];
-  return [0.1, 0.24, 0.38, 0.52, 0.67, 0.83].map(q => {
-    const th = q * max, polys = [];
-    for (let j = 0; j + 1 < ny; j++) for (let i = 0; i + 1 < nx; i++) {
-      const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], z = c.map(([a, b]) => v[b * nx + a]); if (z.every(x => x < th)) continue; const out = [];
-      for (let e = 0; e < 4; e++) { const A = c[e], B = c[(e + 1) % 4], za = z[e], zb = z[(e + 1) % 4]; if (za >= th) out.push([A[0] * cell, A[1] * cell]); if ((za >= th) !== (zb >= th)) { const f = (th - za) / (zb - za); out.push([(A[0] + (B[0] - A[0]) * f) * cell, (A[1] + (B[1] - A[1]) * f) * cell]); } }
-      if (out.length > 2) polys.push(out.map(([x, y]) => [Math.min(L, x), Math.min(W, y)]));
-    }
-    // neighbouring full cells of a row are joined: far fewer pieces to draw
-    const full = new Map(), rest = []; polys.forEach(p => { if (p.length === 4 && Math.abs((p[1][0] - p[0][0]) - cell) < 1e-6 && Math.abs(p[2][1] - p[1][1] - cell) < 1e-6) { const k = p[0][1]; if (!full.has(k)) full.set(k, []); full.get(k).push(p); } else rest.push(p); });
-    full.forEach(r => { r.sort((x, y) => x[0][0] - y[0][0]); let cur = null; r.forEach(p => { if (cur && Math.abs(cur[1][0] - p[0][0]) < 1e-6) { cur[1] = p[1]; cur[2] = p[2]; } else { cur = p.map(z => z.slice()); rest.push(cur); } }); });
-    return rest;
-  });
+  return [0.1, 0.24, 0.38, 0.52, 0.67, 0.83].map(q => swContour(v, nx, ny, q * max).map(P => swRound(swRound(P)).map(([x, y]) => [clamp(x * cell, 0, L), clamp(y * cell, 0, W)])));
 }
+// the outlines of everything at or above th on a grid: closed loops, the inside always on the same side (so holes come
+// out as holes when they are filled together)
+function swContour(v, nx, ny, th) {
+  const at = (i, j) => i < 0 || j < 0 || i >= nx || j >= ny ? 0 : v[j * nx + i], w = nx + 3, next = new Map(), pos = new Map();
+  for (let j = -1; j < ny; j++) for (let i = -1; i < nx; i++) {
+    const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], z = c.map(([a, b]) => at(a, b)), n = z.reduce((s, x) => s + (x >= th ? 1 : 0), 0); if (!n || n === 4) continue;
+    const go = [], come = [];
+    for (let e = 0; e < 4; e++) {
+      const A = c[e], B = c[(e + 1) % 4], za = z[e], zb = z[(e + 1) % 4]; if ((za >= th) === (zb >= th)) continue;
+      const lo = [Math.min(A[0], B[0]), Math.min(A[1], B[1])], id = ((lo[1] + 1) * w + lo[0] + 1) * 2 + (A[0] === B[0] ? 1 : 0), f = (th - za) / (zb - za); pos.set(id, [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f]); (za >= th ? go : come).push([e, id]);
+    }
+    // two corners across from each other: joined when the middle of the cell belongs to it
+    if (go.length === 2) { const mid = (z[0] + z[1] + z[2] + z[3]) / 4 >= th; go.forEach(([e, id]) => { const o = come.slice().sort((p, q) => ((p[0] - e + 4) % 4) - ((q[0] - e + 4) % 4)); next.set(id, o[mid ? 0 : 1][1]); }); } else next.set(go[0][1], come[0][1]);
+  }
+  const loops = [];
+  while (next.size) { const s = next.keys().next().value, P = []; let k = s, n = 0; while (next.has(k) && n++ < 1e5) { P.push(pos.get(k)); const t = next.get(k); next.delete(k); k = t; } if (P.length > 2) loops.push(P); }
+  return loops;
+}
+// a closed outline with its corners cut off (Chaikin)
+const swRound = P => { const o = []; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } return o; };
 const SW_HEAT = ['#1f6bff', '#19c3e6', '#35d36b', '#ffe14a', '#ff9a2e', '#ff3b30'];
 function swHeatOf(a, t) {
   const tk = annTrack(a.tracks[0]); if (!tk) return [];

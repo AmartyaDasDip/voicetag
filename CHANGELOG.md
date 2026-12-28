@@ -27,7 +27,7 @@
 
 **Playlist**
 - 🎬 Animated title cards, a sweep in the team colour between clips, an opening title (teams, score, your text), a new
-  caption bar – in the exported video and while the clips are played in the app. The title length setting now works.
+  caption bar – in the exported video and in 🎤 Present. The title length setting now works.
 
 **Numbers**
 - Matrix tab: any two things of the tags against each other, with filters (team, code, half, minutes) and number, success,
@@ -41,7 +41,9 @@
 
 **🤖 Auto-detect**
 - Kits are measured against the grass beside the player (colour ratios of what differs from it) instead of a plain average.
-  On 40 s of a Premier League broadcast 22 % of the player positions had the wrong team before; now 0.6 %.
+  On 7:39 minutes of a Premier League broadcast 31 % of the player positions had the wrong team before; now 1.2 %.
+- Goalkeepers are found again after every camera cut (only one track per goal counted), also in black like the referee,
+  and get the team that defends that goal at that moment. Replacing AI tracks without the ball keeps the ball.
 - A track that went on with a player in another kit after a crossing is cut there and the pieces are joined with the right
   ones. A run in several pieces keeps the same two groups (they could be swapped from one camera shot to the next).
 

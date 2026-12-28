@@ -272,6 +272,7 @@ wrapEl.addEventListener('drop', async e => {
 video.addEventListener('error', () => { if (!checkingVideo && hasVideo()) toast('This video could not be played.', 'bad', 5000); });
 
 function togglePlay() {
+  if (typeof CARD !== 'undefined' && CARD.done) { cardStop(); return; }   // 5.0: on with the clip at once, without the rest of its title card
   if (capOn()) { capSpace(); return; }
   if (live.on && !hasVideo()) {
     if (live.running) { live.base = liveTime(); live.running = false; } else { live.startedAt = performance.now(); live.running = true; }
@@ -1021,7 +1022,7 @@ function renderHelp() {
       <li><b>⏸ Freeze and 🐌 Slow-mo</b> (✨ palette → 📺 TV): the video stops at a moment for some seconds while the graphics that begin there build up one after another, then it goes on – while you watch, in 🎬 and in exported clips.</li>
       <li><b>📺 TV graphics</b>: 🪪 <b>Card</b> (number, name and his numbers beside the player), 🆚 <b>Score</b> (scoreboard with the match clock and a strip when a goal falls – from your Goal tags, or type 2-1 as its text), 📊 <b>Stats</b>, 👥 <b>Line-up</b> (from Match → squad), 🅰 <b>Text</b> painted on the grass, 💫 <b>Trail</b>, ✏ <b>Pen</b>. <b>📊 Analysis</b>: ☰ <b>Units</b> (lines, formation, gaps), 🤝 <b>Marking</b> (marked, loose, free), 📦 <b>Packing</b> (how many opponents a pass takes out), 🌡 <b>Heat</b> map on the grass.</li>
       <li><b>◎ Rings</b>: eleven new designs as in broadcast analysis (⚙): Pro, Twin, Chip, Arcs, Target, Dash, Radar, Direction, Sonar, Classic, Disc – they come in, turn slowly and leave; players stand in the middle of them.</li>
-      <li><b>🎬 Title cards and sweeps</b> in the Playlist tab: animated titles before each clip, a sweep in the team colour from clip to clip, an opening title for the whole video – in the exported video and while you play the clips here.</li>
+      <li><b>🎬 Title cards and sweeps</b> in the Playlist tab: animated titles before each clip, a sweep in the team colour from clip to clip, an opening title for the whole video – in the exported video and in 🎤 Present.</li>
       <li><b>Matrix tab</b>: any two things of your tags against each other – players, codes, outcomes, labels, halves, minutes, thirds, lanes. Every number plays its clips; send them to the playlist, save them as clips, or take the table to Excel. <b>🔎 Sequences</b>: what followed what – “ball won → shot within 15 s” – how often, by whom, and every time as a clip.</li>
       <li><b>Stats tab</b>: <b>Momentum</b> (who was on top, minute by minute), <b>Expected goals</b> (an estimate from the place of each shot) and <b>👤 Player report</b> – a one-page PDF per player.</li>
       <li><b>🤖 Auto-detect knows the teams better</b>: kits are measured against the grass around the player, and a track that jumped to a player of the other team is cut and joined up again. Run it again on older projects to profit from it.</li>

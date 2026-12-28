@@ -47,20 +47,23 @@ $('#plTable').addEventListener('click', e => {
   if (i >= 0) startPlaylist(items, i); else { const ev = playlistItems().find(x => String(x.id) === key); if (ev && hasVideo()) video.currentTime = ev.start; }
 });
 const selectedClips = () => playlistItems().filter(e => !PL.excluded.has(e.id));
-function startPlaylist(items, from = 0) {
+// cards: with the title cards and sweeps – in the show (🎤 Present); just watching goes from clip to clip at once
+function startPlaylist(items, from = 0, cards = typeof Show !== 'undefined' && Show.on) {
   if (!hasVideo()) { toast('Open the video first', 'bad'); return; }
   if (!items.length) { toast('No clips selected', 'bad'); return; }
-  PL.queue = items; PL.active = true; PL.shown = false; plGo(from);
+  PL.queue = items; PL.active = true; PL.shown = false; PL.cards = cards; plGo(from);
 }
 function plGo(i) {
   if (i < 0 || i >= PL.queue.length) { plStop(); return; }
   PL.idx = i;
   const c = PL.queue[i], first = !PL.shown; PL.shown = true;
   Draw.hideShow(); if (typeof cardStop === 'function') cardStop();
-  // 5.0: the title card or the sweep over the picture first, as in the exported video
-  const o = typeof cardOpts === 'function' ? cardOpts() : {}, run = ++PL.run, go = () => { if (!PL.active || PL.run !== run) return; if (Math.abs(video.currentTime - c.start) > 0.05) video.currentTime = c.start; Draw.prevT = c.start; PL.card = false; video.play(); };
-  Draw.prevT = c.start; PL.card = !!(o.title || (o.sting && !first));
-  if (o.title) cardShow(cardClip(c, i, PL.queue.length), o.dur, c.start).then(go); else if (PL.card) cardShow(null, CARD_STING, c.start).then(go); else { video.currentTime = c.start; video.play(); }
+  // 5.0: in the show the title card or the sweep comes over the picture first, as in the exported video
+  const o = PL.cards && typeof cardOpts === 'function' ? cardOpts() : {}, run = ++PL.run, go = () => { if (!PL.active || PL.run !== run) return; if (Math.abs(video.currentTime - c.start) > 0.05) video.currentTime = c.start; Draw.prevT = c.start; PL.card = false; video.play(); };
+  const open = first && i === 0 && !!o.intro, I = o.title ? Object.assign(cardClip(c, i, PL.queue.length), { flow: open }) : null;
+  Draw.prevT = c.start; PL.card = !!(o.title || open || (o.sting && !first));
+  const card = () => { if (!PL.active || PL.run !== run) return; if (I) cardShow(I, o.dur, c.start).then(go); else go(); };
+  if (open) cardShow(cardIntro(o.introText), Math.max(3.4, o.dur), c.start, I && { I, D: o.dur }).then(card); else if (I) card(); else if (PL.card) cardShow(null, CARD_STING, c.start).then(go); else { video.currentTime = c.start; video.play(); }
   $('#plBanner').classList.remove('hidden');
   $('#plBanner').textContent = `▶ ${i + 1}/${PL.queue.length}  ${clipName(c)}  ·  ${matchClock(c.t) || fmtTime(c.t)}`;
   renderPlaylist();
