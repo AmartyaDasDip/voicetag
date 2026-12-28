@@ -4,7 +4,7 @@
    (one video, separate clips, or one folder per player) with title
    cards, captions and freeze-frame drawings.
    ===================================================================== */
-const PL = { codes: new Set(), excluded: new Set(), queue: [], idx: -1, active: false, job: null };
+const PL = { codes: new Set(), excluded: new Set(), queue: [], idx: -1, active: false, job: null, run: 0, card: false, shown: false };
 function playlistItems() {
   const pp = $('#plPlayer').value, po = $('#plOutcome').value, pl = $('#plLabel').value;
   if (typeof plSource === 'function' && plSource() === 'clips') return clipItems().filter(e => !pp || e.playerId === pp);
@@ -49,14 +49,17 @@ const selectedClips = () => playlistItems().filter(e => !PL.excluded.has(e.id));
 function startPlaylist(items, from = 0) {
   if (!hasVideo()) { toast('Open the video first', 'bad'); return; }
   if (!items.length) { toast('No clips selected', 'bad'); return; }
-  PL.queue = items; PL.active = true; plGo(from);
+  PL.queue = items; PL.active = true; PL.shown = false; plGo(from);
 }
 function plGo(i) {
   if (i < 0 || i >= PL.queue.length) { plStop(); return; }
   PL.idx = i;
-  const c = PL.queue[i];
-  Draw.hideShow();
-  video.currentTime = c.start; Draw.prevT = c.start; video.play();
+  const c = PL.queue[i], first = !PL.shown; PL.shown = true;
+  Draw.hideShow(); if (typeof cardStop === 'function') cardStop();
+  // 5.0: the title card or the sweep over the picture first, as in the exported video
+  const o = typeof cardOpts === 'function' ? cardOpts() : {}, run = ++PL.run, go = () => { if (!PL.active || PL.run !== run) return; if (Math.abs(video.currentTime - c.start) > 0.05) video.currentTime = c.start; Draw.prevT = c.start; PL.card = false; video.play(); };
+  Draw.prevT = c.start; PL.card = !!(o.title || (o.sting && !first));
+  if (o.title) cardShow(cardClip(c, i, PL.queue.length), o.dur, c.start).then(go); else if (PL.card) cardShow(null, CARD_STING, c.start).then(go); else { video.currentTime = c.start; video.play(); }
   $('#plBanner').classList.remove('hidden');
   $('#plBanner').textContent = `▶ ${i + 1}/${PL.queue.length}  ${clipName(c)}  ·  ${matchClock(c.t) || fmtTime(c.t)}`;
   renderPlaylist();
@@ -64,9 +67,9 @@ function plGo(i) {
 HOOKS.tick.push(() => {
   if (!PL.active) return;
   const c = PL.queue[PL.idx];
-  if (c && !video.seeking && !Draw.showing && (video.currentTime >= c.end || video.ended)) plGo(PL.idx + 1);   // 5.0: also when the video ends before the clip
+  if (c && !PL.card && !video.seeking && !Draw.showing && (video.currentTime >= c.end || video.ended)) plGo(PL.idx + 1);   // 5.0: also when the video ends before the clip
 });
-function plStop() { PL.active = false; PL.idx = -1; Draw.hideShow(); video.pause(); $('#plBanner').classList.add('hidden'); renderPlaylist(); }
+function plStop() { PL.active = false; PL.idx = -1; PL.shown = false; PL.card = false; PL.run++; if (typeof cardStop === 'function') cardStop(); Draw.hideShow(); video.pause(); $('#plBanner').classList.add('hidden'); renderPlaylist(); }
 $('#plPlay').onclick = () => startPlaylist(selectedClips(), 0);
 $('#plStop').onclick = plStop;
 $('#plNext').onclick = () => { if (PL.active) plGo(PL.idx + 1); };
@@ -79,39 +82,7 @@ function wrapText(ctx, text, maxW) {
   if (line) lines.push(line);
   return lines;
 }
-function titleCardPNG(e, W, H) {
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const ctx = c.getContext('2d');
-  const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0e1621'); g.addColorStop(1, '#16283c');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  const code = VOC.codesById[e.codeId];
-  ctx.fillStyle = code ? code.color : '#3ea6ff'; ctx.fillRect(W * 0.08, H * 0.3, W * 0.012, H * 0.4);
-  const x = W * 0.11; let y = H * 0.38;
-  ctx.fillStyle = '#ffffff'; ctx.font = `700 ${Math.round(H * 0.085)}px "Segoe UI", Arial`; ctx.fillText(e.code + (e.outcome ? ' – ' + e.outcome : ''), x, y);
-  y += H * 0.09;
-  ctx.fillStyle = '#cfe3ff'; ctx.font = `600 ${Math.round(H * 0.055)}px "Segoe UI", Arial`;
-  if (e.playerId) { ctx.fillText(playerLabel(e) + (e.name ? '  ·  ' + e.name : ''), x, y); y += H * 0.07; }
-  ctx.fillStyle = '#8fa3b8'; ctx.font = `400 ${Math.round(H * 0.04)}px "Segoe UI", Arial`;
-  const meta = [matchClock(e.t) ? "Match " + matchClock(e.t) : fmtTime(e.t), match.info.opponent ? 'vs ' + match.info.opponent : '', match.info.date].filter(Boolean).join('   ·   ');
-  ctx.fillText(meta, x, y); y += H * 0.08;
-  if (e.note) {
-    ctx.fillStyle = '#ffd23b'; ctx.font = `italic 500 ${Math.round(H * 0.045)}px "Segoe UI", Arial`;
-    wrapText(ctx, '“' + e.note + '”', W * 0.8).slice(0, 4).forEach(l => { ctx.fillText(l, x, y); y += H * 0.06; });
-  }
-  return c.toDataURL('image/png');
-}
-function captionPNG(e, W, H) {
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const ctx = c.getContext('2d');
-  const bh = H * 0.075, by = H - bh - H * 0.04, fs = Math.round(bh * 0.5);
-  ctx.font = `600 ${fs}px "Segoe UI", Arial`;
-  const txt = clipName(e) + (matchClock(e.t) ? '   ' + matchClock(e.t) : '');
-  const w = ctx.measureText(txt).width + bh * 1.2;
-  ctx.globalAlpha = 0.82; ctx.fillStyle = '#0b0f14'; ctx.fillRect(W * 0.03, by, w, bh);
-  ctx.globalAlpha = 1; const code = VOC.codesById[e.codeId]; ctx.fillStyle = code ? code.color : '#3ea6ff'; ctx.fillRect(W * 0.03, by, bh * 0.15, bh);
-  ctx.fillStyle = '#fff'; ctx.fillText(txt, W * 0.03 + bh * 0.45, by + bh * 0.66);
-  return c.toDataURL('image/png');
-}
+// 5.0: the title cards, the sweeps between clips and the caption bar are drawn in cards.js
 
 async function exportVideo(mode) {
   const clips = selectedClips();
@@ -122,7 +93,7 @@ async function exportVideo(mode) {
   if (!ff.available) { alert('The video tool (ffmpeg) is missing from this installation.'); return; }
   if (PL.job || (typeof Ann !== 'undefined' && Ann.exporting) || (typeof V3 !== 'undefined' && V3.exporting)) { toast('Another video is being saved – wait until it is finished', 'bad', 3000); return; }
   const fast = $('#plQuality').value === 'fast';
-  const wantTitle = !fast && $('#plTitle').checked, wantCap = !fast && $('#plCaption').checked, wantDraw = !fast && $('#plDraw').checked;
+  const co = cardOpts(), wantCards = !fast && (co.title || (mode === 'single' && (co.intro || (co.sting && clips.length > 1)))), wantCap = !fast && $('#plCaption').checked, wantDraw = !fast && $('#plDraw').checked;
   const wantAnn = !fast && $('#plAnn').checked && typeof annSpan === 'function' && (TR.anns || []).length > 0;
   const W = video.videoWidth || 1280, H = video.videoHeight || 720;
   $('#plProgress').classList.remove('hidden'); $('#plBar').style.width = '0%'; $('#plProgText').textContent = 'Preparing…';
@@ -135,11 +106,15 @@ async function exportVideo(mode) {
     // 5.0: a clip with ⏸ stops or 🐌 slow motion is exported piece by piece; its annotation layer covers all of it
     const pieces = clips.map(c => { if (!wantAnn || !stopsOn()) return null; const s0 = Math.max(0, c.start); if (annPieces(s0, c.end).plain) return null; return annPieces(s0, c.end, wantDraw ? (c.drawings || []).filter(d => d.t >= s0 && d.t < c.end) : []); });
     const spans = clips.map((c, i) => !wantAnn ? null : pieces[i] ? [Math.max(0, c.start), c.end] : annSpan(Math.max(0, c.start), c.end));
-    const layers = [];
+    const layers = []; let cards = null;
+    if (spans.some(Boolean) || wantCards) { const pt = await api.exportTarget({ mode: xmode, defaultName }); if (!pt || !pt.ok) return; }
+    const hh = Math.min(H, 1080), ww = Math.round(W * hh / H / 2) * 2;
+    if (wantCards) {
+      cards = await cardFiles(clips, co, xmode, ww, Math.round(hh / 2) * 2, clamp(Math.round(1 / frameDur()), 20, 30), job, pieces, wantAnn, (k, n) => { $('#plBar').style.width = Math.round(k / n * 100) + '%'; $('#plProgText').textContent = `🎬 Title cards – ${Math.min(n, Math.floor(k) + 1)} of ${n}`; });
+      if (!cards || job.cancel) { api.annOverlaysDrop(); toast('Export cancelled', 'bad'); return; }
+    }
     if (spans.some(Boolean)) {
-      const pt = await api.exportTarget({ mode: xmode, defaultName });
-      if (!pt || !pt.ok) return;
-      const hh = Math.min(H, 1080), ww = Math.round(W * hh / H / 2) * 2, todo = spans.filter(Boolean).length;
+      const todo = spans.filter(Boolean).length;
       let done = 0;
       for (let i = 0; i < clips.length; i++) {
         if (!spans[i]) continue;
@@ -155,14 +130,14 @@ async function exportVideo(mode) {
     const payload = clips.map((c, i) => ({
       start: Math.max(0, c.start), end: c.end, name: clipName(c),
       folder: mode === 'player' ? (c.playerId ? playerLabel(c) + (c.name ? ' ' + c.name : '') : 'No player') : '',
-      title: wantTitle ? titleCardPNG(c, W, H) : null,
+      cards: cards ? cards[i] : [],
       caption: wantCap ? captionPNG(c, W, H) : null,
       drawings: wantDraw ? (c.drawings || []).filter(d => d.t >= c.start && d.t <= c.end).map(d => ({ t: d.t, dur: d.dur || 3, png: drawingPNG(d.shapes, W, H) })) : [],
       overlay: layers[i] || null, pieces: pieces[i] ? pieces[i].list.map(p => p.hold ? { hold: p.hold, T: p.T } : { v0: p.v0, v1: p.v1, rate: p.rate }) : null
     }));
     const r = await api.exportClips({
       videoPath: videoInfo.playPath || videoInfo.path, mode: xmode, quality: fast ? 'fast' : 'accurate',
-      titleDur: Number(config.general.titleDur) || 2.5, defaultName, useTarget: layers.some(Boolean),
+      titleDur: co.dur, defaultName, useTarget: layers.some(Boolean) || wantCards,
       clips: payload
     });
     if (r.ok) { toast('Video export finished' + (layers.some(Boolean) ? ' – with the annotations' : ''), 'ok', 3000); if (r.path) api.showInFolder(r.path); }

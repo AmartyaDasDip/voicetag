@@ -338,12 +338,12 @@ ipcMain.handle('export-target', async (e, { mode, defaultName } = {}) => {
 });
 ipcMain.handle('export-clips', async (e, opts) => {
   const ff = ffmpegPath();
-  const overlays = (opts.clips || []).map(c => c && c.overlay && c.overlay.path ? path.resolve(c.overlay.path) : null).filter(Boolean);
+  const overlays = (opts.clips || []).flatMap(c => c ? [c.overlay && c.overlay.path, ...(Array.isArray(c.cards) ? c.cards.map(k => k && k.path) : [])] : []).filter(Boolean).map(f => path.resolve(f));
   try {
     if (!ff) return { ok: false, error: 'ffmpeg is missing. Re-run BUILD.bat to rebuild the app.' };
     if (!opts.videoPath || !fs.existsSync(opts.videoPath)) return { ok: false, error: 'The source video file was not found: ' + opts.videoPath };
     // only annotation layers this app run made itself are used
-    (opts.clips || []).forEach(c => { if (c && c.overlay && !(c.overlay.path && annOverlays.has(path.resolve(c.overlay.path)))) delete c.overlay; });
+    (opts.clips || []).forEach(c => { if (c && c.overlay && !(c.overlay.path && annOverlays.has(path.resolve(c.overlay.path)))) delete c.overlay; if (c) c.cards = (Array.isArray(c.cards) ? c.cards : []).filter(k => k && k.path && annOverlays.has(path.resolve(k.path))); });
     let target;
     if (opts.useTarget && pickedTarget && pickedTarget.mode === opts.mode) target = pickedTarget.target;
     else target = await askExportTarget(opts.mode, opts.defaultName);
@@ -410,14 +410,15 @@ ipcMain.handle('ann-overlays-drop', async () => { dropOverlays(); return true; }
 function v3Abort() { if (!v3job) return; const j = v3job; v3job = null; try { j.proc.kill('SIGKILL'); } catch (e) { /* ignore */ } try { fs.rmSync(j.part, { force: true }); } catch (e) { /* ignore */ } }
 // frames rendered in the window → MP4. Used by the 3D replay (JPEG frames) and by the annotated video (3.1): there the
 // frames are transparent PNG overlays that ffmpeg lays over the original video (`under`), with its sound
-ipcMain.handle('v3d-begin', async (e, { defaultName, fps, w, h, title, under, overlay }) => {
+ipcMain.handle('v3d-begin', async (e, { defaultName, fps, w, h, title, under, overlay, card }) => {
   const ff = ffmpegPath();
   if (!ff) return { ok: false, error: 'ffmpeg is missing from this build.' };
   v3Abort();
   if (under && (!under.path || !allowedMedia.has(path.resolve(under.path)))) return { ok: false, error: 'The video file is not available.' };
   let out, part;
   if (overlay) {   // 3.3: a transparent annotation layer for the clip / playlist export – a temp file, no dialog
-    out = path.join(app.getPath('temp'), `tactiq-ann-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.mov`); part = out + '.part.mov';
+    const ext = card ? '.mp4' : '.mov';   // 5.0: a title card (JPEG pictures, no transparency)
+    out = path.join(app.getPath('temp'), `tactiq-ann-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`); part = out + '.part' + ext;
   } else {
     const r = await dialog.showSaveDialog(win, { title: title || 'Save 3D video', defaultPath: defaultName || '3D replay.mp4', filters: [{ name: 'MP4 video', extensions: ['mp4'] }] });
     if (r.canceled || !r.filePath) return { ok: false, cancelled: true };
@@ -438,6 +439,8 @@ ipcMain.handle('v3d-begin', async (e, { defaultName, fps, w, h, title, under, ov
       '-filter_complex', `${cut.filter};[1:v]format=rgba,scale=${W}:${H}[o];[pv][o]overlay=0:0:eof_action=pass:format=auto[v]`,
       '-map', '[v]', ...(cut.audio ? ['-map', '[pa]', '-c:a', 'aac', '-b:a', '160k'] : ['-an']),
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-t', String(Math.max(0.1, Number(under.total) || 1)), '-movflags', '+faststart', '-f', 'mp4', part]
+    : overlay && card
+    ? ['-hide_banner', '-y', '-f', 'image2pipe', '-framerate', String(fpsN), '-c:v', 'mjpeg', '-i', '-', '-vf', `scale=${W}:${H}`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-pix_fmt', 'yuv420p', '-f', 'mp4', part]
     : overlay
     ? ['-hide_banner', '-y', '-f', 'image2pipe', '-framerate', String(fpsN), '-c:v', 'png', '-i', '-', '-vf', `scale=${W}:${H}`, '-c:v', 'qtrle', '-pix_fmt', 'argb', '-f', 'mov', part]
     : under

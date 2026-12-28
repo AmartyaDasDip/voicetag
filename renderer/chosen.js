@@ -75,7 +75,7 @@ function chooseBar() {
     const ok = bar.querySelector('#chOk'); if (ok) ok.onclick = () => { CH.run = null; bar.classList.add('hidden'); };
     return;
   }
-  const names = CH.picks.map((p, i) => { const tk = pickTrackOf(p.b); return `<span class="chchip"><b>${i + 1}</b> ${tk ? esc(trackLabel(tk)) : esc(teamName(pickTeamGuess(p.b.shirt)))}</span>`; }).join('');
+  const names = CH.picks.map((p, i) => { const tk = pickTrackOf(p.b); return `<span class="chchip"><b>${i + 1}</b> ${tk ? esc(trackLabel(tk)) : esc(teamName(pickTeamGuess(p.b.shirt, p.b.kit)))}</span>`; }).join('');
   bar.innerHTML = `<span class="chtitle">🎯 TRACK CHOSEN PLAYERS</span><span class="small muted">${CH.picks.length ? '' : 'click 2–8 players on the picture (click again to un-choose)'}</span>${names}
     <label class="small">for <select id="chDur" class="small">${[[10, '10 s'], [20, '20 s'], [30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min']].concat(clipIO.out != null && clipIO.out > video.currentTime + 1 ? [['out', 'to OUT ' + fmtTime(clipIO.out)]] : []).map(([v, n]) => `<option value="${v}" ${String(v) === String(CH.dur) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <button class="small primary" id="chGo" ${CH.picks.length ? '' : 'disabled'} title="The AI follows these players from this picture on">▶ Track ${CH.picks.length || ''} ${CH.picks.length === 1 ? 'player' : 'players'}</button>

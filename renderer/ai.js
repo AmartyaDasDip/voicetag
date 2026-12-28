@@ -111,10 +111,15 @@ async function aiRunPieces(opts) {
   }
   // one combined result: track ids and camera shots kept apart per piece
   const first = results[0], m = first.meta;
-  const comb = { ok: true, tracks: [], ball: [], camera: [], cutTimes: [], clusters: first.clusters, ballStats: Object.assign({}, first.ballStats, { found: 0, frames: 0, fromZoom: 0 }),
+  // 5.0: every piece has found its own groups A and B: they are matched to the kits of the first piece that has two
+  const ref = results.find(r => r.kits && r.kits.length === 2) || results.find(r => r.clusters && r.clusters.length === 2) || first;
+  const gap = (r, i, j) => { const m = r.kits && ref.kits ? kitMeasure(r.kits[i], ref.kits[j]) : null; return m != null ? m : kitDist((r.clusters || [])[i], (ref.clusters || [])[j]); };
+  const turned = r => r !== ref && r.clusters && r.clusters.length === 2 && ref.clusters && ref.clusters.length === 2 && gap(r, 0, 1) + gap(r, 1, 0) < gap(r, 0, 0) + gap(r, 1, 1);
+  const comb = { ok: true, tracks: [], ball: [], camera: [], cutTimes: [], clusters: ref.clusters, kits: ref.kits, kitCut: ref.kitCut, ballStats: Object.assign({}, first.ballStats, { found: 0, frames: 0, fromZoom: 0 }),
     meta: Object.assign({}, m, { start: opts.start, duration: opts.duration, frames: 0, seconds: 0, pieces: pieces.length }) };
   results.forEach((r, i) => {
-    r.tracks.forEach(t => comb.tracks.push(Object.assign({}, t, { id: (i + 1) * 100000 + t.id })));
+    const swap = turned(r);
+    r.tracks.forEach(t => comb.tracks.push(Object.assign({}, t, { id: (i + 1) * 100000 + t.id }, swap && (t.team === 'A' || t.team === 'B') ? { team: t.team === 'A' ? 'B' : 'A' } : {})));
     comb.ball.push(...r.ball); comb.cutTimes.push(...(r.cutTimes || []));
     if (i) comb.cutTimes.push(pieces[i][0]);
     (r.camera || []).forEach(p => comb.camera.push([p[0], p[1], p[2], 'p' + i + '_' + (p[3] || 0)]));
@@ -202,7 +207,8 @@ async function aiResultDialog(res, opts) {
   const cnt = k => roles ? aiRoleCount(roles, 'player', k) : tracks.filter(t => t.team === k).length;
   const prevAi = TR.tracks.filter(t => t.ai).length;
   const hexRgb = h => { const x = /^#?([0-9a-f]{6})$/i.exec(h || ''); return x ? [0, 2, 4].map(i => parseInt(x[1].substr(i, 2), 16)) : null; };
-  const d = (a, b) => a && b ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) : 0;
+  // by the hue first – a kit in the picture is darker and paler than the colour chosen for it in the settings
+  const d = (a, b) => a && b ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 440 + 2 * kitDist(a, b) : 0;
   const hc = hexRgb(config.general.homeColor), ac = hexRgb(config.general.awayColor);
   const swap = cl.length === 2 && hc && ac && d(cl[0], hc) + d(cl[1], ac) > d(cl[0], ac) + d(cl[1], hc);
   const rc = r => roles ? aiRoleCount(roles, r) : 0;
@@ -271,7 +277,7 @@ function aiImport(res, ch) {
     if (tr.points[tr.points.length - 1].t - tr.points[0].t < ch.min) { n.short++; return; }
     const ro = roles ? roles.get(tr.id) : { role: tr.team === 'A' || tr.team === 'B' ? 'player' : 'unknown', team: tr.team === 'other' ? null : tr.team };
     const role = ro ? (ro.role === 'nocal' ? 'unknown' : ro.role) : 'unknown';
-    const ai = { run, id: tr.id, colour: tr.colour, interrupted: !!tr.interrupted, afterCut: !!tr.afterCut, role, why: ro && ro.why };
+    const ai = { run, id: tr.id, colour: tr.colour, kit: tr.kit || undefined, interrupted: !!tr.interrupted, afterCut: !!tr.afterCut, role, why: ro && ro.why };
     let tk = null;
     if (role === 'player') {
       const team = ch[ro.team]; if (!team || team === 'skip') { n.left++; return; }

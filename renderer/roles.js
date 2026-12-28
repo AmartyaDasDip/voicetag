@@ -16,6 +16,10 @@ const ROLE_NAME = { player: 'Player', gk: 'Goalkeeper', ref: 'Referee', ar: 'Ass
 const kitChroma = c => { const s = Math.max(1, c[0] + c[1] + c[2]); return [c[0] / s, c[1] / s, c[2] / s]; };
 const kitBright = c => (c[0] + c[1] + c[2]) / 3;
 const kitDist = (a, b) => a && b ? Math.hypot(...kitChroma(a).map((v, i) => v - kitChroma(b)[i])) : 9;
+// 5.0: kits as the AI measures them against the grass ({ f: shirt, q: shorts } – colour ratios and brightness, see
+// engine/detect.js): the same scale as in the engine – one player a second later is 18–42, the other team 80–110
+const kitVecD = (a, b) => Math.sqrt((250 * (a[0] - b[0])) ** 2 + (250 * (a[1] - b[1])) ** 2 + (80 * (a[2] - b[2])) ** 2);
+const kitMeasure = (a, b) => { if (!a || !b || !a.f || !b.f) return null; const d = kitVecD(a.f, b.f); return d * 0.7 + (a.q && b.q ? kitVecD(a.q, b.q) : d) * 0.3; };
 // colour → 'A' | 'B' | null (null = not clearly one of the two team kits)
 function kitTeam(c, cl, tight) {
   if (!c || !cl || cl.length < 2) return null;
@@ -60,9 +64,12 @@ function trackPlaces(tr) {
 
 // decide the role of every track of an AI result. Needs the calibration (and the camera movement of the run).
 function classifyAiTracks(res) {
-  const cl = res.clusters || [], out = new Map(), minN = 3;
-  const rows = res.tracks.map(tr => ({ tr, pl: trackPlaces(tr), kit: kitTeam(tr.colour, cl),
-    dEng: tr.team === 'A' || tr.team === 'B' ? kitDist(tr.colour, cl[tr.team === 'A' ? 0 : 1]) : 9 }));
+  const cl = res.clusters || [], out = new Map(), minN = 3, K5 = res.kits && res.kits.length === 2 && res.kits.every(k => k && k.f) ? res.kits : null, cut = res.kitCut || 50;
+  // a run of 5.0 brings the kits measured against the grass: they decide; older runs go by the plain colours
+  const teamBy = (tr, tight) => { if (!K5 || !tr.kit) return kitTeam(tr.colour, cl, tight); const d = K5.map(k => kitMeasure(tr.kit, k)), i = d[0] <= d[1] ? 0 : 1; return d[i] <= cut * (tight ? 0.72 : 1) && d[i] < d[1 - i] * 0.75 ? ['A', 'B'][i] : null; };
+  const near = (a, b, lim) => K5 && a.kit && b.kit ? kitMeasure(a.kit, b.kit) <= 38 : kitDist(a.colour, b.colour) <= lim;
+  const rows = res.tracks.map(tr => ({ tr, pl: trackPlaces(tr), kit: teamBy(tr),
+    dEng: tr.team === 'A' || tr.team === 'B' ? (K5 && tr.kit ? (teamBy(tr) === tr.team ? 0 : 9) : kitDist(tr.colour, cl[tr.team === 'A' ? 0 : 1])) : 9 }));
   const set = (r, role, team, why) => out.set(r.tr.id, { role, team: team || null, why, n: r.pl.n });
   const cands = [], touch = [], outside = [];
   rows.forEach(r => {
@@ -70,7 +77,7 @@ function classifyAiTracks(res) {
     // the engine's team is kept only when the shirt really has that team's colour (a dark or blue kit next to
     // the red team must not become a red player just because red was the nearer of the two)
     const team = ((r.tr.team === 'A' || r.tr.team === 'B') && r.dEng <= 0.085 ? r.tr.team : null) || r.kit;
-    const sure = team && kitTeam(r.tr.colour, cl, true) === team;
+    const sure = team && teamBy(r.tr, true) === team;
     if (s.n < minN) { set(r, team ? 'player' : 'nocal', team, 'no pitch calibration for this track'); return; }
     if (s.off / s.n >= 0.6) { outside.push(r); return; }                                   // coaches, subs, cameramen …
     if (sure) { set(r, 'player', team, 'team kit inside the pitch'); return; }
@@ -80,31 +87,29 @@ function classifyAiTracks(res) {
   });
   // the assistant referees wear the referee's kit: a person inside the pitch with the colour of somebody on the
   // touchline is the referee, never a goalkeeper
-  const lineCols = touch.map(r => r.tr.colour);
-  const officialKit = c => lineCols.some(a => kitDist(c, a) <= 0.11);
+  const officialKit = tr => touch.some(r => near(tr, r.tr, 0.11));
   // goalkeepers: at most one per goal – the one nearest the goal line among those who stay in that penalty area
   const gk = { L: null, R: null };
   cands.forEach(r => {
     const s = r.pl, side = s.boxL >= s.boxR ? 'L' : 'R';
-    if (Math.max(s.boxL, s.boxR) / s.n < 0.6 || officialKit(r.tr.colour)) return;
+    if (Math.max(s.boxL, s.boxR) / s.n < 0.6 || officialKit(r.tr)) return;
     if (!gk[side] || s.goalD < gk[side].pl.goalD) gk[side] = r;
   });
   // the referee: of the rest, the one seen the longest (preferring the officials' kit)
   const rest = cands.filter(r => r !== gk.L && r !== gk.R);
-  const ref = rest.slice().sort((a, b) => (officialKit(b.tr.colour) - officialKit(a.tr.colour)) || (b.pl.n - a.pl.n))[0];
+  const ref = rest.slice().sort((a, b) => (officialKit(b.tr) - officialKit(a.tr)) || (b.pl.n - a.pl.n))[0];
   ['L', 'R'].forEach(side => { if (gk[side]) set(gk[side], 'gk', null, 'stays in the ' + (side === 'L' ? 'left' : 'right') + ' penalty area'); });
   if (ref) set(ref, 'ref', null, 'not a team kit, moving inside the pitch');
-  const refCol = ref ? ref.tr.colour : null;
-  const refKit = c => !!refCol && kitDist(c, refCol) <= 0.12;
-  rest.forEach(r => { if (r !== ref) set(r, refKit(r.tr.colour) ? 'ref' : 'unknown', null, refKit(r.tr.colour) ? 'referee kit' : 'not a team kit and not an official'); });
+  const refKit = tr => !!ref && near(tr, ref.tr, 0.12);
+  rest.forEach(r => { if (r !== ref) set(r, refKit(r.tr) ? 'ref' : 'unknown', null, refKit(r.tr) ? 'referee kit' : 'not a team kit and not an official'); });
   // on the touchline line itself all the time: an assistant referee (far away the kit colour is often spoilt by
   // the advertising boards, so the colour is not required). Outside the lines: an assistant referee only with the
   // referee's kit along one touchline – everybody else there is staff (coaches, substitutes, cameramen …)
   // one assistant referee per touchline: the referee's kit first, then somebody right on the line, then the one
   // seen the longest. Coaches in the technical area and cameramen are staff.
   const arPick = [null, null], oneSide = r => Math.max(r.pl.side[0], r.pl.side[1]) / r.pl.n;
-  const score = r => (refKit(r.tr.colour) ? 4 : 0) + (touch.includes(r) ? 2 : 0) + r.pl.n / 1000;
-  touch.concat(outside.filter(r => oneSide(r) >= 0.6 && (refKit(r.tr.colour) || r.pl.xMax - r.pl.xMin >= 4))).forEach(r => {
+  const score = r => (refKit(r.tr) ? 4 : 0) + (touch.includes(r) ? 2 : 0) + r.pl.n / 1000;
+  touch.concat(outside.filter(r => oneSide(r) >= 0.6 && (refKit(r.tr) || r.pl.xMax - r.pl.xMin >= 4))).forEach(r => {
     const k = r.pl.side[0] >= r.pl.side[1] ? 0 : 1;
     if (!arPick[k] || score(r) > score(arPick[k])) arPick[k] = r;
   });

@@ -10,10 +10,20 @@ const { iou } = require('./detect');
 
 function colourDist(a, b) { if (!a || !b) return 0; return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
 // kit difference: shirt counts most, shorts help to tell apart kits with similar shirts
+// 5.0: by the measures against the grass (detect.js, kitOf) when both have them. Scale: the same player a second later is
+// 18 (median) to 42 (95 %), a player of the other team 81 (5 %) to 108 (median) – with the plain colours the two overlapped
+const kitVecDist = (a, b) => Math.sqrt((250 * (a[0] - b[0])) ** 2 + (250 * (a[1] - b[1])) ** 2 + (80 * (a[2] - b[2])) ** 2);
 function kitDist(a, b) {
   if (!a || !b || !a.shirt || !b.shirt) return null;
+  if (a.f && b.f) { const d = kitVecDist(a.f, b.f); return d * 0.7 + (a.q && b.q ? kitVecDist(a.q, b.q) : d) * 0.3; }
   const s = colourDist(a.shirt, b.shirt), p = a.shorts && b.shorts ? colourDist(a.shorts, b.shorts) : s;
   return s * 0.7 + p * 0.3;
+}
+
+// the kit of a followed player drifts slowly towards what is seen now (share k)
+function kitBlend(a, b, k = 0.1) {
+  if (!a) return b; if (!b) return a; const m = (p, q) => p && q ? p.map((v, i) => v * (1 - k) + q[i] * k) : p || q || null;
+  return { shirt: m(a.shirt, b.shirt), shorts: m(a.shorts, b.shorts), f: a.f && b.f ? m(a.f, b.f) : a.f || b.f, q: m(a.q, b.q) };
 }
 
 /* ---------------------------------------------------------------- Hungarian method (min cost, rectangular) */
@@ -68,7 +78,7 @@ class Tracker {
     this.low = opts.low || 0.12;
     this.maxLost = opts.maxLost || 30;
     this.minHits = opts.minHits || 3;
-    this.kitGate = opts.kitGate || 95;      // shirt/shorts colour difference that can never be the same player
+    this.kitGate = opts.kitGate || 80;      // kit difference that can never be the same player (95 with the plain colours)
     this.tracks = []; this.nextId = 1; this.finished = [];
   }
   // camera step since the previous analysed frame: picture content moved by (dx, dy) pixels and zoomed by zs
@@ -114,10 +124,10 @@ class Tracker {
     const f = foot(d.box), r = Math.max(1.2, 0.06 * t.h);
     t.kx.update(f[0], r); t.ky.update(f[1], r * 0.8);
     t.h = t.h * 0.7 + d.box[3] * 0.3; t.w = t.w * 0.7 + d.box[2] * 0.3;
-    if (d.kit) t.kit = t.kit ? { shirt: t.kit.shirt.map((c, k) => c * 0.9 + d.kit.shirt[k] * 0.1), shorts: t.kit.shorts && d.kit.shorts ? t.kit.shorts.map((c, k) => c * 0.9 + d.kit.shorts[k] * 0.1) : (t.kit.shorts || d.kit.shorts) } : { shirt: d.kit.shirt.slice(), shorts: d.kit.shorts ? d.kit.shorts.slice() : null };
+    if (d.kit) t.kit = kitBlend(t.kit, d.kit);
     if (d.colour) t.colour = t.colour ? t.colour.map((c, k) => c * 0.88 + d.colour[k] * 0.12) : d.colour.slice();
     t.hits++; t.lost = 0;
-    t.points.push({ frame, box: d.box.slice(), conf: d.conf, colour: d.colour });
+    t.points.push({ frame, box: d.box.slice(), conf: d.conf, colour: d.colour, kit: d.kit });
   }
   update(dets, frame, cam) {
     this.predict(cam);
@@ -246,41 +256,62 @@ function smooth(tracks, cam, cx, cy) {
   }
 }
 
-/* Two-team colour clustering (k-means, k=2) over track colours; outliers = referees / keepers / staff */
-// Find the two kits. k-means with up to 4 groups (two teams + referees/keepers/staff), weighted by how long
-// each track lasted; the two heaviest groups are the teams, everything far from them is "other".
-function teamClusters(tracks) {
-  const items = tracks.filter(t => t.colour && t.points.length >= 5).map(t => ({ c: t.colour, w: t.points.length }));
-  if (items.length < 4) return null;
-  const K = Math.min(4, items.length);
-  const c = [items.reduce((a, b) => (b.w > a.w ? b : a)).c];
-  while (c.length < K) c.push(items.reduce((a, b) => (Math.min(...c.map(x => colourDist(b.c, x))) > Math.min(...c.map(x => colourDist(a.c, x))) ? b : a)).c);
-  let lab = [];
-  for (let it = 0; it < 25; it++) {
-    lab = items.map(x => c.reduce((bi, y, j) => (colourDist(x.c, y) < colourDist(x.c, c[bi]) ? j : bi), 0));
-    for (let j = 0; j < K; j++) {
-      let sw = 0; const m = [0, 0, 0];
-      items.forEach((x, i) => { if (lab[i] === j) { sw += x.w; m[0] += x.c[0] * x.w; m[1] += x.c[1] * x.w; m[2] += x.c[2] * x.w; } });
-      if (sw) c[j] = m.map(v => v / sw);
-    }
-  }
-  const weight = c.map((_, j) => items.reduce((s, x, i) => s + (lab[i] === j ? x.w : 0), 0));
-  const order = c.map((_, j) => j).sort((a, b) => weight[b] - weight[a]).slice(0, 2);
-  let centres = order.map(j => c[j]);
-  // keep a stable order: lighter kit first
-  if (centres[1] && centres[1][0] + centres[1][1] + centres[1][2] > centres[0][0] + centres[0][1] + centres[0][2]) centres = [centres[1], centres[0]];
-  const cuts = centres.map(cc => {
-    const d = items.filter(x => colourDist(x.c, cc) === Math.min(...centres.map(y => colourDist(x.c, y)))).map(x => colourDist(x.c, cc)).sort((a, b) => a - b);
-    return Math.max(40, Math.min(90, (d[Math.floor(d.length * 0.7)] || 0) * 1.8));
-  });
-  return { centres, cut: Math.max(...cuts), cuts };
+/* ---------------------------------------------------------------- the two teams (5.0: by the kits measured against the grass) */
+// the kit of a whole track: the middle value of every measure, so moments behind another player do not count
+function trackKit(P) {
+  const K = P.map(p => p.kit).filter(k => k && k.f); if (!K.length) return null;
+  const med = a => { a.sort((x, y) => x - y); return a[a.length >> 1]; }, col = (sel, n) => { const L = K.map(sel).filter(Boolean); return L.length ? Array.from({ length: n }, (_, i) => med(L.map(v => v[i]))) : null; };
+  return { shirt: col(k => k.shirt, 3), shorts: col(k => k.shorts, 3), f: col(k => k.f, 3), q: col(k => k.q, 3) };
 }
-function assignTeam(colour, cl) {
-  if (!cl || !colour) return { team: null, dist: null };
-  const d0 = colourDist(colour, cl.centres[0]), d1 = colourDist(colour, cl.centres[1]);
-  const k = d0 <= d1 ? 0 : 1, d = Math.min(d0, d1);
-  if (d > (cl.cuts ? cl.cuts[k] : cl.cut)) return { team: 'other', dist: d };
-  return { team: k ? 'B' : 'A', dist: d };
+// Find the two kits. k-means with up to 5 groups (two teams, two keepers, referees / staff), weighted by how long each
+// track lasted; the two heaviest groups are the teams, everything far from both is "other"
+function teamClusters(tracks) {
+  const items = tracks.filter(t => t.points.length >= 5).map(t => ({ k: trackKit(t.points), w: t.points.length })).filter(x => x.k);
+  if (items.length < 4) return null;
+  const K = Math.min(5, items.length), mean = (L, sel) => { let W = 0, m = null; L.forEach(x => { const v = sel(x.k); if (!v) return; m = m ? m.map((z, i) => z + v[i] * x.w) : v.map(z => z * x.w); W += x.w; }); return m ? m.map(z => z / W) : null; };
+  const c = [items.reduce((a, b) => (b.w > a.w ? b : a)).k], far = x => Math.min(...c.map(y => kitDist(x.k, y))) * Math.sqrt(Math.min(x.w, 60));
+  while (c.length < K) c.push(items.reduce((a, b) => (far(b) > far(a) ? b : a)).k);
+  let lab = [];
+  for (let it = 0; it < 30; it++) {
+    lab = items.map(x => c.reduce((bi, y, j) => (kitDist(x.k, y) < kitDist(x.k, c[bi]) ? j : bi), 0));
+    for (let j = 0; j < K; j++) { const L = items.filter((_, i) => lab[i] === j); if (L.length) c[j] = { shirt: mean(L, k => k.shirt), shorts: mean(L, k => k.shorts), f: mean(L, k => k.f), q: mean(L, k => k.q) }; }
+  }
+  // two groups of the same kit (one team half in the shade) are one
+  const W = c.map((_, j) => items.reduce((s, x, i) => s + (lab[i] === j ? x.w : 0), 0)), ord = c.map((_, j) => j).filter(j => W[j] > 0).sort((a, b) => W[b] - W[a]);
+  const first = ord[0], second = ord.slice(1).find(j => kitDist(c[j], c[first]) > 45); if (second == null) return null;
+  let kits = [c[first], c[second]]; const lum = k => k.shirt[0] + k.shirt[1] + k.shirt[2];
+  if (lum(kits[1]) > lum(kits[0])) kits = [kits[1], kits[0]];   // keep a stable order: lighter kit first
+  const apart = kitDist(kits[0], kits[1]), cut = Math.max(34, Math.min(62, apart * 0.55));
+  return { kits, centres: kits.map(k => k.shirt), cut, cuts: [cut, cut], apart };
+}
+// the team of a kit (of a track, or of one detection): 'A' the lighter kit, 'B' the other, 'other' = neither
+function assignTeam(kit, cl) {
+  if (!cl || !kit || !kit.f) return { team: null, dist: null };
+  const d0 = kitDist(kit, cl.kits[0]), d1 = kitDist(kit, cl.kits[1]), k = d0 <= d1 ? 0 : 1, d = Math.min(d0, d1);
+  return { team: d > cl.cut ? 'other' : k ? 'B' : 'A', dist: d };
+}
+/* When two players in different kits cross, a track can go on with the wrong one. The kit along the track then changes
+   for good: it is cut there, and stitch() joins the pieces again with the right ones. The place is where the kits before
+   and after differ the most; both sides – the whole piece and the second next to the cut – must be clearly different
+   kits (a player hidden behind an opponent for a moment changes nothing). */
+function cutAtKitChange(tracks, minLen = 7, minDist = 48) {
+  const out = []; let next = Math.max(0, ...tracks.map(t => t.id)) + 1;
+  const vec = k => { const v = [k.f[0] * 210, k.f[1] * 210, k.f[2] * 67], q = k.q || k.f; return v.concat([q[0] * 137, q[1] * 137, q[2] * 44]); };
+  const cut = t => {
+    const P = t.points, n = P.length, idx = []; P.forEach((p, i) => { if (p.kit && p.kit.f) idx.push(i); });
+    const m = idx.length; if (m < 2 * minLen) { out.push(t); return; }
+    // running sums of the measures: the mean of any stretch in one step
+    const S = [new Float64Array(6)]; idx.forEach((i, k) => { const v = vec(P[i].kit), s = new Float64Array(6); for (let d = 0; d < 6; d++) s[d] = S[k][d] + v[d]; S.push(s); });
+    let best = null;
+    for (let i = minLen; i <= m - minLen; i++) { let g = 0; for (let d = 0; d < 6; d++) { const x = S[i][d] / i - (S[m][d] - S[i][d]) / (m - i); g += x * x; } g *= i * (m - i) / m; if (!best || g > best.g) best = { i, g }; }
+    const part = (a, b) => trackKit(idx.slice(Math.max(0, a), Math.min(m, b)).map(i => P[i])), i = best.i;
+    if (!(kitDist(part(0, i), part(i, m)) >= minDist) || !(kitDist(part(i - 24, i - 2), part(i + 2, i + 24)) >= minDist * 0.92)) { out.push(t); return; }
+    // the pictures of the crossing itself are nobody's
+    const c = idx[i], A = P.slice(0, Math.max(1, c - 1)), B = P.slice(Math.min(n - 1, c + 1));
+    const mk = (pts, id, cutAfter) => ({ id, points: pts, hits: pts.length, cutAfter, kit: trackKit(pts), colour: t.colour, split: true });
+    cut(mk(A, t.id, false)); cut(mk(B, next++, t.cutAfter));
+  };
+  tracks.forEach(cut); return out;
 }
 
-module.exports = { Tracker, Kal, stitch, smooth, teamClusters, assignTeam, colourDist, kitDist, hungarian };
+module.exports = { Tracker, Kal, stitch, smooth, teamClusters, assignTeam, cutAtKitChange, trackKit, colourDist, kitDist, kitBlend, hungarian };

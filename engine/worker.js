@@ -4,8 +4,8 @@
 const os = require('os');
 const path = require('path');
 const fs = require('fs');
-const { IN_W, IN_H, frameReader, toTensor, decode, nms, grassAround, shirtColour, kitOf, resample } = require('./detect');
-const { Tracker, Kal, kitDist, stitch, smooth, teamClusters, assignTeam } = require('./track');
+const { IN_W, IN_H, frameReader, toTensor, decode, nms, grassAround, kitOf, resample } = require('./detect');
+const { Tracker, Kal, kitDist, kitBlend, stitch, smooth, teamClusters, assignTeam, cutAtKitChange, trackKit } = require('./track');
 const { CameraTracker } = require('./camera');
 
 let cancelled = false;
@@ -154,10 +154,10 @@ async function analyse(o, progress) {
       const res = decode(o0, o0.dims[2], { personConf: o.personConf || 0.12, ballConf: o.ballConf || 0.12 });
       if (closer) res.people = await lookCloser(big, frame, res.people);
       const people = res.people.filter(d => d.box[3] >= 8 && d.box[3] < h * 0.5 && d.box[1] + d.box[3] <= h + 2 && grassAround(frame, w, h, d.box) >= 0.3);
-      people.forEach(d => { d.colour = shirtColour(frame, w, h, d.box); d.kit = kitOf(frame, w, h, d.box); });
+      people.forEach(d => { d.kit = kitOf(frame, w, h, d.box); d.colour = d.kit && d.kit.shirt; });
       dets += people.length;
       tracker.update(people, k, { dx: mv.dx * w, dy: mv.dy * h, zs: mv.zs, cx: w / 2, cy: h / 2 });
-      if (dump) dump.push({ k, t: reader.times[k], mv: { dx: mv.dx, dy: mv.dy, zs: mv.zs, cut: mv.cut, cum: mv.cum, zoom: mv.zoom, seg: mv.seg }, people: people.map(d => ({ box: d.box.map(v => Math.round(v * 10) / 10), conf: Math.round(d.conf * 1000) / 1000, colour: d.colour && d.colour.map(Math.round), kit: d.kit && { shirt: d.kit.shirt.map(Math.round), shorts: d.kit.shorts && d.kit.shorts.map(Math.round) } })) });
+      if (dump) dump.push({ k, t: reader.times[k], mv: { dx: mv.dx, dy: mv.dy, zs: mv.zs, cut: mv.cut, cum: mv.cum, zoom: mv.zoom, seg: mv.seg }, people: people.map(d => ({ box: d.box.map(v => Math.round(v * 10) / 10), conf: Math.round(d.conf * 1000) / 1000, colour: d.colour && d.colour.map(Math.round), kit: d.kit && { shirt: d.kit.shirt.map(Math.round), shorts: d.kit.shorts && d.kit.shorts.map(Math.round), f: d.kit.f && d.kit.f.map(v => Math.round(v * 1e3) / 1e3), q: d.kit.q && d.kit.q.map(v => Math.round(v * 1e3) / 1e3) } })) });
       const okBall = b => b.box[2] < 30 && b.box[3] < 30 && b.box[2] > 1.2 && grassAround(frame, w, h, [b.box[0], b.box[1] - 4, b.box[2], b.box[3] + 4]) >= 0.25;
       let cands = ballMode === 'off' ? [] : res.balls.filter(okBall).slice(0, 4)
         .map(b => ({ x: (b.box[0] + b.box[2] / 2) / w, y: (b.box[1] + b.box[3] / 2) / h, conf: b.conf, z: 0 }));
@@ -204,22 +204,23 @@ async function analyse(o, progress) {
   if (!k) throw new Error('No frames could be read from the video. ' + reader.error().slice(-300));
   if (dump) fs.writeFileSync(process.env.DETDUMP, JSON.stringify({ w, h, fps, stride, start: o.start || 0, frames: dump }));
   // pieces of one player cut by a longer hide are joined; foot points smoothed with the camera movement taken out
-  const raw = stitch(tracker.all(), camK, { cx: w / 2, cy: h / 2, fps, stride });
+  // 5.0: where the kit along a track changes for good, two players were mixed up as they crossed: cut there first
+  const parts = cutAtKitChange(tracker.all()), raw = stitch(parts, camK, { cx: w / 2, cy: h / 2, fps, stride });
   smooth(raw, camK, w / 2, h / 2);
-  const cl = teamClusters(raw);
+  const cl = teamClusters(raw), r3 = v => v && v.map(x => Math.round(x * 1000) / 1000), kitOut = k => k && k.f ? { f: r3(k.f), q: r3(k.q) } : null;
+  raw.forEach(t => { t.kitAll = trackKit(t.points); t.teamOf = assignTeam(t.kitAll, cl).team; });
   // real frame times when ffmpeg reported them (variable frame rate safe), otherwise frame count / fps
   const tOf = f => Math.round(((o.start || 0) + (reader.times.length > f ? reader.times[f] : f * stride / fps)) * 1000) / 1000;
   const tracks = raw.map(t => {
-    const team = assignTeam(t.colour, cl);
     const f0 = t.points[0].frame;
-    return { id: t.id, team: team.team, colour: t.colour ? t.colour.map(Math.round) : null,
+    return { id: t.id, team: t.teamOf, colour: t.kitAll ? t.kitAll.shirt.map(Math.round) : null, kit: kitOut(t.kitAll),
       interrupted: !!t.cutAfter, afterCut: cutFrames.some(c => f0 >= c && f0 - c <= Math.ceil(fps / stride)),
       points: t.points.map(p => ({ t: tOf(p.frame), x: Math.round((p.fx != null ? p.fx : p.box[0] + p.box[2] / 2) / w * 10000) / 10000, y: Math.round((p.fy != null ? p.fy : p.box[1] + p.box[3]) / h * 10000) / 10000,
         conf: Math.round(p.conf * 100) / 100, box: p.box.map((v, i) => Math.round(v / (i % 2 ? h : w) * 10000) / 10000) })) };
   }).filter(t => t.points.length >= 4);
   // the ball is judged against real players only (teams A/B), not stewards or camera operators by the touchline
   const playerFeet = new Map();
-  raw.forEach(t => { if (assignTeam(t.colour, cl).team === 'other') return; t.points.forEach(p => { if (!playerFeet.has(p.frame)) playerFeet.set(p.frame, []); playerFeet.get(p.frame).push([(p.box[0] + p.box[2] / 2) / w, (p.box[1] + p.box[3]) / h]); }); });
+  raw.forEach(t => { if (t.teamOf === 'other') return; t.points.forEach(p => { if (!playerFeet.has(p.frame)) playerFeet.set(p.frame, []); playerFeet.get(p.frame).push([(p.box[0] + p.box[2] / 2) / w, (p.box[1] + p.box[3]) / h]); }); });
   ballFrames.forEach(f => { f.feet = playerFeet.get(f.k) || []; });
   const balls = ballPath(ballFrames, stride, fps);
   if (process.env.BALLDEBUG) fs.writeFileSync(process.env.BALLDEBUG, JSON.stringify(ballFrames.map(f => ({ k: f.k, cam: f.cam, c: f.cands.map(c => [c.x, c.y, c.conf, c.wx, c.wy, c.near, c.still ? 1 : 0].map(v => Math.round(v * 1000) / 1000)) }))));
@@ -228,7 +229,7 @@ async function analyse(o, progress) {
     // camera movement per analysed frame (picture content shift, in fractions of the frame), for carrying calibrations
     camera: camera.map((c, f) => [tOf(f), Math.round(c[0] * 1e5) / 1e5, Math.round(c[1] * 1e5) / 1e5, c[2], Math.round(c[3] * 1e5) / 1e5]),
     cameraCuts: cuts, cutTimes: cutFrames.map(tOf),
-    clusters: cl ? cl.centres.map(c => c.map(Math.round)) : null,
+    clusters: cl ? cl.centres.map(c => c.map(Math.round)) : null, kits: cl ? cl.kits.map(kitOut) : null, kitCut: cl ? Math.round(cl.cut) : null, kitCuts: raw.filter(t => t.split).length,
     ballStats: { mode: ballMode, frames: k, found: balls.length, coverage: Math.round(balls.length / Math.max(1, k) * 1000) / 10, zoomHits, zoomOnly, fromZoom: balls.filter(b => b.z === 1).length, readSize: [rw, rh] },
     meta: { timing: reader.times.length >= k ? 'frame timestamps' : 'frame rate', model: path.basename(o.model), provider, closer, frames: k, stride, fps, seconds: Math.round(el * 10) / 10, framesPerSecond: Math.round(k / el * 10) / 10, detections: dets, analysisSize: [w, h], start: o.start || 0, duration: o.duration } };
 }
@@ -383,8 +384,8 @@ async function follow(o, emit) {
         if (md > lim) return null;
         if (gone > 2 && Math.hypot(ex, ey * 1.3) > h * (0.6 + 2.5 * (gone - 1) / perSec)) return null;
         const hr = d.box[3] / h; if (hr > 1.9 || hr < 0.5) return null;
-        const kd = kitDist(tg.kit, d.kit); if (kd != null && kd > (gone > 2 ? 62 : 95)) return null;
-        return { d, f, kd, c: md / lim + (kd != null ? 0.6 * kd / 95 : 0.45) + 0.2 * Math.abs(Math.log(hr)) };
+        const kd = kitDist(tg.kit, d.kit); if (kd != null && kd > (gone > 2 ? 56 : 80)) return null;
+        return { d, f, kd, c: md / lim + (kd != null ? 0.6 * kd / 80 : 0.45) + 0.2 * Math.abs(Math.log(hr)) };
       }).filter(Boolean).sort((a, b) => a.c - b.c);
       const best = cand[0], second = cand[1];
       // two players of the same kit on top of each other and nothing to tell them apart: wait (keep predicting)
@@ -394,8 +395,7 @@ async function follow(o, emit) {
         const r = Math.max(1.2, 0.06 * h);
         tg.kx.update(best.f[0], r); tg.ky.update(best.f[1], r * 0.8);
         tg.h = tg.h * 0.7 + best.d.box[3] * 0.3; tg.w = tg.w * 0.7 + best.d.box[2] * 0.3;
-        if (best.d.kit && tg.kit) tg.kit = { shirt: tg.kit.shirt.map((c, i) => c * 0.9 + best.d.kit.shirt[i] * 0.1), shorts: tg.kit.shorts && best.d.kit.shorts ? tg.kit.shorts.map((c, i) => c * 0.9 + best.d.kit.shorts[i] * 0.1) : tg.kit.shorts };
-        else if (best.d.kit) tg.kit = best.d.kit;
+        if (best.d.kit) tg.kit = kitBlend(tg.kit, best.d.kit);
         // after a moment of doubt the first sure point is marked, so it is easy to check
         pts.push({ t, x: best.f[0] / rw, y: best.f[1] / rh, conf: Math.round(best.d.conf * 100) / 100, box: best.d.box.map((v, i) => v / (i % 2 ? rh : rw)), k, check: gone > 2 ? 1 : undefined });
         lost = 0; unsure = 0;
@@ -527,8 +527,8 @@ async function followMany(o, emit) {
           if (md > lim) return null;
           if (gone > 2 && Math.hypot(ex, ey * 1.3) > h * (0.6 + 2.5 * (gone - 1) / perSec)) return null;
           const hr = d.box[3] / h; if (hr > 1.9 || hr < 0.5) return null;
-          const kd = kitDist(tg.kit, d.kit); if (kd != null && kd > (gone > 2 ? 62 : 95)) return null;
-          return { q, j, d, f, kd, c: md / lim + (kd != null ? 0.6 * kd / 95 : 0.45) + 0.2 * Math.abs(Math.log(hr)) };
+          const kd = kitDist(tg.kit, d.kit); if (kd != null && kd > (gone > 2 ? 56 : 80)) return null;
+          return { q, j, d, f, kd, c: md / lim + (kd != null ? 0.6 * kd / 80 : 0.45) + 0.2 * Math.abs(Math.log(hr)) };
         }).filter(Boolean).sort((a, b) => a.c - b.c);
         cand.set(q, list); list.forEach(x => pairs.push(x));
       });
@@ -544,8 +544,7 @@ async function followMany(o, emit) {
           const r = Math.max(1.2, 0.06 * h);
           tg.kx.update(best.f[0], r); tg.ky.update(best.f[1], r * 0.8);
           tg.h = tg.h * 0.7 + best.d.box[3] * 0.3; tg.w = tg.w * 0.7 + best.d.box[2] * 0.3;
-          if (best.d.kit && tg.kit) tg.kit = { shirt: tg.kit.shirt.map((c, i) => c * 0.9 + best.d.kit.shirt[i] * 0.1), shorts: tg.kit.shorts && best.d.kit.shorts ? tg.kit.shorts.map((c, i) => c * 0.9 + best.d.kit.shorts[i] * 0.1) : tg.kit.shorts };
-          else if (best.d.kit) tg.kit = best.d.kit;
+          if (best.d.kit) tg.kit = kitBlend(tg.kit, best.d.kit);
           q.pts.push({ t, x: best.f[0] / rw, y: best.f[1] / rh, conf: Math.round(best.d.conf * 100) / 100, k, check: gone > 2 ? 1 : undefined });
           q.lost = 0; q.unsure = 0;
         } else if (amb) { if (++q.unsure > Math.max(3, Math.round(0.6 * perSec))) q.done = { reason: 'unsure', t }; }
@@ -622,7 +621,7 @@ async function detectFrame(o) {
   all = all.filter(d => all.filter(e => e !== d && ovl(d.box, e.box) > 0.75 * e.box[2] * e.box[3]).length < 2);
   return { ok: true, w, h, ms: Date.now() - t0, tiles: tiles.length, provider: followSession.provider,
     boxes: all.map(d => { const k = kitOf(rgb, w, h, d.box);
-      return { x: d.box[0] / w, y: d.box[1] / h, w: d.box[2] / w, h: d.box[3] / h, conf: Math.round(d.conf * 100) / 100, shirt: k ? k.shirt.map(Math.round) : null }; }) };
+      return { x: d.box[0] / w, y: d.box[1] / h, w: d.box[2] / w, h: d.box[3] / h, conf: Math.round(d.conf * 100) / 100, shirt: k ? k.shirt.map(Math.round) : null, kit: k && k.f ? { f: k.f.map(v => Math.round(v * 1e3) / 1e3), q: k.q && k.q.map(v => Math.round(v * 1e3) / 1e3) } : null }; }) };
 }
 
 // Electron background process

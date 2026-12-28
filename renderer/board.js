@@ -57,7 +57,7 @@ function brdFromVideo(t) {
     if (tk.kind !== 'player' && tk.kind !== 'ref') return;
     const id = 'p' + (++n), pl = tk.playerId && VOC.playersById[tk.playerId];
     const num = pl && pl.num !== '' && pl.num != null ? String(pl.num) : (tk.kind === 'ref' ? '' : trackShort(tk));
-    people.push({ id, team: tk.kind === 'ref' ? 'ref' : tk.team === 'Away' ? 'Away' : 'Home', num, name: pl && pl.name ? String(pl.name).trim().split(/\s+/).slice(-1)[0] : '', keeper: tk.kind === 'player' && ((typeof isKeeper === 'function' && isKeeper(tk)) || !!(tk.ai && tk.ai.gk)), tk: tk.id });
+    people.push({ id, team: tk.kind === 'ref' ? 'ref' : tk.team === 'Away' ? 'Away' : 'Home', num, name: pl && pl.name ? surname(pl.name) : '', keeper: tk.kind === 'player' && ((typeof isKeeper === 'function' && isKeeper(tk)) || !!(tk.ai && tk.ai.gk)), tk: tk.id });
     pos[id] = [Math.round(X * 100) / 100, Math.round(Y * 100) / 100];
   });
   return { people, pos };
@@ -71,7 +71,7 @@ function brdFormation(team, form, people, pos) {
   slots.forEach(([fx, fy], i) => {
     const pl = i === 0 ? gk || rest.shift() : rest.shift();
     const id = brdUid();
-    people.push({ id, team, num: pl && pl.num !== '' && pl.num != null ? String(pl.num) : String(BRD_NUMS[i]), name: pl && pl.name ? String(pl.name).trim().split(/\s+/).slice(-1)[0] : '', keeper: i === 0, tk: null });
+    people.push({ id, team, num: pl && pl.num !== '' && pl.num != null ? String(pl.num) : String(BRD_NUMS[i]), name: pl && pl.name ? surname(pl.name) : '', keeper: i === 0, tk: null });
     pos[id] = team === 'Home' ? [fx * L, fy * W] : [L - fx * L, W - fy * W];
   });
 }

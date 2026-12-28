@@ -118,10 +118,34 @@ function regionColour(rgb, w, h, box, fy0, fy1, fx0, fx1) {
   }
   return n >= 4 ? [r / n, g / n, b / n] : null;
 }
+/* 5.0: the kit measured against the grass. On a wide picture a shirt is a handful of pixels mixed with the grass around
+   it, and the light changes along the pitch – the plain average of a blue and of a red shirt can then be the same brown.
+   So the colour of the grass beside the player is measured first, only what clearly differs from it counts as kit
+   (soft weight), and kits are compared by their colour ratios (red : green, blue : green) and by the brightness
+   against that grass – the same shirt near and far, in the sun and in the shade.
+   → { shirt, shorts: average colours (0–255), f, q: the measures of shirt and shorts } */
+const kitVec = (c, g) => [Math.log((c[0] + 12) / (c[1] + 12)), Math.log((c[2] + 12) / (c[1] + 12)), Math.log((c[0] + c[1] + c[2] + 30) / (g[0] + g[1] + g[2] + 30))];
 function kitOf(rgb, w, h, box) {
-  const shirt = regionColour(rgb, w, h, box, 0.15, 0.48, 0.25, 0.75);
-  if (!shirt) return null;
-  return { shirt, shorts: regionColour(rgb, w, h, box, 0.5, 0.66, 0.2, 0.8) };
+  const [x0, y0, bw, bh] = box, gr = [[], [], []], med = a => { a.sort((p, q) => p - q); return a[a.length >> 1]; };
+  const st = Math.max(1, Math.round(bw / 14)), side = [[x0 - bw * 0.9, x0 - bw * 0.25], [x0 + bw * 1.25, x0 + bw * 1.9]];
+  for (let y = Math.max(0, Math.round(y0 + bh * 0.1)); y < Math.min(h, y0 + bh * 1.05); y += st + 1) for (const [a, b] of side) for (let x = Math.max(0, Math.round(a)); x < Math.min(w, b); x += st) { const i = (y * w + x) * 3; gr[0].push(rgb[i]); gr[1].push(rgb[i + 1]); gr[2].push(rgb[i + 2]); }
+  const g = gr[0].length >= 8 ? gr.map(med) : null;
+  if (!g) { const shirt = regionColour(rgb, w, h, box, 0.15, 0.48, 0.25, 0.75); return shirt ? { shirt, shorts: regionColour(rgb, w, h, box, 0.5, 0.66, 0.2, 0.8) } : null; }
+  const part = (fy0, fy1) => {
+    let r = 0, gg = 0, b = 0, n = 0, tot = 0, r1 = 0, g1 = 0, b1 = 0, n1 = 0;
+    const ax = Math.max(0, Math.round(x0 + bw * 0.2)), bx = Math.min(w - 1, Math.round(x0 + bw * 0.8)), mx0 = x0 + bw * 0.35, mx1 = x0 + bw * 0.65;
+    for (let y = Math.max(0, Math.round(y0 + bh * fy0)); y <= Math.min(h - 1, Math.round(y0 + bh * fy1)); y++) for (let x = ax; x <= bx; x++) {
+      const i = (y * w + x) * 3, R = rgb[i], G = rgb[i + 1], B = rgb[i + 2]; tot++;
+      if (x >= mx0 && x <= mx1) { r1 += R; g1 += G; b1 += B; n1++; }
+      const d = Math.hypot(R - g[0], G - g[1], B - g[2]), q = d <= 25 ? 0 : d >= 60 ? 1 : (d - 25) / 35; if (!q) continue;
+      r += R * q; gg += G * q; b += B * q; n += q;
+    }
+    // hardly anything differs from the grass: a green kit – the middle of the body as it is
+    if (n >= 3 && n / tot > 0.1) return [r / n, gg / n, b / n];
+    return n1 >= 3 ? [r1 / n1, g1 / n1, b1 / n1] : null;
+  };
+  const shirt = part(0.14, 0.46); if (!shirt) return null;
+  const shorts = part(0.5, 0.66); return { shirt, shorts, f: kitVec(shirt, g), q: shorts ? kitVec(shorts, g) : null };
 }
 
 /* Bilinear resample of a region of an RGB frame.

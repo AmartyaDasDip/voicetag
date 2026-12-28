@@ -526,11 +526,17 @@ function apOffsideP(S) {
   }
 }
 // a small label (pixels): dark glass, a colour block on the left, capitals
+// boxes do not cover each other: one that would lie on another moves up over it (R.pills = the boxes of this picture)
+function apPillY(S, x, y, w, h) {
+  const L = S.R.pills || (S.R.pills = []);
+  for (let n = 0; n < 9; n++) { const q = L.find(b => x < b.x + b.w + 3 && x + w + 3 > b.x && y < b.y + b.h + 3 && y + h + 3 > b.y); if (!q) break; y = q.y - h - 4; }
+  L.push({ x, y, w, h }); return y;
+}
 function apPill(S, x, y, text, o = {}) {
   const { ctx, fs } = S, col = o.col || S.col; ctx.save();
   const t = o.raw ? String(text) : String(text).toUpperCase(), f = Math.round(fs * 0.92);
   ctx.font = `700 ${f}px ${AR_FONT_COND}`; const cb = fs * 0.32, w = ctx.measureText(t).width + t.length * f * 0.04 + fs * 1.2 + cb, h = fs * 1.55;
-  const x0 = x - w / 2, y0 = y - h / 2;
+  const x0 = x - w / 2, y0 = apPillY(S, x - w / 2, y - h / 2, w, h); y = y0 + h / 2;
   roundRect(ctx, x0, y0, w, h, fs * 0.14);
   const lg = ctx.createLinearGradient(0, y0, 0, y0 + h); lg.addColorStop(0, 'rgba(28,36,50,0.95)'); lg.addColorStop(1, 'rgba(9,12,18,0.95)');
   ctx.fillStyle = lg; ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = fs * 0.5; ctx.shadowOffsetY = fs * 0.08; ctx.fill();

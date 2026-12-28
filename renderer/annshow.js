@@ -159,7 +159,7 @@ function apCardP(S) {
   const b = apBody(S, P); if (!b || S.R.top) return;
   const p = tk.playerId && VOC.playersById[tk.playerId], [n1, n2] = apNames(tk), num = p && p.num !== '' && p.num != null ? String(p.num) : '';
   const name = String(a.text || n1).toUpperCase(), sub = [p && p.pos, tk.team === 'Home' || tk.team === 'Away' ? swTeamName(tk.team) : ''].filter(Boolean).join('  ·  ').toUpperCase() || String(n2 || '').toUpperCase(), rows = swCardRows(S);
-  const f1 = fs * 1.22, f2 = fs * 0.72, hh = fs * 2.35, rh = fs * 1.5, pad = fs * 0.7, nb = num ? hh * 0.98 : fs * 0.32;
+  const f1 = fs * 1.24, f2 = fs * 0.68, hh = fs * 2.55, rh = fs * 1.5, pad = fs * 0.7, nb = num ? hh * 0.98 : fs * 0.32;
   const w = Math.max(nb + pad * 2 + Math.max(swWidth(ctx, name, f1, { space: 0.02 }), swWidth(ctx, sub, f2, { weight: 600, space: 0.05 })), fs * 9.5), h = hh + rows.length * rh + (rows.length ? fs * 0.35 : 0);
   const opt = annOpt(a, 'side') || 'auto', room = b.x + b.body * 0.6 + fs * 1.4 + w < W - 6, right = opt === 'right' || (opt === 'auto' && room);
   const x = clamp(right ? b.x + b.body * 0.55 + fs * 1.5 : b.x - b.body * 0.55 - fs * 1.5 - w, 6, W - w - 6), y = clamp(b.y - b.body * 1.0 - hh * 0.75, 6, H - h - 6);
@@ -179,7 +179,7 @@ function apCardP(S) {
   ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.fillRect(x, y, nb, hh); ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(x, y, w, hh * 0.08);
   const ink = swInk(col), tk1 = clamp((k1 - 0.35) / 0.65, 0, 1); ctx.save(); ctx.globalAlpha *= tk1;
   if (num) swText(ctx, num, x + nb / 2, y + hh * 0.53, hh * 0.62, { align: 'center', col: ink });
-  swText(ctx, name, x + nb + pad, y + hh * (sub ? 0.39 : 0.52), f1, { space: 0.02, col: ink }); if (sub) swText(ctx, sub, x + nb + pad, y + hh * 0.76, f2, { weight: 600, space: 0.05, col: hexA(ink, 0.82) });
+  swText(ctx, name, x + nb + pad, y + hh * (sub ? 0.38 : 0.53), f1, { space: 0.02, col: ink }); if (sub) swText(ctx, sub, x + nb + pad, y + hh * 0.79, f2, { weight: 600, space: 0.05, col: hexA(ink, 0.82) });
   ctx.restore();
   let ry = y + hh + (rows.length ? fs * 0.18 : 0);
   rows.forEach(([lb, v], i) => {
@@ -241,8 +241,8 @@ function swStatRows(t, all, n) {
     const out = [], dur = id => events.filter(e => e.codeId === id && e.start <= upto).reduce((s, e) => s + Math.max(0, Math.min(e.end, upto) - e.start), 0), ip = dur('inposs'), op = dur('outposs');
     if (ip + op > 30) out.push({ name: 'Possession', h: ip / (ip + op) * 100, a: op / (ip + op) * 100, pct: true });
     const by = new Map(); events.forEach(e => { if (e.type === 'duration' || e.t > upto || (e.team !== 'Home' && e.team !== 'Away')) return; const r = by.get(e.codeId) || { id: e.codeId, name: e.code, h: 0, a: 0, hs: 0, hr: 0, as: 0, ar: 0 }; const s = e.team === 'Home' ? 'h' : 'a'; r[s]++; if (e.success != null) { r[s + 'r']++; r[s + 's'] += e.success; } by.set(e.codeId, r); });
-    if (by.has('goal') || by.has('shot')) { const g = by.get('goal') || { id: 'goal', name: 'Goals' }; g.name = 'Goals'; g.h = goalTags('Home').filter(e => e.t <= upto).length; g.a = goalTags('Away').filter(e => e.t <= upto).length; by.set('goal', g); }
-    const first = ['goal', 'shot', 'keypass', 'corner', 'pass'], rank = r => { const i = first.indexOf(r.id); return i < 0 ? 1000 - Math.min(900, r.h + r.a) : i; };
+    by.delete('goal');   // the score stands in the head of the board
+    const first = ['shot', 'keypass', 'corner', 'pass'], rank = r => { const i = first.indexOf(r.id); return i < 0 ? 1000 - Math.min(900, r.h + r.a) : i; };
     [...by.values()].sort((x, y) => rank(x) - rank(y)).forEach(r => { if (out.length < n) out.push(r); });
     const p = by.get('pass'); if (p && p.hr > 3 && p.ar > 3 && out.length < n) out.push({ name: 'Pass success', h: p.hs / p.hr * 100, a: p.as / p.ar * 100, pct: true });
     return out.slice(0, n);
@@ -255,7 +255,7 @@ function apStatsP(S) {
   if (annOpt(a, 'dim') !== false && !S.R.top) { ctx.save(); ctx.globalAlpha *= 0.42 * k; ctx.fillStyle = '#05080e'; ctx.fillRect(0, 0, W, H); ctx.restore(); }
   ctx.save(); ctx.globalAlpha *= clamp(k * 1.5, 0, 1); swGlass(ctx, x, y, w, h, fs * 0.3, fs); roundRect(ctx, x, y, w, h, fs * 0.3); ctx.clip();
   // the head: both teams in their colours, the score between them
-  const sc = swScore({}, annOpt(a, 'upto') === 'all' ? Infinity : t), hw = w / 2 * ease.inOut(annIn(a, t, 0.5, 0.1));
+  const sc = swScore(a, annOpt(a, 'upto') === 'all' ? Infinity : t), hw = w / 2 * ease.inOut(annIn(a, t, 0.5, 0.1));
   const gl = ctx.createLinearGradient(x, 0, x + w / 2, 0); gl.addColorStop(0, cH); gl.addColorStop(1, shade(cH, -0.5)); ctx.fillStyle = gl; ctx.fillRect(x + w / 2 - hw, y, hw, hh); const gr = ctx.createLinearGradient(x + w, 0, x + w / 2, 0); gr.addColorStop(0, cA); gr.addColorStop(1, shade(cA, -0.5)); ctx.fillStyle = gr; ctx.fillRect(x + w / 2, y, hw, hh);
   ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fillRect(x, y, w, hh * 0.05); const nw = w / 2 - fs * 3.2, sH = String(swTeamName('Home')).toUpperCase(), sA = String(swTeamName('Away')).toUpperCase(), ka = clamp((annIn(a, t, 0.4, 0.35)), 0, 1);
   ctx.save(); ctx.globalAlpha *= ka; swText(ctx, sH, x + fs, y + hh * 0.53, swFit(ctx, sH, fs * 1.35, nw), { col: swInk(cH) }); swText(ctx, sA, x + w - fs, y + hh * 0.53, swFit(ctx, sA, fs * 1.35, nw), { align: 'right', col: swInk(cA) }); ctx.restore();
@@ -327,7 +327,7 @@ function apLineupP(S) {
     ctx.save(); ctx.globalAlpha *= clamp(q * 2, 0, 1); ctx.beginPath(); ctx.ellipse(cx, cy0 + rr * 0.9, rr * 0.95, rr * 0.3, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill();
     const c = o.q[0] < 0.1 ? '#f5b041' : col, tg = ctx.createRadialGradient(cx - rr * 0.35, cy - rr * 0.4, rr * 0.1, cx, cy, rr * 1.05); tg.addColorStop(0, lite(c, 0.4)); tg.addColorStop(1, shade(c, -0.18)); ctx.beginPath(); ctx.arc(cx, cy, Math.max(0.5, rr), 0, Math.PI * 2); ctx.fillStyle = tg; ctx.fill(); ctx.lineWidth = Math.max(1.5, rr * 0.12); ctx.strokeStyle = '#ffffff'; ctx.stroke();
     swText(ctx, String(o.p.num != null ? o.p.num : ''), cx, cy + rr * 0.06, rr * 1.15, { align: 'center', col: swInk(c) });
-    const nmx = String((o.p.name || '').split(/\s+/).pop() || o.p.pos || '').toUpperCase(); if (nmx && q > 0.5) { const f2 = swFit(ctx, nmx, fs * 0.74 * z, pw * 0.23, { space: 0.02 }), wn = swWidth(ctx, nmx, f2, { space: 0.02 }) + f2 * 0.9, kn = ease.out((q - 0.5) / 0.5), ny = cy + r * z * 1.72; ctx.fillStyle = 'rgba(8,12,20,0.82)'; ctx.fillRect(cx - wn / 2 * kn, ny - f2 * 0.68, wn * kn, f2 * 1.36); if (kn > 0.7) swText(ctx, nmx, cx, ny + f2 * 0.04, f2, { align: 'center', space: 0.02 }); }
+    const nmx = String(surname(o.p.name) || o.p.pos || '').toUpperCase(); if (nmx && q > 0.5) { const f2 = swFit(ctx, nmx, fs * 0.74 * z, pw * 0.23, { space: 0.02 }), wn = swWidth(ctx, nmx, f2, { space: 0.02 }) + f2 * 0.9, kn = ease.out((q - 0.5) / 0.5), ny = cy + r * z * 1.72; ctx.fillStyle = 'rgba(8,12,20,0.82)'; ctx.fillRect(cx - wn / 2 * kn, ny - f2 * 0.68, wn * kn, f2 * 1.36); if (kn > 0.7) swText(ctx, nmx, cx, ny + f2 * 0.04, f2, { align: 'center', space: 0.02 }); }
     ctx.restore();
   });
   ctx.restore();
@@ -377,7 +377,7 @@ function apTrailP(S) {
 
 /* ---------------------------------------------------------------- 🌡 heat map on the grass, in flat bands */
 // samples (metres) → polygons of the levels: smoothed on a grid, each level cut out cell by cell along its edge
-function swHeatBands(P, L, W, cell = 1.75, sig = 3.1) {
+function swHeatBands(P, L, W, cell = 1.25, sig = 3.1) {
   const nx = Math.ceil(L / cell) + 1, ny = Math.ceil(W / cell) + 1, v = new Float32Array(nx * ny), R = Math.ceil(sig * 2.6 / cell);
   P.forEach(([x, y]) => { const ci = Math.round(x / cell), cj = Math.round(y / cell); for (let j = Math.max(0, cj - R); j <= Math.min(ny - 1, cj + R); j++) for (let i = Math.max(0, ci - R); i <= Math.min(nx - 1, ci + R); i++) { const d2 = (i * cell - x) ** 2 + (j * cell - y) ** 2; v[j * nx + i] += Math.exp(-d2 / (2 * sig * sig)); } });
   let max = 0; for (const x of v) if (x > max) max = x; if (!(max > 0)) return [];
@@ -479,15 +479,29 @@ function swMarking(ps, team, goal, area, L) {
 const SW_MARK_COL = { marked: AN_OPEN, loose: AN_TIGHT, free: AN_CUT };
 function apMarkingP(S) {
   const { a, t, G } = S; if (!G.real) return; const { L } = pitchDims(), M = swMarking(anPlayers(S), a.team, annOwnGoal(a.team, t), annOpt(a, 'area') || 'half', L); if (!M.length) return;
-  apGroundLayer(S, gBounds(M.flatMap(m => [m.o.m, m.b.m]), 3), g => M.forEach((m, i) => {
-    const c = SW_MARK_COL[m.st], kl = ease.inOut(annIn(a, t, 0.45, 0.1 + i * 0.05)), u = anUnit(m.o.m, m.b.m), r0 = 0.95, len = m.d - r0 - 0.35;
-    if (kl > 0 && len > 0.25) { const A = [m.o.m[0] + u[0] * r0, m.o.m[1] + u[1] * r0], B = [A[0] + u[0] * len * kl, A[1] + u[1] * len * kl]; if (m.st === 'marked') gRibbon(g, [A, B], 0.3, c, {}); else anDashPlate(g, A, B, 0.3, c, 0.8, 0.5); }
-    if (kl > 0) apBand(g, m.b.m, 0.42 * kl, 0.62 * kl, 'circle', 0, hexA(teamColor(a.team), 0.95));
-    const an = apRingAn(S, 0.05 + i * 0.05, { ripple: m.st === 'free', pulse: m.st === 'free' ? 1.6 : 0 }); if (an) apRing(g, m.o.m, 0.95, m.st === 'free' ? 'dash' : 'classic', c, null, 0, 'circle', an);
-    if (annOpt(a, 'labels') !== false && m.st !== 'marked' && kl >= 1) { const q = anLerp(m.o.m, m.b.m, 0.5), tw = apToward(S, q[0], q[1]); let n = [-u[1], u[0]]; if (n[0] * tw[0] + n[1] * tw[1] < 0) n = [-n[0], -n[1]]; gText(g, G, q[0] + n[0] * 1.2, q[1] + n[1] * 1.2, m.d.toFixed(1) + 'm', 1.5, '#ffffff', { dir: u, outline: 'rgba(8,12,18,0.5)' }); }
-  }));
+  const lab = annOpt(a, 'labels') !== false, far = m => clamp(m.d - 0.5, 0, 9), said = [];
+  const note = (g, p, dir, tx, sz) => { if (said.some(q => anD(q, p) < 3.2)) return; said.push(p); gText(g, G, p[0], p[1], tx, sz, '#ffffff', Object.assign({ outline: 'rgba(8,12,18,0.55)' }, dir ? { dir } : {})); };
+  apGroundLayer(S, gBounds(M.flatMap(m => [m.o.m, m.b.m]), 10), g => {
+    // the room a free man has: a disc out to the nearest defender (9 m at most)
+    M.forEach((m, i) => {
+      if (m.st !== 'free') return; const k = ease.out(annIn(a, t, 0.7, 0.15 + i * 0.05)), r = far(m) * k, c = SW_MARK_COL.free; if (r < 1.2) return;
+      const rg = g.createRadialGradient(m.o.m[0], m.o.m[1], 0, m.o.m[0], m.o.m[1], r); rg.addColorStop(0, hexA(c, 0.06)); rg.addColorStop(0.7, hexA(c, 0.17)); rg.addColorStop(1, hexA(c, 0.36));
+      g.beginPath(); g.arc(m.o.m[0], m.o.m[1], r, 0, Math.PI * 2); g.fillStyle = rg; g.fill(); apBand(g, m.o.m, r - 0.13, r, 'circle', 0, hexA(lite(c, 0.35), 0.9));
+    });
+    M.forEach((m, i) => {
+      if (m.st === 'free') return; const c = SW_MARK_COL[m.st], kl = ease.inOut(annIn(a, t, 0.45, 0.1 + i * 0.05)), u = anUnit(m.o.m, m.b.m), r0 = 0.95, len = m.d - r0 - 0.35;
+      if (kl > 0 && len > 0.25) { const A = [m.o.m[0] + u[0] * r0, m.o.m[1] + u[1] * r0], B = [A[0] + u[0] * len * kl, A[1] + u[1] * len * kl]; if (m.st === 'marked') gRibbon(g, [A, B], 0.32, c, {}); else anDashPlate(g, A, B, 0.32, c, 0.8, 0.5); }
+      if (kl > 0) apBand(g, m.b.m, 0.42 * kl, 0.64 * kl, 'circle', 0, hexA(teamColor(a.team), 0.95));
+    });
+    M.forEach((m, i) => {
+      const c = SW_MARK_COL[m.st], an = apRingAn(S, 0.05 + i * 0.05, { ripple: m.st === 'free', pulse: 0 }); if (an) apRing(g, m.o.m, 0.95, m.st === 'free' ? 'holo' : 'classic', c, null, 0, 'circle', an);
+      if (!lab || m.st === 'marked' || annIn(a, t, 0.4, 0.35 + i * 0.05) < 1) return; const u = anUnit(m.o.m, m.b.m), q = m.st === 'free' ? m.o.m : anLerp(m.o.m, m.b.m, 0.5), tw = apToward(S, q[0], q[1]);
+      if (m.st === 'free') { note(g, [q[0] + tw[0] * 2.6, q[1] + tw[1] * 2.6], null, m.d.toFixed(1) + ' m', 1.9); return; }
+      let n = [-u[1], u[0]]; if (n[0] * tw[0] + n[1] * tw[1] < 0) n = [-n[0], -n[1]]; note(g, [q[0] + n[0] * 1.2, q[1] + n[1] * 1.2], u, m.d.toFixed(1) + ' m', 1.5);
+    });
+  });
   M.forEach(m => { apHitGround(S, apShapePts(m.o.m, 1.1, 'circle', 0, 12)); });
-  if (annOpt(a, 'free') !== false) M.filter(m => m.st === 'free').slice(0, 4).forEach((m, i) => { const kt = annIn(a, t, 0.3, 0.55 + i * 0.12), h = anHead(S, m.o.m, 1.3); if (h && kt > 0) { S.ctx.save(); S.ctx.globalAlpha *= kt; apHitRect(S, apPill(S, h.x, h.y, 'Free', { col: AN_CUT })); S.ctx.restore(); } });
+  if (annOpt(a, 'free') !== false) M.filter(m => m.st === 'free').slice(0, 5).sort((x, y) => x.o.m[1] - y.o.m[1]).forEach((m, i) => { const kt = annIn(a, t, 0.3, 0.55 + i * 0.12), h = anHead(S, m.o.m, 1.3); if (h && kt > 0) { S.ctx.save(); S.ctx.globalAlpha *= kt; apHitRect(S, apPill(S, h.x, h.y, 'Free', { col: AN_CUT })); S.ctx.restore(); } });
 }
 
 /* ---------------------------------------------------------------- making them */

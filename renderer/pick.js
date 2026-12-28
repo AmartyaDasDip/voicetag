@@ -80,8 +80,13 @@ function pickBoxAt(x, y) {
   return best;
 }
 // a guess of the team from the shirt colour: the AI tracks' colours of each team, otherwise the kit colours
-function pickTeamGuess(shirt) {
+function pickTeamGuess(shirt, kit) {
   if (!shirt) return 'Home';
+  // 5.0: kits measured against the grass, when the tracks of both teams have them
+  if (kit && kit.f) {
+    const mk = team => { const c = TR.tracks.filter(tk => tk.team === team && tk.kind === 'player' && tk.ai && tk.ai.kit && tk.ai.kit.f); if (c.length < 2) return null; const med = (sel, i) => { const v = c.map(tk => tk.ai.kit[sel]).filter(Boolean).map(x => x[i]).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : null; }, q = [0, 1, 2].map(i => med('q', i)); return { f: [0, 1, 2].map(i => med('f', i)), q: q[0] == null ? null : q }; };
+    const h = mk('Home'), a = mk('Away'); if (h && a) { const dh = kitMeasure(kit, h), da = kitMeasure(kit, a); return Math.min(dh, da) > 60 ? 'Neutral' : da < dh ? 'Away' : 'Home'; }
+  }
   const mean = team => { const c = TR.tracks.filter(tk => tk.team === team && tk.kind === 'player' && tk.ai && tk.ai.colour); if (!c.length) return null; return [0, 1, 2].map(i => c.reduce((s, tk) => s + tk.ai.colour[i], 0) / c.length); };
   const hex = h => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); return m ? [0, 2, 4].map(i => parseInt(m[1].substr(i, 2), 16)) : null; };
   const H = mean('Home') || hex(config.general.homeColor), A = mean('Away') || hex(config.general.awayColor);
@@ -98,7 +103,7 @@ function pickLabel(team) {
 }
 // a new track for the player in box b, with his feet as the first keyframe (the caller has made the undo step)
 function pickNewTrack(b, t = video.currentTime) {
-  const team = pickTeamGuess(b.shirt);
+  const team = pickTeamGuess(b.shirt, b.kit);
   const tk = newTrack({ team, kind: team === 'Neutral' ? 'other' : 'player', label: pickLabel(team), picked: true });
   if (b.shirt && team === 'Neutral') tk.color = '#' + b.shirt.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
   const [x, y] = pickFeet(b);

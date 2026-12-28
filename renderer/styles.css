@@ -277,6 +277,7 @@ button.chip.cutchip { border-color: #8e44ad; }
 
 /* dynamic annotations (3.1) */
 #annView{position:absolute;z-index:5;pointer-events:none}
+#cardView{position:absolute;z-index:7}
 #annView.edit{pointer-events:auto;cursor:crosshair}
 #btnAnn.on{background:#ffd23b;color:#14110a}
 #annView.live{pointer-events:auto}

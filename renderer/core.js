@@ -141,6 +141,14 @@ function makeKeys(list) {
   });
   return out;
 }
+// the surname with the words that belong to it: “Virgil van Dijk” → “van Dijk”, “Alexis Mac Allister” → “Mac Allister”
+function surname(name) {
+  const w = String(name || '').trim().split(/\s+/).filter(Boolean); let i = w.length - 1; if (i < 1) return w[0] || '';
+  const part = /^(van|von|der|den|de|del|della|di|da|dos|das|do|du|le|la|el|al|ter|ten|mac|mc|st\.?|saint|san|bin|ibn|abu|af|av|zu|zur)$/i;
+  if (/^(jr|sr|ii|iii|junior|senior)\.?$/i.test(w[i]) && i > 1) i--;
+  while (i > 0 && (part.test(w[i - 1]) || (i > 1 && /^ben$/i.test(w[i - 1])))) i--;
+  return w.slice(i).join(' ');
+}
 function playerLabel(p) {
   if (!p) return '';
   const n = (p.num !== '' && p.num != null) ? '#' + p.num + ' ' : '';
@@ -152,7 +160,7 @@ function playerLabel(p) {
 function autoSay(p) {
   const list = [];
   if (p.pos) list.push(p.pos.toLowerCase());
-  if (p.name) { list.push(p.name.toLowerCase()); const parts = p.name.trim().split(/\s+/); if (parts.length > 1) list.push(parts[parts.length - 1].toLowerCase()); }
+  if (p.name) { list.push(p.name.toLowerCase()); const parts = p.name.trim().split(/\s+/); if (parts.length > 1) list.push(parts[parts.length - 1].toLowerCase(), surname(p.name).toLowerCase()); }
   if (p.num !== '' && p.num != null && !isNaN(p.num)) { const w = numberWords(p.num); if (w) list.push('number ' + w, 'player ' + w); }
   return list.join(', ');
 }

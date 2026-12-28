@@ -129,7 +129,7 @@ function v3ChipFor(tk) {
   const p = tk.playerId && VOC.playersById[tk.playerId];
   const num = p && p.num !== '' && p.num != null ? String(p.num) : '';
   if (tk.kind === 'ref') return { num: '', name: trackShort(tk), col: '#f4d03f' };
-  const name = p && p.name ? String(p.name).trim().split(/\s+/).slice(-1)[0] : '';
+  const name = p && p.name ? surname(p.name) : '';
   return { num: num || trackShort(tk), name, col: tk.kind === 'other' ? '#8a93a3' : trackColor(tk) };
 }
 function v3Fig(tk) {

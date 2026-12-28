@@ -158,6 +158,12 @@ function stillSegArgs(basePng, overPng, dur, out, fmt) {
     '-t', dur.toFixed(3), ...encArgs(fmt), out];
 }
 
+// 5.0: a title card or a sweep drawn in the window (cards.js), with silence
+function cardSegArgs(file, dur, out, fmt) {
+  const { W, H, F } = fmt, ins = ['-i', file]; if (fmt.audio) ins.push('-f', 'lavfi', '-t', dur.toFixed(3), '-i', 'anullsrc=r=48000:cl=stereo');
+  return ['-hide_banner', '-y', ...ins, '-filter_complex', `[0:v]scale=${W}:${H},setsar=1,fps=${F},format=yuv420p[v]`, '-map', '[v]', ...(fmt.audio ? ['-map', '1:a'] : []), '-t', dur.toFixed(3), ...encArgs(fmt), out];
+}
+
 async function exportWithExtras(opts) {
   const { ffmpeg, videoPath, clips, mode, target, job, onProgress } = opts;
   const titleDur = Number(opts.titleDur) || 2.5;
@@ -169,6 +175,7 @@ async function exportWithExtras(opts) {
   const plan = clips.map((c, i) => {
     const segs = [];
     if (c.title) segs.push({ kind: 'still', dur: titleDur, base: writePng(c.title, path.join(work, `t${i}.png`)) });
+    (c.cards || []).forEach(k => segs.push({ kind: 'card', path: k.path, dur: Math.max(0.1, Number(k.dur) || titleDur) }));   // 5.0: animated title cards and sweeps
     const cap = c.caption ? writePng(c.caption, path.join(work, `c${i}.png`)) : null;
     if (Array.isArray(c.pieces) && c.pieces.length) { segs.push({ kind: 'pieces', cap, dur: c.pieces.reduce((s, p) => s + (p.hold || (p.v1 - p.v0) / (p.rate || 1)), 0) }); return { c, segs }; }
     let cur = Math.max(0, c.start);
@@ -193,6 +200,7 @@ async function exportWithExtras(opts) {
         const len = g.kind === 'video' ? g.e - g.s : g.dur;
         if (g.kind === 'video') await runFfmpeg(ffmpeg, videoSegArgs(videoPath, g.s, g.e, g.cap, out, fmt, g.ov), job, s => report(i, Math.min(s, len)));
         else if (g.kind === 'pieces') await runFfmpeg(ffmpeg, pieceClipArgs(videoPath, plan[i].c, g.cap, out, fmt).args, job, s => report(i, Math.min(s, len)));
+        else if (g.kind === 'card') await runFfmpeg(ffmpeg, cardSegArgs(g.path, g.dur, out, fmt), job);
         else if (g.kind === 'still') await runFfmpeg(ffmpeg, stillSegArgs(g.base, null, g.dur, out, fmt), job);
         else {
           const frame = path.join(work, `f${n}.png`);
@@ -221,13 +229,13 @@ async function exportWithExtras(opts) {
 }
 
 /**
- * opts: { ffmpeg, videoPath, clips:[{start,end,name,folder,title,caption,drawings,overlay:{path,t0,t1}}], mode:'single'|'separate',
+ * opts: { ffmpeg, videoPath, clips:[{start,end,name,folder,cards:[{path,dur}],title,caption,drawings,overlay:{path,t0,t1}}], mode:'single'|'separate',
  *         quality:'accurate'|'fast', target, tempRoot, job, onProgress, titleDur }
  */
 async function exportClips(opts) {
   const { ffmpeg, videoPath, clips, mode, quality, target, job, onProgress } = opts;
   if (!clips || !clips.length) throw new Error('No clips selected');
-  const extras = quality !== 'fast' && clips.some(c => c.title || c.caption || (c.drawings && c.drawings.length) || c.overlay || (c.pieces && c.pieces.length));
+  const extras = quality !== 'fast' && clips.some(c => c.title || (c.cards && c.cards.length) || c.caption || (c.drawings && c.drawings.length) || c.overlay || (c.pieces && c.pieces.length));
   if (extras) return exportWithExtras(opts);
   const total = clips.reduce((s, c) => s + Math.max(0.1, c.end - c.start), 0);
   let done = 0;
