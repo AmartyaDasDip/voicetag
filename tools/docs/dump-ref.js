@@ -11,7 +11,7 @@ fs.mkdirSync(OUT, { recursive: true });
   const app = await electron.launch({ executablePath: path.join(REPO, 'node_modules', 'electron', 'dist', process.platform === 'win32' ? 'electron.exe' : 'electron'),
     args: ['--no-sandbox', REPO], env: Object.assign({}, process.env, { TACTIQ_USERDATA: UD, HOME: path.join(UD, 'home') }), timeout: 120000 });
   const page = await app.firstWindow();
-  await page.waitForFunction(() => typeof ANN_OPTS !== 'undefined' && typeof DEFAULT_CONFIG === 'function', null, { timeout: 60000 });
+  await page.waitForFunction(() => document.readyState === 'complete' && typeof ANN_OPTS !== 'undefined' && typeof DEFAULT_CONFIG === 'function', null, { timeout: 60000 });
   const ref = await page.evaluate(() => {
     const e = s => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
     const table = (head, rows, cls = '') => `<table class="${cls}"><tr>${head.map(h => `<th>${e(h)}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;

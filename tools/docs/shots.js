@@ -1,6 +1,8 @@
 // Screenshots for the manuals (docs/src/img), taken from the real app with Playwright + Electron.
 //   xvfb-run -a node tools/docs/shots.js [clip.mp4]      (default: testdata clip 0; a 1080p copy looks better)
 // Needs the AI model files in engine/models (boxes on the players) – like the app itself.
+// The pictures of 5.0 that need a whole tracked match (titlecard, show, story, matrix, moments, rings, units, tv) were taken
+// by hand from the Chelsea v Liverpool project and are not made here.
 'use strict';
 const path = require('path'), fs = require('fs'), os = require('os');
 const REPO = path.join(__dirname, '..', '..');
@@ -111,8 +113,9 @@ fs.mkdirSync(OUT, { recursive: true });
     await wait(500); await shot('boxes', { sel: '#videoWrap' });
     const ids = await ev(() => {
       const names = ['Rodri', 'Pedri', 'Kane', 'Rice', 'Saka', 'Laporte', 'Bellingham', 'Stones', 'Foden', 'Walker', 'Olmo', 'Morata'];
-      const boxes = pickBoxes().slice().sort((a, b) => b.h - a.h).filter(b => b.y > 0.2 && b.y < 0.85);
-      const tks = boxes.slice(0, 12).map((b, i) => { const tm = pickTeamGuess(b.shirt); const tk = newTrack({ team: tm === 'Neutral' ? 'Home' : tm, label: names[i], num: String(i + 2) }); const [x, y] = pickFeet(b); for (let s = 0; s <= 12; s += 0.5) setPoint(tk, s, { x, y, src: 'manual' }); return tk; });
+      // the players of the two teams on the pitch (not the coaches, the assistant or the referee)
+      const { L, W } = pitchDims(), boxes = pickBoxes().slice().sort((a, b) => b.h - a.h).filter(b => { const q = pickFeet(b), m = toPitch(video.currentTime, q[0], q[1]); return m && m[0] > 1 && m[0] < L - 1 && m[1] > 1 && m[1] < W - 1.5 && pickTeamGuess(b.shirt, b.kit) !== 'Neutral'; });
+      const tks = boxes.slice(0, 12).map((b, i) => { const tm = pickTeamGuess(b.shirt, b.kit); const tk = newTrack({ team: tm === 'Neutral' ? 'Home' : tm, label: names[i], num: String(i + 2) }); const [x, y] = pickFeet(b); for (let s = 0; s <= 12; s += 0.5) setPoint(tk, s, { x, y, src: 'manual' }); return tk; });
       annSetTool(null); renderAll && renderAll(); return tks.map(tk => tk.id);
     });
     const setAnns = list => ev(({ ids, list }) => {
@@ -135,7 +138,12 @@ fs.mkdirSync(OUT, { recursive: true });
       { type: 'arrow', pts: [{ m: [50, 50] }, { m: [66, 57] }], color: '#ffffff', opt: { curve: 0.3 } }
     ]);
     await ev(() => { video.currentTime = 3.0; }); await wait(900); await shot('annotations');
-    await shot('palette', { sel: '#annBar' });
+    // the four pages of the palette side by side
+    if (!only || only.test('palette')) {
+      const pics = []; for (const p of ['player', 'pitch', 'team', 'tv']) { await ev(p => annPage(p), p); await wait(150); pics.push((await page.locator('#annBar').screenshot({ type: 'png' })).toString('base64')); } await ev(() => annPage('player'));
+      const url = await ev(async L => { const I = await Promise.all(L.map(async b => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode(); return i; })), c = document.createElement('canvas'); c.width = I.reduce((s, i) => s + i.width + 12, -12); c.height = Math.max(...I.map(i => i.height)); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); let u = 0; I.forEach(i => { x.drawImage(i, u, 0); u += i.width + 12; }); return c.toDataURL('image/jpeg', 0.9); }, pics);
+      fs.writeFileSync(path.join(OUT, 'palette.jpg'), Buffer.from(url.split(',')[1], 'base64')); console.log('  palette');
+    }
     // zone shapes with their sizes
     await setAnns([
       { type: 'zone', shape: 'ellipse', zone: [60, 30, 72, 42], text: 'Space', color: '#3ef0ff', opt: { lengths: true } },
@@ -147,10 +155,11 @@ fs.mkdirSync(OUT, { recursive: true });
     await ev(() => { const a = TR.anns[2]; annSelect(a.id); }); await wait(400);
     await ev(() => { const b = $('#annSelStyle'); if (b) b.click(); }); await wait(500); await shot('zonestyle');
     await ev(() => { $('#annPop').classList.add('hidden'); annSelect(null); });
-    // offside, team shape, caption
+    // offside, team shape, caption – without the palette over them
+    await ev(() => annClose());
     await setAnns([
-      { type: 'offside', tracks: [P(A_, 0)], color: '#ff5a5f' },
-      { type: 'shape', tracks: [P(H_, 0)], color: '#3ea6ff' },
+      { type: 'offside', tracks: [P(A_, 0)], team: 'Away', color: '#ff5a5f' },
+      { type: 'shape', tracks: [P(H_, 0)], team: 'Home', color: '#3ea6ff' },
       { type: 'caption', text: 'Build-up | Spain overload the left side', color: '#ffd23b' }
     ]);
     await wait(900); await shot('offside_shape', { sel: '#videoWrap' });
@@ -167,7 +176,7 @@ fs.mkdirSync(OUT, { recursive: true });
       { type: 'zone', shape: 'tri', poly: [[46, 50], [58, 34], [64, 52]], text: '', color: '#ffd23b', opt: { lengths: true } },
       { type: 'zone', shape: 'ellipse', zone: [62, 28, 74, 40], text: 'Space', color: '#3ef0ff' },
       { type: 'chain', tracks: [P(A_, 0), P(A_, 1), P(A_, 2), P(A_, 3)], color: '#3ef0ff' },
-      { type: 'offside', tracks: [P(A_, 0)], color: '#ff5a5f' },
+      { type: 'offside', tracks: [P(A_, 0)], team: 'Away', color: '#ff5a5f' },
       { type: 'arrow', pts: [{ m: [50, 50] }, { m: [70, 40] }], color: '#ffffff', opt: { lift: 3 } },
       { type: 'label', tracks: [P(H_, 1)], color: '#ff9f1a' },
       { type: 'zone', shape: 'poly', poly: [[76, 44], [86, 40], [94, 48], [88, 58], [78, 56]], text: 'Overload', color: '#ff9f1a', opt: { wall: true } }
