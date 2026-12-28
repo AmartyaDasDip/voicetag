@@ -24,7 +24,9 @@ const annIn = (a, t, s = 0.45, delay = 0) => Math.min(clamp((annAge(a, t) - dela
 const ANN_BORN = new Map();
 const annAge = (a, t) => { if (!annStill()) return annShown(t) - annShownStart(a); const b = ANN_BORN.get(a.id); return b != null ? (performance.now() - b) / 1000 : 1e3; };
 // seconds until it ends (long, while the picture stands still)
-const annLeft = (a, t) => annStill() ? 1e3 : annShownEnd(a) - annShown(t);
+// 5.0: taken out in the show (🎤) while the picture stands still, it leaves the way it came
+const ANN_GONE = new Map();
+const annLeft = (a, t) => annStill() ? (ANN_GONE.has(a.id) ? 0.3 - (performance.now() - ANN_GONE.get(a.id)) / 1000 : 1e3) : annShownEnd(a) - annShown(t);
 
 /* ---------------------------------------------------------------- the ground mapping of a moment */
 // G: H (picture 0–1 → ground units), Hi (ground → picture 0–1), real = pitch calibration in metres; without it a

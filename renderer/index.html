@@ -176,6 +176,7 @@
             <button data-ann="ghost" title="Ghost: click a player, then where he should be – a see-through copy of him and an arrow"><span>👻</span><i>Ghost</i></button>
             <button data-ann="vision" title="Vision cone from his eyes: click a player, then where he looks (a spot or a player)"><span>👁</span><i>Vision</i></button>
             <button data-ann="arrow" title="Arrow on the pitch: drag from where to where – pass, run, movement; ⚙ curved, dashed, wavy, in the air"><span>↗</span><i>Arrow</i></button>
+            <button data-ann="pen" title="Pen: draw on the pitch with the mouse held down – the line lies on the grass; round something and back to the start makes an area"><span>✏</span><i>Pen</i></button>
             <button data-ann="zoom" title="Zoom: the picture zooms in on a player and follows him, then zooms out (⚙ how close) – in the saved video too"><span>🎥</span><i>Zoom</i></button>
             <button data-ann="shape" title="Team shape: click any player of a team – its outfield block shaded, with its length and width in metres"><span>⬚</span><i>Shape</i></button>
             <button data-ann="caption" title="Caption bar (lower third): click on the video and type the text – “Title | smaller line”"><span>🅃</span><i>Caption</i></button>
@@ -267,6 +268,7 @@
         </label>
         <button id="btnMute" title="Mute">🔊</button><input type="range" id="volRange" min="0" max="1" step="0.05" value="1" style="width:70px" title="Volume">
         <button id="btnDraw" title="Draw on the video (telestration)">✏</button>
+        <button id="btnShow" title="🎤 Show mode: the picture over the whole screen, one click on a player and his graphic is there – for team talks and presentations">🎤</button>
         <button id="btnAnn" title="Animated annotations that follow the players: spotlight, distance, lines, runs, zones – on the video, in 2D and in 3D">✨</button>
         <button id="btnShot" title="Screenshot (saved in the project's screenshots folder)">📷</button>
         <button id="btnFull" title="Full screen">⛶</button>
@@ -351,6 +353,7 @@
         </div>
         <div class="toolbar">
           <button id="plPlay" class="primary">▶ Play selected</button>
+          <button id="plPresent" title="🎤 The clips over the whole screen, with title cards and the tools to draw while you talk">🎤 Present</button>
           <button id="plPrev" title="Previous clip">⏮</button>
           <button id="plNext" title="Next clip">⏭</button>
           <button id="plStop">⏹ Stop</button>
@@ -521,6 +524,7 @@
 <script src="annanalysis.js"></script>
 <script src="annshow.js"></script>
 <script src="cards.js"></script>
+<script src="show.js"></script>
 <script src="stage3d.js"></script>
 <script src="annotate3d.js"></script>
 <script src="view3d.js"></script>

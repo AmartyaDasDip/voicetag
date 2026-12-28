@@ -264,7 +264,7 @@ async function restoreQuickSession(s) {
   hideDashboard(); if (!s) return;
   if (s.video && s.video.path && api.registerMedia) { const r = await api.registerMedia(s.video.path).catch(() => null); if (r) await loadVideo(r, true); else toast('The video of that session was not found: ' + s.video.name, 'bad', 4000); }
   events = s.events || []; nextId = s.nextId || (Math.max(0, ...events.map(e => e.id)) + 1); if (s.match) match = Object.assign(EMPTY_MATCH(), s.match); open = openPhases(s.open);
-  if (typeof TR !== 'undefined') { TR.tracks = s.tracks || []; TR.cals = s.cals || []; TR.log = s.trlog || []; TR.camera = s.camera || []; TR.shots = s.shots || []; TR.cuts = s.cuts || []; TR.anns = s.anns || []; }
+  if (typeof TR !== 'undefined') { TR.tracks = s.tracks || []; TR.cals = s.cals || []; TR.log = s.trlog || []; TR.camera = s.camera || []; TR.shots = s.shots || []; TR.cuts = s.cuts || []; TR.anns = (s.anns || []).filter(a => !a.live); }
   if (typeof clips !== 'undefined') clips = s.clips || [];
   if (s.key) sessionKey = s.key;
   History.clear(); renderAll(); autosave(); toast('Session restored', 'ok');

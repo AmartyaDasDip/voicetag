@@ -453,3 +453,23 @@ table.mx .sel{box-shadow:inset 0 0 0 2px #ffd23b!important}
 .mxbar2{height:7px;border-radius:4px;background:#0b0f14;overflow:hidden;margin:7px 0 9px}.mxbar2 i{display:block;height:7px;background:var(--accent)}
 svg.story{width:100%;display:block;margin-bottom:6px}svg.story [data-story]{cursor:pointer}svg.story rect[data-story]:hover{opacity:.75}
 .prlist{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:7px;padding:6px 10px}.prlist label{display:block;padding:3px 0;color:var(--text)}
+
+/* 5.0: 🎤 show mode – the picture over the whole screen, a dock of tools */
+body.showmode header,body.showmode #right,body.showmode #left>*:not(#videoWrap),body.showmode #annBar,body.showmode #annInfo,body.showmode #annPop,body.showmode #trackBar,body.showmode #pitch2d,body.showmode #p3d{display:none!important}
+body.showmode #videoWrap{position:fixed;inset:0;z-index:44;border-radius:0;background:#000;border:0}
+body.showidle,body.showidle #annView{cursor:none!important}
+body.showlaser #annView{cursor:none!important}
+#showDock{position:absolute;left:0;right:0;margin:0 auto;width:fit-content;bottom:16px;z-index:9;display:flex;flex-direction:column;gap:8px;align-items:center;padding:10px 12px;border-radius:16px;background:linear-gradient(180deg,rgba(22,30,44,.94),rgba(8,12,20,.94));border:1px solid rgba(255,255,255,.12);box-shadow:0 14px 44px rgba(0,0,0,.55);font-family:"TQ Barlow","Segoe UI",sans-serif;transition:opacity .28s,transform .28s;max-width:calc(100vw - 24px)}
+body.showidle #showDock,body.showhide #showDock:not(:hover){opacity:0;transform:translateY(24px);pointer-events:none}
+#showDock .srow{display:flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:center}
+#showDock .stools button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;width:58px;height:52px;padding:0;border-radius:11px;background:rgba(255,255,255,.05);border:1px solid transparent;transition:background .15s,transform .15s}
+#showDock .stools button span{font-size:20px;line-height:1.15}#showDock .stools button i{font-style:normal;font-size:11.5px;color:#b9c5d4}
+#showDock .stools button kbd{position:absolute;top:3px;right:4px;font-size:9px;padding:0 3px;border:0;background:transparent;color:#6f7e90}
+#showDock .stools button:hover{background:rgba(255,255,255,.12);transform:translateY(-2px)}#showDock .stools button.on{background:var(--accent);border-color:#8fcbff}#showDock .stools button.on i,#showDock .stools button.on kbd{color:#04121f}
+#showDock .ssep{width:1px;height:40px;background:rgba(255,255,255,.13);margin:0 3px}
+#showDock .sbar button{background:rgba(255,255,255,.07);border-color:transparent;border-radius:9px;padding:7px 11px;font-size:14px}#showDock .sbar button:hover{background:rgba(255,255,255,.16)}#showDock .sbar button.on{background:rgba(62,166,255,.32)}#showDock .sbar .splay{min-width:52px;background:var(--accent);color:#04121f}
+#showDock .sbar select{background:rgba(255,255,255,.07);border-color:transparent;border-radius:9px;padding:6px}
+#showSeek{width:min(26vw,360px);accent-color:var(--accent)}#showTime{font-variant-numeric:tabular-nums;min-width:52px;font-weight:600}
+#showDock .scols{display:flex;gap:6px;margin:0 6px}#showDock .scols b{width:22px;height:22px;border-radius:50%;cursor:pointer;border:2px solid rgba(0,0,0,.4);box-shadow:0 0 0 1px rgba(255,255,255,.18)}#showDock .scols b.on{box-shadow:0 0 0 3px #fff}
+body.showmode #plBanner{left:28px;right:auto;top:24px;bottom:auto;transform:none;font-size:18px;padding:9px 16px;border-radius:8px}
+body.showmode #toast{top:24px}

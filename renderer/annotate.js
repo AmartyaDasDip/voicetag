@@ -64,7 +64,7 @@ const ANN_NEEDS_CAL = new Set(['passes', 'pressure', 'cover', 'space', 'shot', '
 // 3D replay and in the saved video they fade in, draw themselves and fade out.
 const annStill = () => !Ann.exporting && !STOP.cur && hasVideo() && video.paused && !(typeof V3 !== 'undefined' && V3.open && V3.mode === 'replay');
 function annAlpha(a, t) {
-  if (annStill()) return t < a.t0 - 1e-6 || t > a.t1 + 1e-6 ? 0 : 1;
+  if (annStill()) return t < a.t0 - 1e-6 || t > a.t1 + 1e-6 ? 0 : ANN_GONE.has(a.id) ? clamp(annLeft(a, t) / 0.3 + 0.12, 0, 1) : 1;
   // 5.0: in shown time (annstops.js) – while the picture stands at a ⏸ stop the graphics go on coming in
   if (t < a.t0 - STOP_NEAR || t > a.t1 + 1e-6) return 0;
   const age = annAge(a, t), left = annLeft(a, t); if (age < -1e-6 || left < -1e-6) return 0;
@@ -428,16 +428,23 @@ function paintAnnotations() {
   // 3.5: where the players of the selected annotation run (check the tracking), the boxes on everyone
   const selA = Ann.sel && annById(Ann.sel), fixA = Ann.fix && annById(Ann.fix.id);
   if (fixA || (selA && !Ann.tool && video.paused)) { const a = fixA || selA; annTrails(ctx, W, H, t, Ann.fix && Ann.fix.tk ? [Ann.fix.tk] : a.tracks || [], [a.t0, a.t1]); }
-  if (typeof pickWanted === 'function' && pickWanted()) drawPickBoxes(ctx, W, H, { picked: Ann.picks.concat(Ann.stage ? Ann.stage.tracks : []) });
+  const show = typeof Show !== 'undefined' && Show.on; if (!show && typeof pickWanted === 'function' && pickWanted()) drawPickBoxes(ctx, W, H, { picked: Ann.picks.concat(Ann.stage ? Ann.stage.tracks : []) });
   // authoring: the player under the mouse, the players picked so far and the zone being dragged
   const ring = (id, label, dashed) => { const p = annPos(annTrack(id), t); if (!p) return; ctx.save(); ctx.strokeStyle = Ann.color; ctx.lineWidth = 3; if (dashed) ctx.setLineDash([5, 4]); ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 4; ctx.beginPath(); ctx.arc(p.x * W, p.y * H - W * 0.006, Math.max(14, W / 70), 0, Math.PI * 2); ctx.stroke(); ctx.restore(); if (label) annPill(ctx, p.x * W, p.y * H - Math.max(30, W / 36), label, Ann.color, fs, !dashed); };
-  if (Ann.tool && Ann.tool !== 'zone' && Ann.hover && !Ann.picks.includes(Ann.hover)) { const tk = annTrack(Ann.hover); if (tk) ring(Ann.hover, (ANN_TEAM_TYPES.has(Ann.tool) ? teamName(tk.team) + ' · ' : '') + trackLabel(tk), false); }
+  if (!show && Ann.tool && Ann.tool !== 'zone' && Ann.hover && !Ann.picks.includes(Ann.hover)) { const tk = annTrack(Ann.hover); if (tk) ring(Ann.hover, (ANN_TEAM_TYPES.has(Ann.tool) ? teamName(tk.team) + ' · ' : '') + trackLabel(tk), false); }
   Ann.picks.forEach((id, i) => ring(id, String(i + 1), true));
   if (Ann.stage) Ann.stage.tracks.forEach(id => ring(id, '✓', true));
   // the spot being chosen (ghost / vision): a line from the player to the mouse
   if (Ann.stage && Ann.stage.where && Ann.cursorPt) { const p = annPos(annTrack(Ann.stage.tracks[0]), t); if (p) { ctx.save(); ctx.strokeStyle = Ann.color; ctx.lineWidth = 2.5; ctx.setLineDash([7, 5]); ctx.beginPath(); ctx.moveTo(p.x * W, p.y * H); ctx.lineTo(Ann.cursorPt[0] * W, Ann.cursorPt[1] * H); ctx.stroke(); ctx.setLineDash([]); ctx.beginPath(); ctx.arc(Ann.cursorPt[0] * W, Ann.cursorPt[1] * H, Math.max(8, W / 140), 0, Math.PI * 2); ctx.stroke(); ctx.restore(); } }
-  if (Ann.drag && Ann.drag.type === 'arrow') { const d = Ann.drag; ctx.save(); ctx.strokeStyle = Ann.color; ctx.lineWidth = Math.max(3, W / 400); ctx.setLineDash([8, 5]); ctx.beginPath(); ctx.moveTo(d.x0 * W, d.y0 * H); ctx.lineTo(d.x1 * W, d.y1 * H); ctx.stroke(); ctx.setLineDash([]); annArrowHead(ctx, d.x0 * W, d.y0 * H, d.x1 * W, d.y1 * H, Math.max(14, W / 70), Ann.color); ctx.restore(); }
+  // 5.0: an arrow and the pen show what they will be while they are drawn
+  if (Ann.drag && (Ann.drag.type === 'arrow' || Ann.drag.type === 'pen')) { const d = Ann.drag, r = annView.getBoundingClientRect(), P = d.path ? swSmooth(d.path.map(q => [q[0] * r.width, q[1] * r.height])).map(q => [q[0] / r.width, q[1] / r.height]) : [[d.x0, d.y0], [d.x1, d.y1]]; if (Math.hypot((d.x1 - d.x0) * r.width, (d.y1 - d.y0) * r.height) > 6 || (d.path && d.path.length > 4)) annDrawTemp(ctx, W, H, t, [{ type: d.type, pts: P.map(q => annStorePoint(q[0], q[1], t)), opt: d.type === 'pen' ? { end: 'line' } : undefined }]); }
   else if (Ann.tool === 'zone' && (Ann.drag || (Ann.zpts && Ann.zpts.length))) annZonePreview(ctx, W, H, t);
+  if (show) showPaint(ctx, W, H, t);
+}
+// 5.0: graphics that are only on the screen (a preview, the ring under the mouse): drawn as the real ones, never stored
+function annDrawTemp(ctx, W, H, t, list, al = 1) {
+  const keep = TR.anns; list.forEach((a, i) => { a.id = 'tmp' + i; ANN_BORN.set(a.id, -1e9); });
+  try { TR.anns = list.map(a => Object.assign({ tracks: [], text: '', color: Ann.color, t0: t, t1: t }, a)); ctx.save(); ctx.globalAlpha = al; drawAnnotations(ctx, W, H, t, { frame: video.readyState >= 2 ? video : null, noZoom: true }); ctx.restore(); } finally { TR.anns = keep; }
 }
 // the run of players over a time span, moved into this picture's camera position: past dim, still to come bright,
 // guessed stretches dashed, small dots every half second (3.5: to check and fix the tracking)
@@ -509,11 +516,13 @@ function annEnd(t0) {
 }
 function annChanged() { markDirty(); autosave(); annCount(); paintAnnotations(); if (typeof render2D === 'function') render2D(true); if (typeof V3 !== 'undefined') V3.dirty = true; annKick(); annSelBar(); }
 function annAdd(a) {
-  checkpoint();
+  if (!(typeof Show !== 'undefined' && Show.on)) checkpoint();
   TR.anns = TR.anns || [];
   const t0 = Math.round(video.currentTime * 1000) / 1000;
   const x = Object.assign({ id: uid(), t0, t1: Math.round(annEnd(t0) * 1000) / 1000, color: Ann.color, text: '' }, a);
-  TR.anns.push(x); ANN_BORN.set(x.id, performance.now());
+  const show = typeof Show !== 'undefined' && Show.on; if (show) showAdded(x);   // 🎤 made in the show: for the moment
+  TR.anns.push(x); ANN_BORN.set(x.id, x.type === 'pen' ? -1e9 : performance.now());   // what the hand has just drawn is there already
+  if (show) { paintAnnotations(); annKick(); return x; }
   annChanged();
   toast(`${annIcon(x)} ${ANN_TYPES[x.type].name} added: ${annName(x)} · ${fmtTime(x.t0)}–${fmtTime(x.t1)}`, 'ok', 2500);
   return x;
@@ -540,7 +549,7 @@ async function annPickTrack(tk) {
     // ghost / vision: now the spot (or the player he looks at)
     if (T.where) { Ann.stage = { tracks, where: true }; $('#annHint').textContent = T.where; paintAnnotations(); return true; }
     let text = '';
-    if (Ann.tool === 'label') { text = await Dlg.ask('Name tag', 'Text on the tag (leave as it is for the player’s name):', trackLabel(tk)); if (text == null) { paintAnnotations(); return true; } if (text === trackLabel(tk)) text = ''; }
+    if (Ann.tool === 'label' && !(typeof Show !== 'undefined' && Show.on)) { text = await Dlg.ask('Name tag', 'Text on the tag (leave as it is for the player’s name):', trackLabel(tk)); if (text == null) { paintAnnotations(); return true; } if (text === trackLabel(tk)) text = ''; }
     annAdd({ type: Ann.tool, tracks, text });
   } else $('#annHint').textContent = `${T.hint}  (${Ann.picks.length} picked)`;
   return true;
@@ -579,7 +588,7 @@ async function annWhereClick(e) {
 // 4.2: kinds whose second click can be a player, kinds that start from a player of one of the teams
 const ANN_WHERE_PLAYER = new Set(['vision', 'scan', 'cover']);
 const ANN_TEAM_PICK = new Set(['passes', 'pressure', 'shot', 'cover']);
-const annFreeClick = tool => tool === 'zone' || tool === 'arrow' || tool === 'caption' || !!(ANN_TYPES[tool] && ANN_TYPES[tool].click);
+const annFreeClick = tool => tool === 'zone' || tool === 'arrow' || tool === 'pen' || tool === 'caption' || !!(ANN_TYPES[tool] && ANN_TYPES[tool].click);
 // 4.2: the kinds made with one click – space control, free kick (where the ball lies), pitch grid (seen from the team
 // of the player clicked), timer (where the clock goes), ball trail. m: pitch metres of the click (or null), tk: the
 // player clicked (or null), pic: the click in the picture (0–1, or null)
@@ -670,7 +679,7 @@ async function annAddCaption() {
 async function annAddZone(f, img) {
   if (Array.isArray(f)) f = img ? { shape: 'rect', img: f } : { shape: 'rect', zone: f };
   if (!annZoneOK(f)) { toast('That zone is too small – draw it bigger', 'bad', 2000); paintAnnotations(); return null; }
-  const text = await Dlg.ask('Zone', 'Text in the zone (optional), e.g. “Space”, “Overload” or a number:', '');
+  const text = typeof Show !== 'undefined' && Show.on ? '' : await Dlg.ask('Zone', 'Text in the zone (optional), e.g. “Space”, “Overload” or a number:', '');
   if (text == null) { paintAnnotations(); return null; }
   return annAdd(Object.assign({ type: 'zone', tracks: [], text: text.trim() }, f));
 }
@@ -868,7 +877,7 @@ annView.addEventListener('mousedown', async e => {
   if (Ann.fix) { annFixClick(e); return; }
   if (Ann.stage && Ann.stage.where) { annWhereClick(e); return; }
   if (Ann.tool === 'zone') { annZoneDown(e); return; }
-  if (Ann.tool === 'arrow') { const h = annMouse(e); Ann.drag = { x0: h.x, y0: h.y, x1: h.x, y1: h.y, type: Ann.tool }; return; }
+  if (Ann.tool === 'arrow' || Ann.tool === 'pen') { const h = annMouse(e); Ann.drag = { x0: h.x, y0: h.y, x1: h.x, y1: h.y, type: Ann.tool }; if (Ann.tool === 'pen') Ann.drag.path = [[h.x, h.y]]; return; }
   if (Ann.tool === 'caption') { annAddCaption(); return; }
   if (Ann.tool && ANN_TYPES[Ann.tool].click) { annClickAdd(e); return; }
   if (Ann.tool) {
@@ -926,13 +935,17 @@ window.addEventListener('mouseup', async () => {
     annAdd({ type: 'arrow', tracks: [], pts: [annStorePoint(d.x0, d.y0, t), annStorePoint(d.x1, d.y1, t)], text: '' });
     return;
   }
+  if (d.type === 'pen') {
+    const r = annView.getBoundingClientRect(), px = d.path.map(q => [q[0] * r.width, q[1] * r.height]); if (swLength(px) < 16) { toast('Hold the mouse down and draw', 'info', 1800); paintAnnotations(); return; }
+    const t = video.currentTime; annAdd({ type: 'pen', tracks: [], pts: swSmooth(px).map(q => annStorePoint(q[0] / r.width, q[1] / r.height, t)), text: '' }); return;
+  }
   if (d.type === 'zone') await annZoneDragEnd(d);
 });
 function annFinishChain() {
   if (Ann.tool !== 'chain') return;
   if (Ann.picks.length < 2) { toast('Pick at least two players for a line', 'bad'); return; }
   const tracks = Ann.picks.slice(); Ann.picks = [];
-  annAdd({ type: 'chain', tracks, fill: tracks.length >= 3 && confirm('Shade the area between these ' + tracks.length + ' players?\n\nOK = line with shaded area\nCancel = just the line') });
+  annAdd({ type: 'chain', tracks, fill: tracks.length >= 3 && ((typeof Show !== 'undefined' && Show.on) || confirm('Shade the area between these ' + tracks.length + ' players?\n\nOK = line with shaded area\nCancel = just the line')) });
   $('#annHint').textContent = ANN_TYPES.chain.hint;
 }
 // step through the annotations like slides (for a team talk): jump to the next / previous one, paused, selected

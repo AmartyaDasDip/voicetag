@@ -68,9 +68,11 @@ function plGo(i) {
 HOOKS.tick.push(() => {
   if (!PL.active) return;
   const c = PL.queue[PL.idx];
-  if (c && !PL.card && !video.seeking && !Draw.showing && (video.currentTime >= c.end || video.ended)) plGo(PL.idx + 1);   // 5.0: also when the video ends before the clip
+  if (c && !PL.card && !video.seeking && !Draw.showing && (video.currentTime >= c.end || video.ended)) {   // 5.0: also when the video ends before the clip
+    if (typeof Show !== 'undefined' && Show.on && Show.wait) { if (!PL.hold) { PL.hold = true; video.pause(); const n = PL.queue[PL.idx + 1]; $('#plBanner').textContent = n ? `⏭ Space: next – ${clipName(n)}` : '⏭ Space: end of the playlist'; showTick(); } } else plGo(PL.idx + 1);
+  }
 });
-function plStop() { PL.active = false; PL.idx = -1; PL.shown = false; PL.card = false; PL.run++; if (typeof cardStop === 'function') cardStop(); Draw.hideShow(); video.pause(); $('#plBanner').classList.add('hidden'); renderPlaylist(); }
+function plStop() { PL.hold = false; PL.active = false; PL.idx = -1; PL.shown = false; PL.card = false; PL.run++; if (typeof cardStop === 'function') cardStop(); Draw.hideShow(); video.pause(); $('#plBanner').classList.add('hidden'); renderPlaylist(); }
 $('#plPlay').onclick = () => startPlaylist(selectedClips(), 0);
 $('#plStop').onclick = plStop;
 $('#plNext').onclick = () => { if (PL.active) plGo(PL.idx + 1); };

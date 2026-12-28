@@ -80,6 +80,7 @@ function a3GroundBounds(list, t) {
     if (ANN_NOT3D.has(a.type)) return;
     // 5.0
     if (a.type === 'heat') { add([0, 0], 1); add([L, W], 1); return; }
+    if (a.type === 'pen') { (a.pts || []).forEach(p => { if (p.m) add(p.m, 3); }); return; }
     if (a.type === 'units' || a.type === 'marking') { TR.tracks.forEach(tk => { if (tk.kind !== 'player' || (a.type === 'units' && tk.team !== a.team)) return; const p = annPos(tk, t); if (p && p.m) add(p.m, 5); }); return; }
     if (a.type === 'packing') { (a.tracks || []).forEach(id => { const p = a3Pos(id, t); if (p) { add([p.m[0], 0], 2); add([p.m[0], W], 2); } }); return; }
     if (a.type === 'trail') { const len = Number(annOpt(a, 'len')) || Math.max(0, t - a.t0); for (let s = Math.max(0, t - len); s <= t; s += 0.25) { const p = a3Pos(a.tracks[0], s); if (p) add(p.m, 4); } return; }

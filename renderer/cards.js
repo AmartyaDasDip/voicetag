@@ -125,9 +125,9 @@ async function cardEdge(c, end, P, ann, w, h) {
   return pic;
 }
 // draws one card and gives back its file { path, dur }, or null when cancelled
-async function cardFile(I, D, A, B, w, h, fps, job, onFrame) {
+async function cardFile(I, D, A, B, w, h, fps, job, onFrame, pic) {
   const n = Math.max(2, Math.round(D * fps)), b = await api.v3dBegin({ overlay: true, card: true, fps, w, h }); if (!b || !b.ok) throw new Error((b && b.error) || 'the title card could not be started');
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const ctx = c.getContext('2d', { alpha: false }), back = I ? cardBack(B || A, w, h) : null;
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const ctx = c.getContext('2d', { alpha: false }), back = I ? cardBack(pic || B || A, w, h) : null;
   try {
     for (let k = 0; k < n; k++) {
       if (job && job.cancel) { await api.v3dEnd({ cancel: true }); return null; }
@@ -142,11 +142,11 @@ async function cardFiles(clipsL, o, mode, w, h, fps, job, pieces, ann, onStep) {
   const out = clipsL.map(() => []), one = mode === 'single', jobs = [];
   clipsL.forEach((c, i) => { if (one && i === 0 && o.intro) jobs.push({ i, I: cardIntro(o.introText), D: Math.max(3.4, o.dur), prev: null }); if (o.title) jobs.push({ i, I: cardClip(c, i, clipsL.length), D: o.dur, prev: one && i ? i - 1 : null }); else if (o.sting && one && i) jobs.push({ i, I: null, D: CARD_STING, prev: i - 1 }); });
   for (let q = 0; q < jobs.length; q++) {
-    const J = jobs[q]; if (job && job.cancel) return null; const before = J.I && J.I.kind === 'clip' && one && J.i === 0 && o.intro;
+    const J = jobs[q]; if (job && job.cancel) return null;
     const A = J.prev != null ? await cardEdge(clipsL[J.prev], true, pieces[J.prev], ann, w, h) : null, B0 = await cardEdge(clipsL[J.i], false, pieces[J.i], ann, w, h);
     // the opening title leaves to black when a card of the first clip follows
-    const B = J.I && J.I.kind === 'intro' && o.title ? null : B0; void before;
-    const f = await cardFile(J.I, J.D, A, B || (J.I && J.I.kind === 'intro' ? null : B0), w, h, fps, job, k => onStep && onStep(q + k, jobs.length)); if (!f) return null; out[J.i].push(f);
+    const B = J.I && J.I.kind === 'intro' && o.title ? null : B0;
+    const f = await cardFile(J.I, J.D, A, B, w, h, fps, job, k => onStep && onStep(q + k, jobs.length), B0); if (!f) return null; out[J.i].push(f);
   }
   return out;
 }

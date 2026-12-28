@@ -14,6 +14,7 @@ Object.assign(ANN_TYPES, {
   score: { name: 'Scoreboard', icon: '🆚', picks: 0, now: true, hint: 'The score and the match clock in the corner, for the whole video; the score comes from your Goal tags.' },
   stats: { name: 'Match stats', icon: '📊', picks: 0, now: true, hint: 'A board with the numbers of both teams, from the tags.' },
   lineup: { name: 'Line-up', icon: '👥', picks: 0, now: true, hint: 'The starting eleven on a little pitch.' },
+  pen: { name: 'Pen', icon: '✏', picks: 0, hint: 'Draw on the pitch with the mouse held down – the line lies on the grass in perspective, with an arrow at its end; drawn round something and back to its start it becomes a filled area.' },
   gtext: { name: 'Grass text', icon: '🅰', picks: 0, click: true, hint: 'Click on the pitch and type – the words are painted on the grass there and stay when the camera moves (⚙ size, direction).' },
   trail: { name: 'Trail', icon: '💫', picks: 1, hint: 'Click a player – a ribbon on the grass shows where he has just run (⚙ how long, metres).' },
   heat: { name: 'Heat map', icon: '🌡', picks: 1, hint: 'Click a player – where he has been so far, as a heat map on the grass (⚙ player, team; needs the tracking and the pitch calibration).' },
@@ -22,12 +23,12 @@ Object.assign(ANN_TYPES, {
   marking: { name: 'Marking', icon: '🤝', picks: 1, hint: 'Click any player of the DEFENDING team – every attacker is joined to his nearest defender: marked, loose or free (needs the pitch calibration).' }
 });
 Object.assign(ANN_NAMES42, { score: 'Scoreboard', stats: 'Match stats', lineup: 'Line-up', gtext: 'Grass text' });
-Object.assign(ANN_PAINT, { card: 'apCardP', score: 'apScoreP', stats: 'apStatsP', lineup: 'apLineupP', gtext: 'apGrassTextP', trail: 'apTrailP', heat: 'apHeatP', units: 'apUnitsP', packing: 'apPackingP', marking: 'apMarkingP' });
-Object.assign(ANN_ORDER, { heat: -0.5, gtext: 0.2, units: 1.95, marking: 1.85, packing: 3.4, trail: 3.9, card: 6.5, lineup: 8.1, stats: 8.2, score: 8.4 });
+Object.assign(ANN_PAINT, { pen: 'apPenP', card: 'apCardP', score: 'apScoreP', stats: 'apStatsP', lineup: 'apLineupP', gtext: 'apGrassTextP', trail: 'apTrailP', heat: 'apHeatP', units: 'apUnitsP', packing: 'apPackingP', marking: 'apMarkingP' });
+Object.assign(ANN_ORDER, { pen: 3.6, heat: -0.5, gtext: 0.2, units: 1.95, marking: 1.85, packing: 3.4, trail: 3.9, card: 6.5, lineup: 8.1, stats: 8.2, score: 8.4 });
 ['card', 'trail', 'heat'].forEach(k => ANN_NEEDS_PLAYER.add(k));
 ['units', 'marking'].forEach(k => ANN_TEAM_TYPES.add(k));
 ['heat', 'units', 'packing', 'marking'].forEach(k => ANN_NEEDS_CAL.add(k));
-['card', 'score', 'stats', 'lineup', 'gtext', 'trail', 'heat', 'units', 'packing', 'marking'].forEach(k => ANN_FX_TYPES.add(k));
+['pen', 'card', 'score', 'stats', 'lineup', 'gtext', 'trail', 'heat', 'units', 'packing', 'marking'].forEach(k => ANN_FX_TYPES.add(k));
 ANN_TEAM_PICK.add('packing');
 // kinds that lie on the picture, not on the pitch (the 3D view draws them over its own picture)
 const ANN_SCREEN = new Set(['caption', 'timer', 'score', 'stats', 'lineup']);
@@ -56,6 +57,11 @@ Object.assign(ANN_OPTS, {
     { k: 'team', label: 'Team', type: 'sel', def: 'Home', field: true, choices: [['Home', 'home team'], ['Away', 'away team']] },
     { k: 'side', label: 'Where', type: 'sel', def: 'right', choices: [['left', 'left'], ['centre', 'middle'], ['right', 'right']] },
     { k: 'dim', label: 'Rest of the picture darker', type: 'bool', def: true }
+  ],
+  pen: [
+    { k: 'width', label: 'Width', type: 'sel', def: 1, choices: [[0.6, 'thin'], [1, 'normal'], [1.6, 'wide']] },
+    { k: 'end', label: 'End', type: 'sel', def: 'auto', choices: [['auto', 'arrow, or closed when it comes back'], ['line', 'only the line'], ['arrow', 'always an arrow']] },
+    { k: 'flow', label: 'Chevrons running along it', type: 'bool', def: false }
   ],
   gtext: [
     { k: 'size', label: 'Size', type: 'sel', def: 3.6, choices: [[2, 'small – 2 m'], [3.6, 'normal – 3.6 m'], [5.5, 'big – 5.5 m'], [8, 'huge – 8 m']] },
@@ -354,6 +360,25 @@ function apGrassTextP(S) {
   if (box) { const [bw, bh] = box, c = (sx, sy) => [P[0] + r[0] * bw / 2 * sx + u[0] * bh / 2 * sy, P[1] + r[1] * bw / 2 * sx + u[1] * bh / 2 * sy]; apHitGround(S, [c(-1, -1), c(1, -1), c(1, 1), c(-1, 1)]); }
 }
 
+/* ---------------------------------------------------------------- ✏ pen: a line drawn by hand, on the grass */
+// the points of the hand made even and smooth (any units; n = how many points it may keep)
+function swSmooth(P, n = 60) {
+  if (P.length < 3) return P.map(p => p.slice()); const L = swLength(P), m = clamp(Math.round(P.length / 2), 6, n), Q = []; for (let i = 0; i <= m; i++) Q.push(swAlong(P, L * i / m).p); const loop = anD(Q[0], Q[m]) < L * 0.16;
+  for (let r = 0; r < 2; r++) { const o = Q.map(q => q.slice()); for (let i = 0; i <= m; i++) { const a = o[i - 1] || (loop ? o[m - 1] : null), b = o[i + 1] || (loop ? o[1] : null); if (a && b) Q[i] = [(a[0] + 2 * o[i][0] + b[0]) / 4, (a[1] + 2 * o[i][1] + b[1]) / 4]; } }
+  return Q;
+}
+function apPenP(S) {
+  const { a, t, col, G } = S, geo = annGeo(t), P = (a.pts || []).map(p => gpt(G, annPointAt(p, t, geo))).filter(Boolean); if (P.length < 2) return;
+  const L = swLength(P), w = 0.42 * (annOpt(a, 'width') || 1), end = annOpt(a, 'end') || 'auto', loop = end === 'auto' && anD(P[0], P[P.length - 1]) < Math.max(1.6, L * 0.16) && L > 5, k = ease.inOut(annIn(a, t, clamp(L * 0.035, 0.35, 1.2))); if (k <= 0.01) return;
+  const path = [P[0]]; let left = L * k; for (let i = 1; i < P.length && left > 0; i++) { const d = anD(P[i - 1], P[i]); path.push(d <= left ? P[i] : anLerp(P[i - 1], P[i], left / d)); left -= d; } if (loop && k >= 1) path.push(P[0]);
+  apGroundLayer(S, gBounds(P, 3), g => {
+    if (loop) { const kf = ease.out(annIn(a, t, 0.4, clamp(L * 0.035, 0.35, 1.2) * 0.8)); if (kf > 0) { gPath(g, P); g.fillStyle = hexA(col, 0.24 * kf); g.fill(); } gRibbon(g, path, w, col, {}); }
+    else if (end === 'line') gRibbon(g, path, w, col, {}); else apPlateArrow(g, S, path, w, col, { taper: 0, wid: 1 });
+    if (annOpt(a, 'flow') === true && k >= 1) swFlow(g, path, w * 1.4, col, S.clk);
+  });
+  apHitGround(S, loop ? P : path, !loop);
+}
+
 /* ---------------------------------------------------------------- 💫 trail: where he has just run */
 function swPath(S, tk, s0, s1) {
   const raw = []; for (let s = s0; s <= s1 + 1e-6; s += 0.1) { const p = gpt(S.G, annPos(tk, Math.min(s, s1))); if (p) raw.push(p); }
@@ -528,7 +553,8 @@ function annSvgShow(a, t, al, col) {
   const pm = (id, s = t) => { const p = annPos(annTrack(id), s); return p && p.m ? p.m : null; }, ps = s => { const out = []; TR.tracks.forEach(tk => { if (tk.kind !== 'player' || (tk.team !== 'Home' && tk.team !== 'Away')) return; const p = annPos(tk, s); if (p && p.m) out.push({ tk, team: tk.team, m: p.m, gk: isKeeper(tk) }); }); return out; };
   const line = (A, B, c, w = 0.5, dash = '') => `<line x1="${f2(A[0])}" y1="${f2(A[1])}" x2="${f2(B[0])}" y2="${f2(B[1])}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`, ring = (m, c, r = 1.9) => `<circle cx="${f2(m[0])}" cy="${f2(m[1])}" r="${r}" fill="${c}" fill-opacity=".16" stroke="${c}" stroke-width=".42"/>`, txt = (m, s, sz = 2.1, c = '#fff') => `<text x="${f2(m[0])}" y="${f2(m[1])}" font-size="${sz}" text-anchor="middle" fill="${c}" font-weight="700" stroke="#000" stroke-width=".35" paint-order="stroke">${esc(s)}</text>`;
   let s = '';
-  if (a.type === 'trail') { const tk = annTrack(a.tracks[0]), len = Number(annOpt(a, 'len')), pts = []; for (let q = Math.max(0, len > 0 ? t - len : a.t0); q <= t + 1e-6; q += 0.1) { const m = pm(a.tracks[0], q); if (m) pts.push(m); } if (tk && pts.length > 1) s = `<polyline points="${P2(pts)}" fill="none" stroke="${col}" stroke-width=".8" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>` + ring(pts[pts.length - 1], col); }
+  if (a.type === 'pen') { const P = (a.pts || []).filter(p => p.m).map(p => p.m); if (P.length > 1) s = `<polyline points="${P2(P)}" fill="none" stroke="${col}" stroke-width=".7" stroke-linecap="round" stroke-linejoin="round"/>`; }
+  else if (a.type === 'trail') { const tk = annTrack(a.tracks[0]), len = Number(annOpt(a, 'len')), pts = []; for (let q = Math.max(0, len > 0 ? t - len : a.t0); q <= t + 1e-6; q += 0.1) { const m = pm(a.tracks[0], q); if (m) pts.push(m); } if (tk && pts.length > 1) s = `<polyline points="${P2(pts)}" fill="none" stroke="${col}" stroke-width=".8" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>` + ring(pts[pts.length - 1], col); }
   else if (a.type === 'card') { const m = pm(a.tracks[0]); if (m) s = ring(m, col, 2.4) + txt([m[0], m[1] - 3.2], a.text || trackLabel(annTrack(a.tracks[0])), 2.1, col); }
   else if (a.type === 'gtext') { const m = a.pt && a.pt.m; if (m) s = txt([m[0], m[1] + 1], String(a.text || '').toUpperCase(), Math.min(6, annOpt(a, 'size') || 3.6)); }
   else if (a.type === 'heat') swHeatOf(a, t).forEach((polys, i) => { if (polys.length) s += `<path d="${polys.map(p => 'M' + p.map(q => f2(q[0]) + ',' + f2(q[1])).join('L') + 'Z').join('')}" fill="${annOpt(a, 'pal') === 'one' ? col : SW_HEAT[i]}" fill-opacity="${i ? 0.6 : 0.4}"/>`; });
