@@ -16,11 +16,15 @@ const ease = {
   back: k => { k = clamp(k, 0, 1); const c1 = 1.6, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); }
 };
 // how far an annotation has come in (0–1) after `s` seconds; complete when paused
-const annIn = (a, t, s = 0.45, delay = 0) => annStill() ? 1 : clamp((t - a.t0 - delay) / s, 0, 1);
+// 5.0: the same clock for every graphic (annAge) – added while the video is paused, each one plays its entrance once;
+// at its end it leaves the way it came (quicker), as graphics on TV do
+const annIn = (a, t, s = 0.45, delay = 0) => Math.min(clamp((annAge(a, t) - delay) / s, 0, 1), clamp(annLeft(a, t) / 0.3, 0, 1));
 // 4.4.6: seconds since an annotation began. With the video paused: since it was added – so a ring or a spotlight just
 // added plays its entrance once, there and then – and otherwise long ago (shown whole)
 const ANN_BORN = new Map();
-const annAge = (a, t) => { if (!annStill()) return t - a.t0; const b = ANN_BORN.get(a.id); return b != null ? (performance.now() - b) / 1000 : 1e3; };
+const annAge = (a, t) => { if (!annStill()) return annShown(t) - annShownStart(a); const b = ANN_BORN.get(a.id); return b != null ? (performance.now() - b) / 1000 : 1e3; };
+// seconds until it ends (long, while the picture stands still)
+const annLeft = (a, t) => annStill() ? 1e3 : annShownEnd(a) - annShown(t);
 
 /* ---------------------------------------------------------------- the ground mapping of a moment */
 // G: H (picture 0–1 → ground units), Hi (ground → picture 0–1), real = pitch calibration in metres; without it a
@@ -363,12 +367,31 @@ function arRects(R) {
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 // how much a pixel looks like grass (0–1), soft at the border so the cut-out edge is smooth
 function arGrassy(r, g, b) { return smooth(1.02, 1.17, g / Math.max(r, 1)) * smooth(0.98, 1.08, g / Math.max(b, 1)) * smooth(23, 48, g); }
+// 5.0: the white lines of the pitch are not people: with the calibration we know where they run. A mask of them (white on
+// clear, half size), kept while the picture and its camera stay the same
+const ARL = { key: '', c: null };
+function arLineMask(R) {
+  const G = R.G; if (!G.real || R.top || typeof pitchSegments !== 'function') return null;
+  const w = Math.max(2, Math.ceil(R.W / 2)), h = Math.max(2, Math.ceil(R.H / 2)), key = w + 'x' + h + ':' + G.Hi.map(v => v.toPrecision(6)).join();
+  if (ARL.key === key) return ARL.c;
+  const c = afxLayer('arLines', w, h, true), x = c.getContext('2d', { willReadFrequently: true }), { L, W } = pitchDims();
+  x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineCap = 'round';
+  pitchSegments(L, W).forEach(([a, b]) => {
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]), n = d < 3 ? 1 : 8; let p0 = g2s(G, a[0], a[1]);
+    for (let i = 1; i <= n; i++) {
+      const X = a[0] + (b[0] - a[0]) * i / n, Y = a[1] + (b[1] - a[1]) * i / n, p1 = g2s(G, X, Y);
+      if (p0 && p1 && Math.max(p0[0], p1[0]) > -50 && Math.min(p0[0], p1[0]) < R.W + 50) { x.lineWidth = clamp(gScale(G, X, Y) * 0.4 / 2, 2, 40); x.beginPath(); x.moveTo(p0[0] / 2, p0[1] / 2); x.lineTo(p1[0] / 2, p1[1] / 2); x.stroke(); }
+      p0 = p1;
+    }
+  });
+  ARL.key = key; ARL.c = c; return c;
+}
 // cut the people out of the keyed layer, with a soft edge – only where something is drawn under them
 function arKey(R) {
   if (!R.frame || !annKeyOn() || !R.drawn.length) return 0;
   const rects = arRects(R).filter(r => R.keyAll || R.drawn.some(d => d[0] < r[2] && d[2] > r[0] && d[1] < r[3] && d[3] > r[1]));
   if (!rects.length) return 0;
-  const fw = frameW(R.frame), fh = frameH(R.frame), sx = fw / R.W, sy = fh / R.H;
+  const fw = frameW(R.frame), fh = frameH(R.frame), sx = fw / R.W, sy = fh / R.H, lines = arLineMask(R);
   let n = 0;
   for (const r of rects) {
     const x0 = Math.max(0, Math.floor(r[0])), y0 = Math.max(0, Math.floor(r[1])), x1 = Math.min(R.W, Math.ceil(r[2])), y1 = Math.min(R.H, Math.ceil(r[3]));
@@ -379,10 +402,17 @@ function arKey(R) {
     // the person's area: full in the middle, fading out at the sides and the top (a box is never exact)
     const fx = (r[2] - r[0]) * 0.18, fy = (r[3] - r[1]) * 0.05, wxs = new Float32Array(w);
     for (let x = 0; x < w; x++) { const X = x0 + x + 0.5; wxs[x] = smooth(r[0] - fx, r[0] + fx * 0.35, X) * (1 - smooth(r[2] - fx * 0.35, r[2] + fx, X)); }
+    // a line of the pitch beside or in front of his feet (where he himself stands, in the middle, everything white stays his)
+    const lw = Math.ceil(w / 2) + 1, lh = Math.ceil(h / 2) + 1, ld = lines ? lines.getContext('2d', { willReadFrequently: true }).getImageData(Math.floor(x0 / 2), Math.floor(y0 / 2), lw, lh).data : null;
+    const bh = (r[3] - r[1]) / 1.17, feet = r[1] + bh * 1.1, midX = (r[0] + r[2]) / 2, own = Math.max(3, bh * 0.13);
     for (let y = 0; y < h; y++) {
       const Y = y0 + y + 0.5, wy = smooth(r[1] - fy, r[1] + fy, Y) * (1 - smooth(r[3] - fy, r[3] + fy * 0.6, Y));
       for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4, cut = wxs[x] * wy * (1 - smooth(0.25, 0.75, arGrassy(d[i], d[i + 1], d[i + 2])));
+        const i = (y * w + x) * 4; let cut = wxs[x] * wy * (1 - smooth(0.25, 0.75, arGrassy(d[i], d[i + 1], d[i + 2])));
+        if (ld && cut > 0.02 && (Y > feet - bh * 0.02 || Math.abs(x0 + x + 0.5 - midX) > own)) {
+          const la = ld[((y >> 1) * lw + (x >> 1)) * 4 + 3];
+          if (la > 20) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]); cut *= 1 - la / 255 * smooth(90, 130, mn) * (1 - smooth(0.42, 0.6, (mx - mn) / Math.max(1, mx))); }
+        }
         d[i] = d[i + 1] = d[i + 2] = 0; d[i + 3] = Math.round(cut * 255);
       }
     }

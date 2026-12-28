@@ -132,7 +132,9 @@ async function exportVideo(mode) {
     const xmode = mode === 'player' ? 'separate' : mode;
     const defaultName = inProj('clips', (videoInfo.name || 'match').replace(/\.[^.]+$/, '') + ' - ' + [...new Set(clips.map(c => c.code))].join('+') + '.mp4');
     // 3.3: the annotations are drawn into the clips – first where to save, then the annotation layers, then the cut
-    const spans = clips.map(c => wantAnn ? annSpan(Math.max(0, c.start), c.end) : null);
+    // 5.0: a clip with ⏸ stops or 🐌 slow motion is exported piece by piece; its annotation layer covers all of it
+    const pieces = clips.map(c => { if (!wantAnn || !stopsOn()) return null; const s0 = Math.max(0, c.start); if (annPieces(s0, c.end).plain) return null; return annPieces(s0, c.end, wantDraw ? (c.drawings || []).filter(d => d.t >= s0 && d.t < c.end) : []); });
+    const spans = clips.map((c, i) => !wantAnn ? null : pieces[i] ? [Math.max(0, c.start), c.end] : annSpan(Math.max(0, c.start), c.end));
     const layers = [];
     if (spans.some(Boolean)) {
       const pt = await api.exportTarget({ mode: xmode, defaultName });
@@ -144,7 +146,7 @@ async function exportVideo(mode) {
         const lay = await annOverlayFile(spans[i][0], spans[i][1], ww, hh, (k, n) => {
           $('#plBar').style.width = Math.round((done + k / n) / todo * 100) + '%';
           $('#plProgText').textContent = `✨ Drawing the annotations – clip ${done + 1} of ${todo} (${Math.round(k / n * 100)}%)`;
-        }, job);
+        }, job, pieces[i]);
         if (!lay || job.cancel) { api.annOverlaysDrop(); toast('Export cancelled', 'bad'); return; }
         layers[i] = lay; done++;
       }
@@ -156,7 +158,7 @@ async function exportVideo(mode) {
       title: wantTitle ? titleCardPNG(c, W, H) : null,
       caption: wantCap ? captionPNG(c, W, H) : null,
       drawings: wantDraw ? (c.drawings || []).filter(d => d.t >= c.start && d.t <= c.end).map(d => ({ t: d.t, dur: d.dur || 3, png: drawingPNG(d.shapes, W, H) })) : [],
-      overlay: layers[i] || null
+      overlay: layers[i] || null, pieces: pieces[i] ? pieces[i].list.map(p => p.hold ? { hold: p.hold, T: p.T } : { v0: p.v0, v1: p.v1, rate: p.rate }) : null
     }));
     const r = await api.exportClips({
       videoPath: videoInfo.playPath || videoInfo.path, mode: xmode, quality: fast ? 'fast' : 'accurate',

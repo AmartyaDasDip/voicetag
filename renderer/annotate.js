@@ -44,6 +44,9 @@ const ANN_TYPES = {
   freekick: { name: 'Free kick', icon: '🧱', picks: 0, click: true, hint: 'Click where the ball lies – the 9.15 m circle, the wall, the angle and distance to goal (needs the pitch calibration).' },
   pitch: { name: 'Pitch grid', icon: '▦', picks: 0, click: true, hint: 'Click on the pitch (on a player: seen from his team) – thirds, five lanes with the half-spaces, or the 18 zones (⚙ grid, what is lit, names).' },
   timer: { name: 'Timer', icon: '⏱', picks: 0, click: true, hint: 'Click where the clock goes – it counts the seconds of the annotation, with a target (⚙: 5 s counter-press, 3 s, 6 s, 10 s …).' },
+  // 5.0 (annstops.js): the video stops here, or plays slowly
+  stop: { name: 'Freeze', icon: '⏸', picks: 0, now: true, hint: 'The video stops at this moment; the graphics that begin here build up one after another, then it goes on.' },
+  slow: { name: 'Slow motion', icon: '🐌', picks: 0, now: true, hint: 'From here the video plays at half speed – go to where it ends and press “end here ⇥”.' },
   balltrail: { name: 'Ball trail', icon: '☄', picks: 0, click: true, hint: 'Click on the video – the ball leaves a glowing trail of where it went (needs the ball tracked: Ball tab or 🤖).' }
 };
 const Ann = { on: false, tool: null, color: '#ffd23b', picks: [], drag: null, raf: 0, exporting: null, sel: null, hover: null, hits: [], edit: null, cursor: null, stage: null, fix: null, zshape: 'rect', zpts: null };
@@ -59,13 +62,14 @@ const ANN_NEEDS_CAL = new Set(['passes', 'pressure', 'cover', 'space', 'shot', '
 /* ---------------------------------------------------------------- timing */
 // While the video stands still (making or checking annotations) they are shown complete; while it plays, in a
 // 3D replay and in the saved video they fade in, draw themselves and fade out.
-const annStill = () => !Ann.exporting && hasVideo() && video.paused && !(typeof V3 !== 'undefined' && V3.open && V3.mode === 'replay');
+const annStill = () => !Ann.exporting && !STOP.cur && hasVideo() && video.paused && !(typeof V3 !== 'undefined' && V3.open && V3.mode === 'replay');
 function annAlpha(a, t) {
-  if (t < a.t0 - 1e-6 || t > a.t1 + 1e-6) return 0;
-  if (annStill()) return 1;
-  return clamp(Math.min((t - a.t0) / FADE + 0.15, (a.t1 - t) / FADE + 0.15, 1), 0, 1);
+  if (annStill()) return t < a.t0 - 1e-6 || t > a.t1 + 1e-6 ? 0 : 1;
+  // 5.0: in shown time (annstops.js) – while the picture stands at a ⏸ stop the graphics go on coming in
+  if (t < a.t0 - STOP_NEAR || t > a.t1 + 1e-6) return 0;
+  const age = annAge(a, t), left = annLeft(a, t); if (age < -1e-6 || left < -1e-6) return 0;
+  return clamp(Math.min(age / FADE + 0.15, left / FADE + 0.15, 1), 0, 1);
 }
-const annGrow = (a, t, s = 0.7) => annStill() ? 1 : clamp((t - a.t0) / s, 0, 1);
 const annActive = t => (TR.anns || []).filter(a => annAlpha(a, t) > 0);
 // clock for the moving effects: video time while playing / exporting (frame-exact), wall clock while paused
 const annClock = t => Ann.exporting || !hasVideo() || !video.paused ? t : performance.now() / 1000;
@@ -73,7 +77,7 @@ const annTrack = id => TR.tracks.find(x => x.id === id);
 // the icon of an annotation (a zone shows its shape)
 const annIcon = a => a.type === 'zone' ? ANN_ZSHAPES[annZShape(a)].icon : ANN_TYPES[a.type].icon;
 const annTeamName = a => a.team ? teamName(a.team) : '?';
-const ANN_NAMES42 = { space: 'Space control', freekick: 'Free kick', pitch: 'Pitch grid', timer: 'Timer', balltrail: 'Ball trail' };
+const ANN_NAMES42 = { stop: 'Freeze', slow: 'Slow motion', space: 'Space control', freekick: 'Free kick', pitch: 'Pitch grid', timer: 'Timer', balltrail: 'Ball trail' };
 const annName = a => ANN_NAMES42[a.type] ? (a.text ? String(a.text).split('|')[0].trim() : ANN_NAMES42[a.type]) : a.type === 'board' ? (a.board && a.board.name || 'Tactic board') : a.type === 'zone' ? (a.text || (annZShape(a) === 'rect' ? 'Zone' : ANN_ZSHAPES[annZShape(a)].name + ' zone')) : a.type === 'arrow' ? (a.text || 'Arrow') : a.type === 'caption' ? String(a.text || 'Caption').split('|')[0].trim() : ANN_TEAM_TYPES.has(a.type) ? `${ANN_TYPES[a.type].name} – ${annTeamName(a)}` : a.tracks.map(id => { const tk = annTrack(id); return tk ? trackLabel(tk) : '?'; }).join(' – ');
 
 /* ---------------------------------------------------------------- geometry: image ↔ pitch */
@@ -185,7 +189,7 @@ function annBackLine(a, t) {
 // highlight / magnifier / ghost show him
 const ANN_PAINT = { zone: 'apZoneP', run: 'apRunP', link: 'apLinksP', chain: 'apLinksP', offside: 'apOffsideP', backline: 'apBackP',
   spot: 'apSpotP', label: 'apTagP', zoom: 'annZoomNone', ring: 'apRingP', glow: 'apGlowP', lens: 'apLensP', speed: 'apSpeedP', ghost: 'apGhostP', vision: 'apVisionP', arrow: 'apArrowP',
-  shape: 'apShapeP', caption: 'apCaptionP', board: 'apBoardP',
+  shape: 'apShapeP', caption: 'apCaptionP', board: 'apBoardP', stop: 'apStopP', slow: 'apStopP',
   scan: 'apScanP', passes: 'apPassesP', pressure: 'apPressureP', cover: 'apCoverP', space: 'apSpaceP', shot: 'apShotP', freekick: 'apFreeKickP', pitch: 'apPitchP', timer: 'apTimerP', balltrail: 'apBallTrailP' };
 const ANN_NEEDS_PLAYER = new Set(['spot', 'label', 'ring', 'glow', 'lens', 'speed', 'ghost', 'vision', 'scan', 'passes', 'pressure', 'cover', 'shot']);
 // the order things are laid on the picture (lowest first): grids and cells under everything, labels and clocks on top
@@ -198,7 +202,7 @@ function drawAnnotations(ctx, W, H, t, opts = {}) {
   const zoom = !opts.noZoom && opts.frame && frameW(opts.frame) ? annZoomAt(list, t, W, H) : null;
   if (zoom) return annDrawZoomed(ctx, W, H, t, opts, zoom);
   const R = arBegin(W, H, t, opts.frame);
-  const clk = annClock(t), fs = Math.max(11, Math.round(H * 0.026)), lw = Math.max(2, W * 0.0028);
+  const clk = opts.clk != null ? opts.clk : annClock(t), fs = Math.max(11, Math.round(H * 0.026)), lw = Math.max(2, W * 0.0028);
   const order = ANN_ORDER;
   const sel = [];
   list.slice().sort((a, b) => (order[a.type] || 0) - (order[b.type] || 0)).forEach(a => {
@@ -462,7 +466,7 @@ function annTrails(ctx, W, H, t, ids, span) {
 // keep the effects moving while the video is paused
 function annLoop() {
   Ann.raf = 0;
-  if (!hasVideo() || !video.paused || Ann.exporting) return;
+  if (!hasVideo() || !video.paused || Ann.exporting || STOP.cur) return;
   if (!Ann.on && !annActive(video.currentTime).length) return;
   paintAnnotations();
   if (!$('#pitch2d').classList.contains('hidden')) render2D(true);
@@ -472,6 +476,8 @@ function annKick() { if (!Ann.raf) Ann.raf = requestAnimationFrame(annLoop); }
 
 /* ---------------------------------------------------------------- authoring */
 function annSetTool(tool) {
+  // 5.0: ⏸ and 🐌 are made at once, at this moment
+  if (tool && ANN_TYPES[tool] && ANN_TYPES[tool].now) { if (tool === 'stop') annAddStop(); else if (tool === 'slow') annAddSlow(); else { if (Ann.tool) annSetTool(null); swAdd(tool); } return; }
   Ann.tool = Ann.tool === tool ? null : tool; Ann.picks = []; Ann.drag = null; Ann.stage = null; Ann.fix = null; Ann.cursorPt = null; Ann.zpts = null;
   if (typeof A3 !== 'undefined') { A3.zpts = null; A3.zoneDrag = null; }
   if (Ann.tool) annSelect(null);
@@ -518,7 +524,7 @@ async function annPickTrack(tk) {
   const T = ANN_TYPES[Ann.tool];
   if (ANN_TEAM_TYPES.has(Ann.tool)) {
     if (tk.kind !== 'player' || (tk.team !== 'Home' && tk.team !== 'Away')) { toast('Click a player of one of the two teams', 'bad', 2000); return true; }
-    if ((Ann.tool === 'offside' || Ann.tool === 'shape') && !TR.cals.some(c => c.type !== 'none')) { toast(`The ${ANN_TYPES[Ann.tool].name.toLowerCase()} needs the pitch calibration`, 'bad', 3000); return true; }
+    if ((Ann.tool === 'offside' || Ann.tool === 'shape' || ANN_NEEDS_CAL.has(Ann.tool)) && !TR.cals.some(c => c.type !== 'none')) { toast(`The ${ANN_TYPES[Ann.tool].name.toLowerCase()} needs the pitch calibration`, 'bad', 3000); return true; }
     annAdd({ type: Ann.tool, tracks: [tk.id], team: tk.team, text: '' });
     return true;
   }
@@ -585,6 +591,7 @@ async function annClickAddAt(type, m, tk, pic) {
     if (!m || m[0] < -2 || m[0] > L + 2 || m[1] < -2 || m[1] > W + 2) { toast('Click where the ball lies, on the pitch', 'bad', 2200); return null; }
     return annAdd({ type, tracks: [], pt: { m: [Math.round(m[0] * 100) / 100, Math.round(m[1] * 100) / 100] }, text: '' });
   }
+  if (type === 'gtext') return swAddText(m, pic || [0.5, 0.6], t);
   if (type === 'balltrail' && !(typeof ballTrack === 'function' && ballTrack())) { toast('No ball track yet – track the ball first (Ball tab, or 🤖 Auto-detect)', 'bad', 3500); return null; }
   if (type === 'timer') {
     const text = await Dlg.ask('Timer', 'Text under the clock (optional) – e.g. “Counter-press”, “Ball won back”:', '');
@@ -789,20 +796,23 @@ function annSelBar() {
   const a = Ann.sel ? annById(Ann.sel) : null;
   box.classList.toggle('hidden', !a);
   if (!a) return;
-  box.innerHTML = `<span class="chip" style="background:${esc(a.color)}"></span><b>${annIcon(a)} ${esc(annName(a))}</b><span class="muted">${fmtTime(a.t0)}–${fmtTime(a.t1)}</span>
-    <button class="small" id="annSelStart" title="Let it start at the current moment">⇤ start here</button><button class="small" id="annSelEnd" title="Let it end at the current moment">end here ⇥</button>
+  const isStop = a.type === 'stop', isSlow = a.type === 'slow';
+  box.innerHTML = `<span class="chip" style="background:${esc(isStop ? '#ff4757' : isSlow ? '#3ef0ff' : a.color)}"></span><b>${annIcon(a)} ${esc(annName(a))}</b><span class="muted">${isStop ? `at ${fmtTime(a.t0)} · <b>${+a.hold || 4} s</b>` : `${fmtTime(a.t0)}–${fmtTime(a.t1)}${isSlow ? ` · <b>${Math.round((+a.rate || 0.5) * 100)}%</b>` : ''}`}</span>
+    ${isStop ? '<button class="small" id="annSelPlay" title="Play from two seconds before">▶ show it</button>' : ''}
+    <button class="small" id="annSelStart" title="${isStop ? 'Stop at the current moment instead' : 'Let it start at the current moment'}">${isStop ? 'stop here' : '⇤ start here'}</button>${isStop ? '' : '<button class="small" id="annSelEnd" title="Let it end at the current moment">end here ⇥</button>'}
     <button class="small" id="annSelShort" title="Shorter (−1 s)">−1 s</button><button class="small" id="annSelLong" title="Longer (+1 s)">+1 s</button>
     ${a.type === 'board' ? `<button class="small primary" id="annSelBoard" title="Open this tactic board">📋 Open board</button>` : ''}
-    ${a.type !== 'run' && a.type !== 'board' ? `<button class="small" id="annSelText" title="Text">✎ text</button>` : ''}
+    ${a.type !== 'run' && a.type !== 'board' && !isStop && !isSlow ? `<button class="small" id="annSelText" title="Text">✎ text</button>` : ''}
     ${ANN_OPTS[a.type] ? `<button class="small" id="annSelStyle" title="Style: shape, lines, rings, wall, zoom …">⚙ style</button>` : ''}
     ${(a.tracks || []).length && !ANN_TEAM_TYPES.has(a.type) ? `<button class="small" id="annSelFix" title="The player is followed wrongly: click where he really is – he is followed again from there (the line shows where he runs)">🎯 fix tracking</button>` : ''}
     <button class="small danger" id="annSelDel" title="Delete (Delete key)">🗑</button><button class="small" id="annSelX" title="Deselect (Esc)">✕</button>
-    <span class="muted small">· click a colour to recolour it</span>`;
-  const len = d => { checkpoint(); a.t1 = Math.max(a.t0 + 0.5, Math.round((a.t1 + d) * 1000) / 1000); annChanged(); };
+    ${isStop || isSlow ? '' : '<span class="muted small">· click a colour to recolour it</span>'}`;
+  const len = d => { checkpoint(); if (isStop) a.hold = clamp((+a.hold || 4) + d, 1, 60); else a.t1 = Math.max(a.t0 + 0.5, Math.round((a.t1 + d) * 1000) / 1000); annChanged(); };
   box.querySelector('#annSelShort').onclick = () => len(-1);
   const now = () => Math.round(video.currentTime * 1000) / 1000;
-  box.querySelector('#annSelStart').onclick = () => { const t = now(); if (t >= a.t1 - 0.3) { toast('The start must be before the end (' + fmtTime(a.t1) + ')', 'bad'); return; } checkpoint(); a.t0 = t; annChanged(); };
-  box.querySelector('#annSelEnd').onclick = () => { const t = now(); if (t <= a.t0 + 0.3) { toast('The end must be after the start (' + fmtTime(a.t0) + ')', 'bad'); return; } checkpoint(); a.t1 = t; annChanged(); };
+  const pb = box.querySelector('#annSelPlay'); if (pb) pb.onclick = () => { TR.settings.stops = true; annStopsBtn(); video.currentTime = Math.max(0, a.t0 - 2); video.play(); };
+  box.querySelector('#annSelStart').onclick = () => { const t = now(); if (isStop) { checkpoint(); a.t0 = t; a.t1 = Math.min(video.duration || t + 1, t + 0.2); annChanged(); return; } if (t >= a.t1 - 0.3) { toast('The start must be before the end (' + fmtTime(a.t1) + ')', 'bad'); return; } checkpoint(); a.t0 = t; annChanged(); };
+  const eb = box.querySelector('#annSelEnd'); if (eb) eb.onclick = () => { const t = now(); if (t <= a.t0 + 0.3) { toast('The end must be after the start (' + fmtTime(a.t0) + ')', 'bad'); return; } checkpoint(); a.t1 = t; annChanged(); };
   box.querySelector('#annSelLong').onclick = () => len(1);
   box.querySelector('#annSelDel').onclick = () => annDelete(a.id);
   box.querySelector('#annSelX').onclick = () => annSelect(null);
@@ -965,7 +975,7 @@ function annListPop() {
 async function annExport() {
   if (!api.v3dBegin) { toast('Saving the video works in the installed desktop app', 'bad'); return; }
   if (Ann.exporting || (typeof PL !== 'undefined' && PL.job) || (typeof V3 !== 'undefined' && V3.exporting)) { toast('Another video is being saved – wait until it is finished', 'bad', 3000); return; }
-  const anns = TR.anns || [];
+  const anns = (TR.anns || []).filter(a => !(a.t0 <= 0.01 && a.t1 >= (video.duration || 0) - 0.5));   // not the ones for the whole video (scoreboard)
   let t0, t1;
   if (clipIO.in != null && clipIO.out != null && clipIO.out > clipIO.in) { t0 = clipIO.in; t1 = clipIO.out; }
   else if (anns.length) { t0 = Math.max(0, Math.min(...anns.map(a => a.t0)) - 1); t1 = Math.min(video.duration || 1e9, Math.max(...anns.map(a => a.t1)) + 1); }
@@ -974,8 +984,9 @@ async function annExport() {
   const r = await Dlg.open('🎬 Video with annotations', `<p>From <b>${fmtTime(t0)}</b> to <b>${fmtTime(t1)}</b> (${(t1 - t0).toFixed(1)} s)${clipIO.in != null && clipIO.out != null ? ' – the clip IN–OUT marks' : ' – around your annotations (set clip IN / OUT to choose)'}.</p>
     <label class="blk"><input type="checkbox" id="aeTags"> Also show the tracking markers of all players</label>
     <label class="blk"><input type="checkbox" id="aeSound" checked> Keep the sound</label>
+    ${annPieces(t0, t1).plain ? '' : '<label class="blk"><input type="checkbox" id="aeStops" checked> ⏸ With the stops and the slow motion</label>'}
     <label class="blk">Size <select id="aeSize"><option value="1080">1080p</option><option value="720" selected>720p (faster)</option></select></label>`,
-  [{ label: 'Cancel' }, { label: 'Save MP4', primary: true, value: 'go', onClick: () => { opt = { tags: $('#aeTags').checked, sound: $('#aeSound').checked, size: Number($('#aeSize').value) }; } }]);
+  [{ label: 'Cancel' }, { label: 'Save MP4', primary: true, value: 'go', onClick: () => { opt = { tags: $('#aeTags').checked, sound: $('#aeSound').checked, size: Number($('#aeSize').value), stops: !$('#aeStops') || $('#aeStops').checked }; } }]);
   if (r !== 'go' || !opt) return null;
   return annRender(t0, t1, opt);
 }
@@ -983,13 +994,15 @@ async function annRender(t0, t1, opt) {
   const vw = video.videoWidth || 1920, vh = video.videoHeight || 1080, hh = Math.min(opt.size || 720, vh), ww = Math.round(vw * hh / vh / 2) * 2;
   const fps = clamp(Math.round(1 / frameDur()), 10, 60);
   const base = `${(project.info && project.info.name) || 'match'} annotated ${fmtTime(t0).replace(':', '-')}-${fmtTime(t1).replace(':', '-')}.mp4`.replace(/[\\/:*?"<>|]/g, '');
+  // 5.0: with ⏸ stops and 🐌 slow motion the saved video is longer than the piece of the match: pieces (annstops.js)
+  const all = annPieces(t0, t1), P = opt.stops === false || all.plain ? { list: [{ v0: t0, v1: t1, rate: 1, at: 0 }], total: t1 - t0, plain: true } : all;
   const b = await api.v3dBegin({ defaultName: project.dir ? project.dir + '/clips/' + base : base, fps, w: ww, h: hh, title: 'Save video with annotations',
-    under: { path: videoInfo.playPath || videoInfo.path, t0, dur: t1 - t0, sound: !!opt.sound } });
+    under: { path: videoInfo.playPath || videoInfo.path, t0, dur: t1 - t0, sound: !!opt.sound, pieces: P.plain ? null : P.list, total: P.total } });
   if (!b || !b.ok) { if (b && b.error) toast('Could not start the video: ' + b.error, 'bad', 5000); return null; }
   video.pause();
   const c = document.createElement('canvas'); c.width = ww; c.height = hh;
-  const ctx = c.getContext('2d'), n = Math.max(1, Math.round((t1 - t0) * fps));
-  const job = Ann.exporting = { cancel: false };
+  const ctx = c.getContext('2d'), n = Math.max(1, Math.round(P.total * fps));
+  const job = Ann.exporting = { cancel: false }, clockBack = annClockSave();
   const bar = document.createElement('div'); bar.className = 'exportbox'; bar.style.cssText = 'position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);z-index:20;min-width:280px;text-align:center';
   bar.innerHTML = '<b>🎬 Saving the video with annotations…</b><div class="aibar"><div style="width:0%"></div></div><div class="small muted" id="aeTxt"></div><button class="small danger">Cancel</button>';
   $('#videoWrap').appendChild(bar); bar.querySelector('button').onclick = () => { job.cancel = true; };
@@ -998,10 +1011,10 @@ async function annRender(t0, t1, opt) {
   try {
     frames = await annFrameSource(t0, t1, fps, ww, hh);
     for (let k = 0; k < n && !job.cancel; k++) {
-      const t = t0 + k / fps;
+      const t = annPieceSet(P, k / fps);
       ctx.clearRect(0, 0, ww, hh);
       if (opt.tags) drawTrackingOverlay(ctx, ww, hh, true, t);
-      drawAnnotations(ctx, ww, hh, t, { frame: await frames.frame(k) });
+      drawAnnotations(ctx, ww, hh, t, { frame: await frames.frame(Math.max(0, Math.round((t - t0) * fps))), clk: k / fps });
       const blob = await new Promise(rs => c.toBlob(rs, 'image/png'));
       if (!(await api.v3dFrame(new Uint8Array(await blob.arrayBuffer())))) { job.cancel = true; break; }
       if (k % 4 === 0) { bar.querySelector('.aibar div').style.width = Math.round(k / n * 100) + '%'; bar.querySelector('#aeTxt').textContent = `${k} / ${n} frames`; }
@@ -1009,7 +1022,7 @@ async function annRender(t0, t1, opt) {
     res = await api.v3dEnd({ cancel: job.cancel });
   } catch (e) { await api.v3dEnd({ cancel: true }); res = { ok: false, error: String(e && e.message || e) }; }
   if (frames) await frames.close();
-  Ann.exporting = null; bar.remove(); video.currentTime = realNow;
+  Ann.exporting = null; clockBack(); bar.remove(); video.currentTime = realNow;
   if (res && res.ok) toast('🎬 Saved: ' + res.file.split(/[\\/]/).pop(), 'ok', 4500);
   else if (res && res.cancelled) toast('Video cancelled', 'bad');
   else toast('Saving failed: ' + (res && res.error || 'unknown error'), 'bad', 6000);
@@ -1051,7 +1064,14 @@ const ANN_SAY = [
   // 4.2
   { re: /^(?:pressure|pressing)(?: on)?\s+(.+)$/, type: 'pressure' },
   { re: /^(?:passing options|passing lanes|pass options)(?: for| of)?\s+(.+)$/, type: 'passes' },
-  { re: /^(?:shot angle|shooting angle)(?: of| for)?\s+(.+)$/, type: 'shot' }
+  { re: /^(?:shot angle|shooting angle)(?: of| for)?\s+(.+)$/, type: 'shot' },
+  // 5.0
+  { re: /^(?:player card|card)(?: for| of)?\s+(.+)$/, type: 'card' },
+  { re: /^trail(?: of)?\s+(.+)$/, type: 'trail' },
+  { re: /^heat ?map(?: of)?\s+(.+)$/, type: 'heat' },
+  { re: /^packing\s+(.+?)\s+(?:and|to)\s+(.+)$/, type: 'packing' },
+  { re: /^units\s+(.+)$/, type: 'units' },
+  { re: /^marking\s+(.+)$/, type: 'marking' }
 ];
 const annNorm = s => String(s || '').toLowerCase().replace(/[.,!?;:]/g, ' ').replace(/\s+/g, ' ').trim();
 // "home …", "away …", "opposition …" or a team's own name in front of the words → [team, rest]
@@ -1121,6 +1141,12 @@ function annSayMore(s, raw, t, goTo) {
     if (!Ann.on) annOpen();
     goTo(); return done(annAdd({ type: 'caption', tracks: [], text: m[1].trim().slice(0, 80) }));
   }
+  // 5.0: the stops and the TV graphics
+  if (/^(freeze|freeze here|slow motion|scoreboard|match stats|line up)$/.test(s)) {
+    if (!Ann.on) annOpen();
+    goTo(); const a = s.startsWith('freeze') ? annAddStop() : s === 'slow motion' ? annAddSlow() : swAdd({ scoreboard: 'score', 'match stats': 'stats', 'line up': 'lineup' }[s]);
+    return a ? { ok: true, msg: `${annIcon(a)} ${annName(a)}` } : { ok: false, msg: 'Not added' };
+  }
   // 4.2: space control (Voronoi cells) and the pitch grid of thirds and lanes
   if (/^(space control|pitch grid)$/.test(s)) {
     if (!TR.cals.some(c => c.type !== 'none')) return { ok: false, msg: `${s === 'space control' ? 'Space control' : 'The pitch grid'} needs the pitch calibration` };
@@ -1186,7 +1212,7 @@ function annCommand(text, at) {
     annDelete(Ann.sel); return { ok: true, msg: 'Annotation deleted' };
   }
   // 3.8: zones, shapes, arrows, captions (with the palette closed, a code word of your code window still tags)
-  if (/^(circle|triangle|polygon|zone|team shape|arrow|caption|space control|pitch grid)\b/.test(s)) {
+  if (/^(circle|triangle|polygon|zone|team shape|arrow|caption|space control|pitch grid|freeze|slow motion|scoreboard|match stats|line up)\b/.test(s)) {
     if (!Ann.on && !/^caption\b/.test(s)) { const first = s.split(' ')[0]; if (VOC.codes.some(k => k.words && k.words[0] === first)) return null; }
     const r = annSayMore(s, text, t, goTo); if (r) return r;
   }
@@ -1199,16 +1225,16 @@ function annCommand(text, at) {
   if (ANN_TEAM_TYPES.has(type)) {
     const [team] = annTeamPrefix(hit.m[1]);
     if (!team) return { ok: false, msg: `Say which team: “${T.name.toLowerCase()} home” or “… away”` };
-    if (type === 'offside' && !TR.cals.some(c => c.type !== 'none')) return { ok: false, msg: 'The offside line needs the pitch calibration' };
+    if ((type === 'offside' || ANN_NEEDS_CAL.has(type)) && !TR.cals.some(c => c.type !== 'none')) return { ok: false, msg: `${T.name} needs the pitch calibration` };
     if (!Ann.on) annOpen();
     goTo();
     const a = annAdd({ type, tracks: [], team, text: '' });
     return { ok: true, msg: `${T.icon} ${annName(a)}` };
   }
   if (ANN_NEEDS_CAL.has(type) && !TR.cals.some(c => c.type !== 'none')) return { ok: false, msg: `${T.name} needs the pitch calibration` };
-  const picks = (type === 'link' ? [hit.m[1], hit.m[2]] : [hit.m[1]]).map(w => annTrackFromText(w, t));
+  const picks = (type === 'link' || type === 'packing' ? [hit.m[1], hit.m[2]] : [hit.m[1]]).map(w => annTrackFromText(w, t));
   const bad = picks.find(x => x.err); if (bad) return { ok: false, msg: bad.err };
-  if (type === 'link' && picks[0].tk === picks[1].tk) return { ok: false, msg: 'Two different players, please' };
+  if ((type === 'link' || type === 'packing') && picks[0].tk === picks[1].tk) return { ok: false, msg: 'Two different players, please' };
   if (!Ann.on) annOpen();
   goTo();
   picks.forEach(x => annEnsureFollow(x.tk));
@@ -1220,7 +1246,8 @@ function annCommand(text, at) {
 // recogniser may hear changes what it makes of the tagging words (a test phrase “… pass …” was heard as “finished”)
 const ANN_GRAMMAR_OPEN = ['glow', 'ring', 'magnify', 'magnifier', 'zoom', 'in', 'on', 'speed', 'of',
   'circle', 'around', 'round', 'triangle', 'polygon', 'zone', 'team', 'shape', 'from', 'towards', 'metres', 'meters',   // 3.8
-  'pressure', 'pressing', 'passing', 'options', 'lanes', 'shot', 'shooting', 'angle', 'for', 'space', 'control', 'grid'];   // 4.2
+  'pressure', 'pressing', 'passing', 'options', 'lanes', 'shot', 'shooting', 'angle', 'for', 'space', 'control', 'grid',   // 4.2
+  'card', 'trail', 'heat', 'map', 'packing', 'units', 'marking', 'freeze', 'here', 'slow', 'motion', 'scoreboard', 'match', 'stats', 'up'];   // 5.0
 const ANN_GRAMMAR = ['spotlight', 'highlight', 'name', 'tag', 'run', 'arrow', 'distance', 'between', 'and', 'to', 'offside', 'line', 'back', 'four', 'defensive',
   'home', 'away', 'opposition', 'next', 'previous', 'last', 'annotation', 'delete', 'remove', 'this', 'that', 'selected'];
 
@@ -1233,28 +1260,31 @@ function annSpan(s, e) {
 }
 // draws the annotations from t0 to t1 frame by frame on a transparent picture → a temp video layer the export lays over
 // the clip ({ path, t0, t1 }); null when cancelled
-async function annOverlayFile(t0, t1, w, h, onFrame, job) {
-  const fps = clamp(Math.round(1 / frameDur()), 10, 60), n = Math.max(1, Math.round((t1 - t0) * fps));
+// P (5.0): the pieces of a clip with stops / slow motion – the layer is then as long as the clip that is seen
+async function annOverlayFile(t0, t1, w, h, onFrame, job, P) {
+  if (!P) P = { list: [{ v0: t0, v1: t1, rate: 1, at: 0 }], total: t1 - t0, plain: true };
+  const fps = clamp(Math.round(1 / frameDur()), 10, 60), n = Math.max(1, Math.round(P.total * fps));
   const b = await api.v3dBegin({ overlay: true, fps, w, h });
   if (!b || !b.ok) throw new Error((b && b.error) || 'the annotation layer could not be started');
   const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const ctx = c.getContext('2d'), was = Ann.exporting;
+  const ctx = c.getContext('2d'), was = Ann.exporting, clockBack = annClockSave();
   Ann.exporting = job || { cancel: false };
   const frames = await annFrameSource(t0, t1, fps, w, h);
   try {
     for (let k = 0; k < n; k++) {
       if (job && job.cancel) { await api.v3dEnd({ cancel: true }); return null; }
       ctx.clearRect(0, 0, w, h);
-      const t = t0 + k / fps;
-      drawAnnotations(ctx, w, h, t, { frame: await frames.frame(k) });
+      const t = annPieceSet(P, k / fps);
+      drawAnnotations(ctx, w, h, t, { frame: await frames.frame(Math.max(0, Math.round((t - t0) * fps))), clk: k / fps });
+      if (STOP.piece && STOP.piece.draw && typeof drawShapes === 'function') drawShapes(ctx, STOP.piece.draw.shapes, w, h);
       const blob = await new Promise(rs => c.toBlob(rs, 'image/png'));
       if (!(await api.v3dFrame(new Uint8Array(await blob.arrayBuffer())))) break;
       if (onFrame && (k % 3 === 0 || k === n - 1)) onFrame(k + 1, n);
     }
-  } catch (e) { await api.v3dEnd({ cancel: true }); throw e; } finally { Ann.exporting = was; await frames.close(); }
+  } catch (e) { await api.v3dEnd({ cancel: true }); throw e; } finally { Ann.exporting = was; clockBack(); await frames.close(); }
   const r = await api.v3dEnd({});
   if (!r || !r.ok) throw new Error((r && r.error) || 'the annotation layer failed');
-  return { path: r.file, t0, t1: t0 + n / fps };
+  return { path: r.file, t0, t1: P.plain ? t0 + n / fps : t1, total: n / fps, shown: !P.plain };
 }
 
 /* ---------------------------------------------------------------- the palette can be moved by its title */
@@ -1282,6 +1312,9 @@ document.addEventListener('click', e => { if (e.target && e.target.id === 'annFo
 $('#annKey').onclick = () => { TR.settings.annKey = TR.settings.annKey === false; markDirty(); annKeyBtn(); paintAnnotations(); };
 function annKeyBtn() { const b = $('#annKey'); if (b) { b.classList.toggle('on', TR.settings.annKey !== false); b.title = TR.settings.annKey !== false ? 'Players in front of the lines, rings and zones on the grass: ON (click to turn off – e.g. when a team plays in green)' : 'Players in front of what lies on the grass: OFF (click to turn on)'; } }
 ANN_SHOW.push(annKeyBtn);
+function annStopsBtn() { const b = $('#annStops'); if (b) { const on = TR.settings.stops !== false; b.classList.toggle('on', on); b.title = 'Stops and slow motion while the video plays here: ' + (on ? 'ON' : 'OFF') + ' (🎬 asks when it saves)'; } }
+ANN_SHOW.push(annStopsBtn);
+$('#annStops').onclick = () => { TR.settings.stops = TR.settings.stops === false; markDirty(); annStopsBtn(); paintAnnotations(); };
 $('#annPrev').onclick = () => annStep(-1);
 $('#annNext').onclick = () => annStep(1);
 $$('#annBar [data-ann]').forEach(b => b.onclick = () => annSetTool(b.dataset.ann));

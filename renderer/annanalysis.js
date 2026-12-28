@@ -878,5 +878,6 @@ function annSvgPlus(a, t, al, col) {
     }
     runs.filter(P => P.length > 1).forEach(P => { s += `<polyline points="${pts(P)}" fill="none" stroke="${col}" stroke-width=".5" stroke-linecap="round"/>`; });
   }
+  if (!s && typeof annSvgShow === 'function') return annSvgShow(a, t, al, col);
   return s ? `<g opacity="${al}">${s}</g>` : '';
 }

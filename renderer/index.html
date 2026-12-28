@@ -203,6 +203,24 @@
             <button data-ann="pitch" title="Pitch grid: click on the pitch – thirds, five lanes with the half-spaces, or the 18 zones"><span>▦</span><i>Grid</i></button>
             <button data-ann="timer" title="Timer: click where the clock goes – it counts the seconds, with a target (5 s counter-press …)"><span>⏱</span><i>Timer</i></button>
             <button data-ann="balltrail" title="Ball trail: click on the video – the ball’s path as a glowing trail (needs the ball tracked)"><span>☄</span><i>Ball trail</i></button>
+            <button data-ann="units" title="Units: click any player of a team – its lines joined up, the formation and the gaps between the lines"><span>☰</span><i>Units</i></button>
+            <button data-ann="marking" title="Marking: click any player of the DEFENDING team – every attacker joined to his nearest defender: marked, loose or free"><span>🤝</span><i>Marking</i></button>
+            <button data-ann="packing" title="Packing: click the passer, then the receiver – how many opponents this pass takes out of the game"><span>📦</span><i>Packing</i></button>
+            <button data-ann="heat" title="Heat map on the grass: click a player – where he has been (⚙ his whole team)"><span>🌡</span><i>Heat</i></button>
+          </div>
+          <div class="asub" title="Graphics as in a TV broadcast">📺 TV</div>
+          <div class="atools">
+            <button data-ann="card" title="Player card: click a player – number, name and his numbers (tags, or speed and distance) beside him"><span>🪪</span><i>Card</i></button>
+            <button data-ann="score" title="Scoreboard with the match clock, for the whole video – the score from your Goal tags"><span>🆚</span><i>Score</i></button>
+            <button data-ann="stats" title="Match stats: a board with the numbers of both teams, from the tags"><span>📊</span><i>Stats</i></button>
+            <button data-ann="lineup" title="Line-up: the starting eleven on a little pitch (⚙ team)"><span>👥</span><i>Line-up</i></button>
+            <button data-ann="gtext" title="Grass text: click on the pitch and type – the words are painted on the grass"><span>🅰</span><i>Text</i></button>
+            <button data-ann="trail" title="Trail: click a player – a ribbon on the grass where he has just run"><span>💫</span><i>Trail</i></button>
+          </div>
+          <div class="asub" title="How the video itself plays while it explains">⏸ Video</div>
+          <div class="atools">
+            <button data-ann="stop" title="Freeze: the video stops at this moment for some seconds; the graphics that begin here build up one after another, then it goes on – while playing here and in saved videos"><span>⏸</span><i>Freeze</i></button>
+            <button data-ann="slow" title="Slow motion from here (or over clip IN–OUT) – then go to its end and press “end here ⇥”"><span>🐌</span><i>Slow-mo</i></button>
           </div>
           <div class="acols">
             <button data-acolor="#ffd23b" class="sw on" style="background:#ffd23b" title="Yellow"></button>
@@ -221,6 +239,7 @@
             <button id="annNext" title="Next annotation (paused, selected)">⏭</button>
             <button id="annBoard" class="abig" title="Tactic board from this moment: draw and animate on a 3D / 2D board, then back to the video">📋 Board</button>
             <button id="annList" title="Annotations in this video">☰ <span id="annN">0</span></button>
+            <button id="annStops" class="on" title="Stops and slow motion while the video plays here">⏸</button>
             <button id="annKey" class="on" title="Players in front of what lies on the grass">🧍</button>
             <button id="annExport" title="Save the video with the annotations as MP4 (clip IN–OUT, or around the annotations)">🎬</button>
             <button id="annClose" title="Close (Esc)">✕</button>
@@ -482,10 +501,13 @@
 <script src="positions.js"></script>
 <script src="roles.js"></script>
 <script src="annotate.js"></script>
+<script src="annrings.js"></script>
 <script src="annfx.js"></script>
 <script src="annrender.js"></script>
+<script src="annstops.js"></script>
 <script src="annpaint.js"></script>
 <script src="annanalysis.js"></script>
+<script src="annshow.js"></script>
 <script src="stage3d.js"></script>
 <script src="annotate3d.js"></script>
 <script src="view3d.js"></script>

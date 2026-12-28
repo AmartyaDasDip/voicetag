@@ -9,7 +9,6 @@
 const AFX = { layers: {}, vid: null, vidSrc: '' };
 
 /* ---------------------------------------------------------------- style options of each kind */
-const AP_RING_STYLES = [['holo', '◌ halo – light ring, turning'], ['duo', '◎ two colours'], ['classic', '○ thin light ring'], ['target', '◉ target, pulsing'], ['disc', '● disc of light']];
 const AP_AREAS = [['glass', '◌ glass – light at the edge'], ['dots', '⁙ glass with dots'], ['hatch', '▨ stripes'], ['grid', '▦ grid'], ['flat', '■ flat']];
 const ANN_OPTS = {
   ring: [
@@ -18,6 +17,7 @@ const ANN_OPTS = {
     { k: 'size', label: 'Size', type: 'sel', def: 1, choices: [[0.75, 'small'], [1, 'normal'], [1.3, 'big']] },
     { k: 'shape', label: 'Shape', type: 'sel', def: 'circle', choices: [['circle', '○ circle'], ['square', '□ square'], ['diamond', '◇ diamond'], ['triangle', '△ triangle'], ['hex', '⬡ hexagon']] },
     { k: 'spin', label: 'Turning', type: 'bool', def: true },
+    { k: 'glass', label: 'Glass cylinder on it', type: 'bool', def: true },
     { k: 'pointer', label: 'Over the head', type: 'sel', def: 'none', choices: [['none', 'nothing'], ['name', 'name box'], ['number', 'number'], ['arrow', '▼ marker']] }
   ],
   label: [{ k: 'callout', label: 'Box', type: 'sel', def: 'dark', choices: [['dark', 'dark (orange name)'], ['light', 'light (red name)']] }],
@@ -57,7 +57,7 @@ const ANN_OPTS = {
     { k: 'width', label: 'Width', type: 'sel', def: 1, choices: [[0.7, 'thin'], [1, 'normal'], [1.5, 'thick']] },
     { k: 'meters', label: 'Length in metres', type: 'bool', def: false }
   ],
-  run: [{ k: 'width', label: 'Width', type: 'sel', def: 1, choices: [[0.7, 'thin'], [1, 'normal'], [1.5, 'wide']] }],
+  run: [{ k: 'width', label: 'Width', type: 'sel', def: 1, choices: [[0.7, 'thin'], [1, 'normal'], [1.5, 'wide']] }, { k: 'flow', label: 'Chevrons running along it', type: 'bool', def: true }],
   chain: [
     { k: 'band', label: 'Band on the grass', type: 'bool', def: true },
     { k: 'slab', label: 'Raised band (3D edge)', type: 'bool', def: true },
@@ -82,6 +82,13 @@ const ANN_OPTS = {
     { k: 'col2', label: 'Frame and arrows', type: 'col', def: '#ffd23b' }
   ],
   spot: [{ k: 'beam', label: 'Column of light', type: 'bool', def: true }, { k: 'dim', label: 'Rest of the picture darker', type: 'bool', def: true }],
+  // 5.0
+  stop: [
+    { k: 'hold', label: 'How long', type: 'sel', def: 4, field: true, choices: [[2, '2 s'], [3, '3 s'], [4, '4 s'], [5, '5 s'], [6, '6 s'], [8, '8 s'], [10, '10 s'], [15, '15 s'], [20, '20 s']] },
+    { k: 'order', label: 'The graphics come in', type: 'sel', def: 'one', choices: [['one', 'one after another'], ['all', 'all at once']] },
+    { k: 'wait', label: 'Until I press ▶ (only here – a saved video uses the seconds)', type: 'bool', def: false }
+  ],
+  slow: [{ k: 'rate', label: 'Speed', type: 'sel', def: 0.5, field: true, choices: [[0.25, '25 % – very slow'], [0.35, '35 %'], [0.5, '50 % – half speed'], [0.75, '75 %']] }],
   zoom: [
     { k: 'zoom', label: 'How close', type: 'sel', def: 2, choices: [[1.5, '1.5×'], [2, '2×'], [2.5, '2.5×'], [3, '3×']] },
     { k: 'ease', label: 'Zoom in / out over', type: 'sel', def: 0.8, choices: [[0.4, '0.4 s'], [0.8, '0.8 s'], [1.5, '1.5 s']] }
@@ -128,7 +135,7 @@ async function annFrameAt(t) {
 // the pictures for a saved video from t0, frame by frame at fps and w × h (ffmpeg in order; the hidden video as a
 // fallback). frame(k) gives the picture of frame k – call it for k = 0, 1, 2 … in order.
 async function annFrameSource(t0, t1, fps, w, h) {
-  const any = (TR.anns || []).some(a => a.t1 > t0 && a.t0 < t1);
+  const any = (TR.anns || []).some(a => a.t1 > t0 && a.t0 < t1 && !ANN_SCREEN.has(a.type) && !STOP_NONE.has(a.type) || (a.type === 'zoom' && a.t1 > t0 && a.t0 < t1));
   if (!any || !((TR.anns || []).some(annWantsFrame) || annKeyOn())) return { frame: async () => null, close: async () => {} };
   const src = videoInfo && (videoInfo.playPath || videoInfo.path);
   let job = null;
@@ -154,7 +161,7 @@ const annWantsFrame = a => ['glow', 'lens', 'ghost', 'zoom'].includes(a.type) ||
 // does drawing the annotations at t need the picture? (players in front, highlight, magnifier, ghost, grey surroundings)
 function annNeedsFrame(t) {
   const list = annActive(t); if (!list.length) return false;
-  return list.some(annWantsFrame) || annKeyOn();
+  return list.some(annWantsFrame) || (annKeyOn() && list.some(a => !ANN_SCREEN.has(a.type)));
 }
 // a point stored with an annotation: pitch metres { m }, or a picture point { i, t } that moves with the camera
 function annStorePoint(x, y, t) {

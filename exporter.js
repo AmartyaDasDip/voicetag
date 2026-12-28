@@ -82,6 +82,25 @@ function writePng(dataUrl, file) {
   fs.writeFileSync(file, Buffer.from(String(dataUrl).replace(/^data:image\/png;base64,/, ''), 'base64'));
   return file;
 }
+// 5.0: pieces of a video one after another – { v0, v1, rate } plays that part (slower with rate < 1), { hold, T } stands
+// on the picture of T – as an ffmpeg filter over input 0, which starts at t0. Ends in [pv] (and [pa])
+function atempo(r) { const out = []; let x = r; while (x < 0.5 - 1e-9) { out.push('atempo=0.5'); x /= 0.5; } out.push('atempo=' + x.toFixed(4)); return out.join(','); }
+function piecesFilter(list, t0, fmt) {
+  const { W, H, F, audio } = fmt, parts = [], names = [], n = v => Math.max(0, v).toFixed(4);
+  list.forEach((p, i) => {
+    if (p.hold) {
+      // the picture shown at T: the last one that began at or before it
+      parts.push(`[0:v]trim=start=${n(p.T - t0 - 0.6 / F)}:end=${n(p.T - t0 + 1.6 / F)},setpts=PTS-STARTPTS,scale=${W}:${H},setsar=1,fps=${F},trim=end_frame=1,tpad=stop_mode=clone:stop_duration=${n(p.hold)},setpts=N/${F}/TB,trim=duration=${n(p.hold)},format=yuv420p[v${i}]`);
+      if (audio) parts.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${n(p.hold)}[a${i}]`);
+    } else {
+      const r = Math.max(0.05, Number(p.rate) || 1), d = (p.v1 - p.v0) / r;
+      parts.push(`[0:v]trim=start=${n(p.v0 - t0)}:end=${n(p.v1 - t0)},setpts=(PTS-STARTPTS)/${r},scale=${W}:${H},setsar=1,fps=${F},format=yuv420p[v${i}]`);
+      if (audio) parts.push(`[0:a]atrim=start=${n(p.v0 - t0)}:end=${n(p.v1 - t0)},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo${r !== 1 ? ',' + atempo(r) : ''},apad,atrim=duration=${n(d)}[a${i}]`);
+    }
+    names.push(`[v${i}]` + (audio ? `[a${i}]` : ''));
+  });
+  return { filter: parts.join(';') + `;${names.join('')}concat=n=${list.length}:v=1:a=${audio ? 1 : 0}[pv]${audio ? '[pa]' : ''}`, audio };
+}
 function encArgs(fmt) {
   return ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-video_track_timescale', '90000',
     ...(fmt.audio ? ['-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2'] : ['-an'])];
@@ -116,6 +135,16 @@ function frameArgs(src, t, ov, out, fmt) {
   return ['-hide_banner', '-y', '-ss', t.toFixed(3), '-i', src, '-ss', lay.toFixed(3), '-i', ov.path,
     '-filter_complex', `[0:v]scale=${fmt.W}:${fmt.H},setsar=1,setpts=PTS-STARTPTS[b];[1:v]format=rgba,scale=${fmt.W}:${fmt.H},setpts=PTS-STARTPTS[a];[b][a]overlay=0:0:format=auto[v]`, '-map', '[v]', '-frames:v', '1', out];
 }
+// 5.0: a whole clip with stops / slow motion in one go: its pieces, the annotation layer over them (as long as the clip is
+// seen), the caption on top
+function pieceClipArgs(src, c, cap, out, fmt) {
+  const { W, H } = fmt, t0 = Math.max(0, c.start), P = piecesFilter(c.pieces, t0, fmt), total = c.pieces.reduce((s, p) => s + (p.hold || (p.v1 - p.v0) / (p.rate || 1)), 0);
+  const ins = ['-ss', t0.toFixed(3), '-t', (c.end - t0 + 0.2).toFixed(3), '-i', src], chain = [P.filter]; let cur = 'pv', k = 1;
+  if (c.overlay && c.overlay.path) { ins.push('-i', c.overlay.path); chain.push(`[${k}:v]format=rgba,scale=${W}:${H},setpts=PTS-STARTPTS[a1]`, `[${cur}][a1]overlay=0:0:eof_action=pass:format=auto[o1]`); cur = 'o1'; k++; }
+  if (cap) { ins.push('-i', cap); chain.push(`[${k}:v]scale=${W}:${H}[c]`, `[${cur}][c]overlay=0:0[o2]`); cur = 'o2'; k++; }
+  chain.push(`[${cur}]format=yuv420p[v]`);
+  return { args: ['-hide_banner', '-y', ...ins, '-filter_complex', chain.join(';'), '-map', '[v]', ...(P.audio ? ['-map', '[pa]'] : []), '-t', total.toFixed(3), ...encArgs(fmt), out], total };
+}
 function stillSegArgs(basePng, overPng, dur, out, fmt) {
   const { W, H, F } = fmt;
   const ins = ['-loop', '1', '-framerate', String(F), '-t', dur.toFixed(3), '-i', basePng];
@@ -141,6 +170,7 @@ async function exportWithExtras(opts) {
     const segs = [];
     if (c.title) segs.push({ kind: 'still', dur: titleDur, base: writePng(c.title, path.join(work, `t${i}.png`)) });
     const cap = c.caption ? writePng(c.caption, path.join(work, `c${i}.png`)) : null;
+    if (Array.isArray(c.pieces) && c.pieces.length) { segs.push({ kind: 'pieces', cap, dur: c.pieces.reduce((s, p) => s + (p.hold || (p.v1 - p.v0) / (p.rate || 1)), 0) }); return { c, segs }; }
     let cur = Math.max(0, c.start);
     const ov = c.overlay && c.overlay.path ? { path: c.overlay.path, t0: Number(c.overlay.t0) || 0, t1: Number(c.overlay.t1) || 0 } : null;
     (c.drawings || []).filter(d => d.t >= c.start && d.t <= c.end).sort((a, b) => a.t - b.t).forEach((d, k) => {
@@ -162,6 +192,7 @@ async function exportWithExtras(opts) {
         const out = path.join(work, `seg${String(n++).padStart(5, '0')}.mp4`);
         const len = g.kind === 'video' ? g.e - g.s : g.dur;
         if (g.kind === 'video') await runFfmpeg(ffmpeg, videoSegArgs(videoPath, g.s, g.e, g.cap, out, fmt, g.ov), job, s => report(i, Math.min(s, len)));
+        else if (g.kind === 'pieces') await runFfmpeg(ffmpeg, pieceClipArgs(videoPath, plan[i].c, g.cap, out, fmt).args, job, s => report(i, Math.min(s, len)));
         else if (g.kind === 'still') await runFfmpeg(ffmpeg, stillSegArgs(g.base, null, g.dur, out, fmt), job);
         else {
           const frame = path.join(work, `f${n}.png`);
@@ -196,7 +227,7 @@ async function exportWithExtras(opts) {
 async function exportClips(opts) {
   const { ffmpeg, videoPath, clips, mode, quality, target, job, onProgress } = opts;
   if (!clips || !clips.length) throw new Error('No clips selected');
-  const extras = quality !== 'fast' && clips.some(c => c.title || c.caption || (c.drawings && c.drawings.length) || c.overlay);
+  const extras = quality !== 'fast' && clips.some(c => c.title || c.caption || (c.drawings && c.drawings.length) || c.overlay || (c.pieces && c.pieces.length));
   if (extras) return exportWithExtras(opts);
   const total = clips.reduce((s, c) => s + Math.max(0.1, c.end - c.start), 0);
   let done = 0;
@@ -252,4 +283,4 @@ async function convertToMp4({ ffmpeg, input, output, job, onProgress }) {
   }
 }
 
-module.exports = { createJob, cancel, exportClips, clipArgs, probe, convertToMp4, runFfmpeg };
+module.exports = { createJob, cancel, exportClips, clipArgs, probe, convertToMp4, runFfmpeg, piecesFilter };

@@ -311,7 +311,11 @@ button.chip.cutchip { border-color: #8e44ad; }
 #annPop .arow.on{background:rgba(255,210,59,.12)}
 #annPop label.arow{cursor:pointer}
 #annPop .arow select{max-width:170px}
-#annBar #annKey.on{background:rgba(46,204,113,.25);border-color:#2ecc71}
+#annBar #annKey.on,#annBar #annStops.on{background:rgba(46,204,113,.25);border-color:#2ecc71}
+/* 5.0: how long the picture still stands at a stop */
+#stopBar{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(0,0,0,.45);z-index:6;pointer-events:none}
+#stopBar i{display:block;height:100%;width:0;background:#ff4757}
+#stopBar span{position:absolute;right:10px;bottom:9px;font-size:12px;font-weight:700;color:#fff;text-shadow:0 1px 3px #000}
 #annFol{color:#7fd6ff;pointer-events:auto}
 #annFol.hidden{display:none}
 #annInfo{position:absolute;left:222px;bottom:10px;z-index:7;max-width:calc(100% - 236px);display:flex;flex-direction:column;gap:4px;pointer-events:none}

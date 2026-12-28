@@ -77,7 +77,13 @@ function a3GroundBounds(list, t) {
   const { L, W } = pitchDims(), b = [Infinity, Infinity, -Infinity, -Infinity];
   const add = (p, r = 7) => { if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return; b[0] = Math.min(b[0], p[0] - r); b[1] = Math.min(b[1], p[1] - r); b[2] = Math.max(b[2], p[0] + r); b[3] = Math.max(b[3], p[1] + r); };
   list.forEach(a => {
-    if (a.type === 'caption' || a.type === 'zoom' || a.type === 'timer') return;
+    if (ANN_NOT3D.has(a.type)) return;
+    // 5.0
+    if (a.type === 'heat') { add([0, 0], 1); add([L, W], 1); return; }
+    if (a.type === 'units' || a.type === 'marking') { TR.tracks.forEach(tk => { if (tk.kind !== 'player' || (a.type === 'units' && tk.team !== a.team)) return; const p = annPos(tk, t); if (p && p.m) add(p.m, 5); }); return; }
+    if (a.type === 'packing') { (a.tracks || []).forEach(id => { const p = a3Pos(id, t); if (p) { add([p.m[0], 0], 2); add([p.m[0], W], 2); } }); return; }
+    if (a.type === 'trail') { const len = Number(annOpt(a, 'len')) || Math.max(0, t - a.t0); for (let s = Math.max(0, t - len); s <= t; s += 0.25) { const p = a3Pos(a.tracks[0], s); if (p) add(p.m, 4); } return; }
+    if (a.type === 'gtext') { if (a.pt && a.pt.m) add(a.pt.m, (annOpt(a, 'size') || 3.6) * Math.max(2, String(a.text || '').length * 0.3) + 2); return; }
     // 4.2: the whole pitch (grid, cells), the ball's spot and the goal, a player's team-mates and opponents
     if (a.type === 'pitch' || a.type === 'space') { add([0, 0], 1); add([L, W], 1); return; }
     if (a.type === 'freekick') { if (a.pt && a.pt.m) { add(a.pt.m, 11); add([a.pt.m[0] < L / 2 ? 0 : L, W / 2], 6); } return; }
@@ -142,7 +148,7 @@ function a3PaintGround(list, t, clk) {
   const R = arBeginTop(G, gr.c, t), fs = Math.max(11, Math.round(ppm * 1.2)), lw = Math.max(2, ppm * 0.1), hits = [];
   R.eye = new GroundCtx(R, ex); R.eyeUsed = false;
   list.slice().sort((a, b2) => (A3_ORDER[a.type] || 0) - (A3_ORDER[b2.type] || 0)).forEach(a => {
-    const fn = window[ANN_PAINT[a.type]]; if (!fn || a.type === 'caption' || a.type === 'zoom' || a.type === 'timer') return;
+    const fn = window[ANN_PAINT[a.type]]; if (!fn || ANN_NOT3D.has(a.type)) return;
     const al = annAlpha(a, t), hit = { id: a.id, shapes: [] };
     [R.tx, R.kx, ex].forEach(c => { c.save(); c.globalAlpha = al; c.lineCap = 'round'; c.lineJoin = 'round'; });
     try {
@@ -185,7 +191,7 @@ function a3Build(a) {
     add('wall', new T.Mesh(new T.BufferGeometry(), M({ map: X.wall })));
     add('top', new T.Mesh(new T.BufferGeometry(), white()));
     o.label = a3Label(col, 0.03); g.add(o.label.sp);
-  } else if (a.type === 'label' || a.type === 'speed' || (a.type === 'ring' && annOpt(a, 'pointer') !== 'none')) {
+  } else if (a.type === 'label' || a.type === 'card' || a.type === 'speed' || (a.type === 'ring' && annOpt(a, 'pointer') !== 'none')) {
     if (a.type === 'ring' && annOpt(a, 'pointer') === 'arrow') { const mk = add('marker', new T.Mesh(new T.ConeGeometry(0.3, 0.6, 3), M({ transparent: false }))); mk.rotation.x = Math.PI; mk.material.depthWrite = true; }
     else { o.label = a3Label(col, a.type === 'ring' ? 0.03 : 0.036, a.type !== 'label' || annOpt(a, 'callout') !== 'light'); g.add(o.label.sp); }
   } else if (a.type === 'backline') {
@@ -262,7 +268,7 @@ function a3Update(o, a, t, clk, al, spot) {
     return;
   }
   if (a.type === 'glow') { if (at(a.tracks[0])) spot.set(a.tracks[0], { col, k: 0.6 * al }); return; }
-  if (a.type === 'label') {
+  if (a.type === 'label' || a.type === 'card') {
     const tk = annTrack(a.tracks[0]); if (!at(a.tracks[0])) return;
     const name = a.text || trackLabel(tk), sub = tk && tk.kind === 'player' ? teamName(tk.team) : '';
     o.label.set(name, col, sub); o.label.sp.position.set(0, 2.35 + 0.5 * ease.out(annIn(a, t, 0.36)), 0);
@@ -462,9 +468,9 @@ function annotate3dHud(x, w, h) {
   x.restore();
   // captions over the 3D picture, as on the video
   const t = V3.t < 0 ? curT() : V3.t;
-  annActive(t).filter(a => a.type === 'caption' || a.type === 'timer').forEach(a => {
+  annActive(t).filter(a => ANN_SCREEN.has(a.type)).forEach(a => {
     x.save(); x.globalAlpha = annAlpha(a, t);
-    try { window[a.type === 'timer' ? 'apTimerP' : 'apCaptionP']({ a, ctx: x, W: w, H: h, t, col: a.color || '#d62b2b', fs: Math.max(11, Math.round(h * 0.026)), lw, hit: null, al: 1, clk: annClock(t), R: { top: true } }); } catch (e) { /* not drawn */ }
+    try { window[ANN_PAINT[a.type]]({ a, ctx: x, W: w, H: h, t, col: a.color || '#d62b2b', fs: Math.max(11, Math.round(h * 0.026)), lw, hit: null, al: 1, clk: annClock(t), R: { top: true } }); } catch (e) { /* not drawn */ }
     x.restore();
   });
   if (A3.hover) {

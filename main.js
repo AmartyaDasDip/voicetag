@@ -357,7 +357,7 @@ async function runClipExport(e, ff, opts, target) {
   try {
     const out = await exporter.exportClips({
       ffmpeg: ff, videoPath: opts.videoPath, clips: opts.clips, mode: opts.mode, quality: opts.quality, target,
-      tempRoot: app.getPath('temp'), job: currentExport,
+      tempRoot: app.getPath('temp'), job: currentExport, titleDur: opts.titleDur,   // 5.0: the length set for title cards was not passed on
       onProgress: p => { try { e.sender.send('export-progress', p); } catch (err) { /* window gone */ } }
     });
     return { ok: true, path: out };
@@ -426,7 +426,19 @@ ipcMain.handle('v3d-begin', async (e, { defaultName, fps, w, h, title, under, ov
   fs.mkdirSync(path.dirname(out), { recursive: true });
   const fpsN = Math.max(10, Math.min(60, Number(fps) || 30));
   const W = Math.max(64, Math.round(Number(w) / 2) * 2 || 1280), H = Math.max(64, Math.round(Number(h) / 2) * 2 || 720);
-  const args = overlay
+  // 5.0: the video under the graphics with stops and slow motion – its pieces one after another (exporter.js)
+  let cut = null;
+  if (under && Array.isArray(under.pieces) && under.pieces.length) {
+    const info = await exporter.probe(ff, under.path), t0 = Math.max(0, Number(under.t0) || 0);
+    cut = exporter.piecesFilter(under.pieces, t0, { W, H, F: fpsN, audio: !!under.sound && !!info.acodec });
+  }
+  const args = cut
+    ? ['-hide_banner', '-y', '-ss', String(Math.max(0, Number(under.t0) || 0)), '-t', String(Math.max(0.1, Number(under.dur) || 1) + 0.2), '-i', under.path,
+      '-f', 'image2pipe', '-framerate', String(fpsN), '-c:v', 'png', '-i', '-',
+      '-filter_complex', `${cut.filter};[1:v]format=rgba,scale=${W}:${H}[o];[pv][o]overlay=0:0:eof_action=pass:format=auto[v]`,
+      '-map', '[v]', ...(cut.audio ? ['-map', '[pa]', '-c:a', 'aac', '-b:a', '160k'] : ['-an']),
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-t', String(Math.max(0.1, Number(under.total) || 1)), '-movflags', '+faststart', '-f', 'mp4', part]
+    : overlay
     ? ['-hide_banner', '-y', '-f', 'image2pipe', '-framerate', String(fpsN), '-c:v', 'png', '-i', '-', '-vf', `scale=${W}:${H}`, '-c:v', 'qtrle', '-pix_fmt', 'argb', '-f', 'mov', part]
     : under
     ? ['-hide_banner', '-y', '-ss', String(Math.max(0, Number(under.t0) || 0)), '-t', String(Math.max(0.1, Number(under.dur) || 1)), '-i', under.path,

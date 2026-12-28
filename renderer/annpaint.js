@@ -12,7 +12,10 @@ function apGround(S, tk, t = S.t) {
   let x = 0, y = 0, n = 0;
   for (const d of [-0.08, 0, 0.08]) { const p = gpt(S.G, annPos(tk, t + d)); if (p) { x += p[0]; y += p[1]; n++; } }
   if (!n) return null;
-  return [x / n, y / n];
+  // 5.0: the tracked point is the lowest point of him (the nearer foot); the middle between his feet lies a little
+  // further from the camera – the rings and lines are laid round it
+  const P = [x / n, y / n]; if (S.R.top || S.G.view) return P;
+  const tw = gToward(S.G, P[0], P[1]), d = S.G.real ? 0.3 : 0.5; return [P[0] - tw[0] * d, P[1] - tw[1] * d];
 }
 const apScreen = (S, P) => P ? g2s(S.G, P[0], P[1]) : null;
 const apGroundLayer = (S, bounds, draw, opt = {}) => arGround(S.R, bounds, draw, Object.assign({ alpha: S.al }, opt));
@@ -40,142 +43,7 @@ function apBand(g, c, r0, r1, shape, rot, col, o = {}) {
   g.fillStyle = col; g.fill('evenodd');
   if (o.edge !== false) { g.lineWidth = Math.max(g.px, 0.03); g.strokeStyle = o.edgeCol || 'rgba(0,0,0,0.5)'; g.stroke(); }
 }
-// arcs of a band (segments with gaps, turning with rot) – the "holo" ring of RT
-function apArcs(g, c, r0, r1, n, gapDeg, rot, col, o = {}) {
-  const gap = gapDeg * Math.PI / 180, seg = Math.PI * 2 / n;
-  g.beginPath();
-  for (let k = 0; k < n; k++) {
-    const a0 = rot + k * seg + gap / 2, a1 = rot + (k + 1) * seg - gap / 2;
-    g.moveTo(c[0] + Math.cos(a0) * r1, c[1] + Math.sin(a0) * r1); g.arc(c[0], c[1], r1, a0, a1); g.arc(c[0], c[1], r0, a1, a0, true); g.closePath();
-  }
-  if (o.shadow) { g.save(); g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = Math.max(1, 0.18 / g.px); g.fillStyle = 'rgba(0,0,0,0.4)'; g.fill(); g.restore(); }
-  g.fillStyle = col; g.fill();
-  if (o.edge !== false) { g.lineWidth = Math.max(g.px, 0.03); g.strokeStyle = 'rgba(0,0,0,0.5)'; g.stroke(); }
-}
-// a player ring of a style (ground units, centre c, radius R) – used by Ring and the rings at the ends of lines
-// the second colour when none is set: blue with light colours (yellow, white, cyan), white with the others
-const apSecond = col => luma(col) > 0.6 ? '#1d3fbf' : '#ffffff';
-// 4.1: player rings as glossy plates on the grass (after RT's Tactic "Player Circle 3D"): a soft disc of the colour
-// inside, a thick band with its side face and sheen, a thin second-colour ring inside it and – for holo – a turning
-// ring of segments outside. Styles: holo, duo, target, disc, classic
-function apArcPolys(c, r0, r1, n, gapDeg, rot) {
-  const gap = gapDeg * Math.PI / 180, seg = Math.PI * 2 / n, out = [];
-  for (let k = 0; k < n; k++) {
-    const a0 = rot + k * seg + gap / 2, a1 = rot + (k + 1) * seg - gap / 2, m = 10, P = [];
-    for (let j = 0; j <= m; j++) { const an = a0 + (a1 - a0) * j / m; P.push([c[0] + Math.cos(an) * r1, c[1] + Math.sin(an) * r1]); }
-    for (let j = m; j >= 0; j--) { const an = a0 + (a1 - a0) * j / m; P.push([c[0] + Math.cos(an) * r0, c[1] + Math.sin(an) * r0]); }
-    out.push(P);
-  }
-  return out;
-}
-function apRing(g, c, R, style, col, col2, rot = 0, shape = 'circle', an = null) {
-  // 4.4.5: rings of light on the grass (as on TV): no plastic slab and no black edge – a thin, bright rim with a fine
-  // white core, light pooling inside towards the rim, a soft glow around, a faint shadow only to lift it off the grass.
-  // 4.4.6: an (apRingAn / apRingK) animates it: the rim draws itself round from the side nearest the camera behind a
-  // bright head, settles from a little larger, sends one ripple out; a light runs round the rim and the glow breathes
-  if (shape !== 'circle' && (style === 'holo' || style === 'target')) style = 'duo';
-  const A = an || AP_RING_WHOLE;
-  if (!(A.alpha > 0) || !(R > 0)) return;
-  R *= A.scale || 1;
-  const circ = shape === 'circle', sweep = circ ? clamp(A.sweep, 0, 1) : 1, TAU = Math.PI * 2;
-  if (circ && sweep <= 0.002) return;
-  const c2 = col2 || apSecond(col), hot = lite(col, 0.18);
-  const tw = gToward(g.G, c[0], c[1]), st = Math.atan2(tw[1], tw[0]);   // where the rim starts: nearest the camera
-  const loop = (r, sh = shape) => apShapePts(c, r, sh, sh === 'circle' ? 0 : rot);
-  const arcBand = (gg, r0, r1, s0, s1) => { gg.beginPath(); gg.moveTo(c[0] + Math.cos(s0) * r1, c[1] + Math.sin(s0) * r1); gg.arc(c[0], c[1], r1, s0, s1); gg.arc(c[0], c[1], r0, s1, s0, true); gg.closePath(); };
-  // a band, whole – or, while it draws itself, as far round as it has come; returns the fill rule
-  const band = (gg, r0, r1, sh, whole) => {
-    if (whole || sweep >= 1 || !circ) { gg.beginPath(); [loop(r1, sh), loop(Math.max(0, r0), sh).reverse()].forEach(P => { P.forEach(([x, y], i) => i ? gg.lineTo(x, y) : gg.moveTo(x, y)); gg.closePath(); }); return 'evenodd'; }
-    arcBand(gg, Math.max(0, r0), r1, st, st + sweep * TAU); return 'nonzero';
-  };
-  g.save(); g.globalAlpha = g.globalAlpha * A.alpha * (circ ? 1 : ease.out(A.sweep));   // shapes fade in instead
-  const pool = (r, a = 0.3) => {
-    a *= A.pool == null ? 1 : A.pool; if (a <= 0.003) return;
-    const rg = g.createRadialGradient(c[0], c[1], 0, c[0], c[1], r);
-    rg.addColorStop(0, hexA(lite(col, 0.5), 0)); rg.addColorStop(0.55, hexA(lite(col, 0.5), a * 0.18)); rg.addColorStop(0.9, hexA(lite(col, 0.35), a * 0.7)); rg.addColorStop(1, hexA(lite(col, 0.35), a));
-    g.beginPath(); loop(r).forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fillStyle = rg; g.fill();
-  };
-  // the light running round the rim: a soft white highlight about 80° long
-  const sheenOn = (r0, r1, th) => {
-    const n = 12, span = 0.7;
-    for (let k = 0; k < n; k++) {
-      const s0 = th - span + 2 * span * k / n, s1 = s0 + 2 * span / n, w = 1 - Math.abs((s0 + s1) / 2 - th) / span;
-      arcBand(g, r0, r1, s0, s1); g.fillStyle = `rgba(255,255,255,${(0.7 * w * w).toFixed(3)})`; g.fill();
-    }
-    apGlowDraw(g, gg => { arcBand(gg, r0 - (r1 - r0), r1 + (r1 - r0), th - span * 0.45, th + span * 0.45); gg.fillStyle = 'rgba(255,255,255,0.45)'; gg.fill(); });
-  };
-  // the head of the rim while it draws itself: white-hot, with a short fading tail and a bloom
-  const headOn = (r0, r1, th) => {
-    const n = 8, len = 0.55, d = (r1 - r0) * 0.3;
-    for (let k = 0; k < n; k++) { const s0 = th - len + len * k / n, w = (k + 1) / n; arcBand(g, r0 - d, r1 + d, s0, s0 + len / n); g.fillStyle = `rgba(255,255,255,${(0.95 * w * w).toFixed(3)})`; g.fill(); }
-    apGlowDraw(g, gg => { gg.beginPath(); gg.arc(c[0] + Math.cos(th) * (r0 + r1) / 2, c[1] + Math.sin(th) * (r0 + r1) / 2, Math.max((r1 - r0) * 2.6, 0.12), 0, TAU); gg.closePath(); gg.fillStyle = 'rgba(255,255,255,0.95)'; gg.fill(); });
-  };
-  const rim = (r0, r1, cl = hot, o = {}) => {
-    g.save(); g.shadowColor = 'rgba(0,0,0,0.35)'; g.shadowBlur = clamp(0.12 / g.px, 1, 8); let rule = band(g, r0, r1, o.sh); g.fillStyle = hexA(cl, o.a || 0.96); g.fill(rule); g.restore();
-    if (o.core !== false) { const m = (r0 + r1) / 2, w = Math.max(g.px * 0.7, (r1 - r0) * 0.22); rule = band(g, m - w / 2, m + w / 2, o.sh); g.fillStyle = 'rgba(255,255,255,0.75)'; g.fill(rule); }
-    const gw = (r1 - r0) * 1.4, br = A.breathe == null ? 1 : A.breathe;
-    apGlowDraw(g, gg => { const r = band(gg, r0 - gw, r1 + gw, o.sh); gg.fillStyle = hexA(cl, 0.8 * br); gg.fill(r); });
-    if (circ && o.lead !== false) { if (sweep < 1) headOn(r0, r1, st + sweep * TAU); else if (A.sheen != null) sheenOn(r0, r1, st + A.sheen); }
-  };
-  // the turning arcs outside (halo): they open out once the rim is round
-  const arcs = (r0, r1, n, gapDeg, cl, a) => {
-    const k = clamp((sweep - 0.55) / 0.45, 0, 1); if (k <= 0) return;
-    const gap = gapDeg * Math.PI / 180, seg = TAU / n, o = (1 - ease.out(k)) * (r1 - r0) * -1.5;
-    for (let i = 0; i < n; i++) { const a0 = rot + i * seg + gap / 2; arcBand(g, r0 + o, r1 + o, a0, a0 + seg - gap); g.fillStyle = hexA(cl, a * k); g.fill(); }
-  };
-  // a ripple: a thin ring running out from it and fading
-  const ripple = () => {
-    if (A.ripple == null || !circ) return;
-    const p = clamp(A.ripple, 0, 1), r = R * (1 + 0.85 * ease.out(p)), w = R * 0.035 * (1 - 0.55 * p), al = 0.75 * Math.pow(1 - p, 1.6); if (al < 0.01) return;
-    let rule = band(g, r - w, r + w, 'circle', true); g.fillStyle = hexA(lite(col, 0.4), al); g.fill(rule);
-    apGlowDraw(g, gg => { const q = band(gg, r - w * 3, r + w * 3, 'circle', true); gg.fillStyle = hexA(col, al * 0.8); gg.fill(q); });
-  };
-  if (style === 'holo') {
-    // 4.4.7: a broadcast player ring – a broad glassy band of the colour, clearer inwards and full at its bright outer
-    // edge, a fine inner line, a faint disc inside, a soft glow; short ticks turning slowly outside
-    const pk = A.pool == null ? 1 : A.pool;
-    if (pk > 0) {
-      const rg = g.createRadialGradient(c[0], c[1], R * 0.66, c[0], c[1], R);
-      rg.addColorStop(0, hexA(col, 0.12 * pk)); rg.addColorStop(0.55, hexA(col, 0.42 * pk)); rg.addColorStop(1, hexA(lite(col, 0.1), 0.78 * pk));
-      const q = band(g, R * 0.68, R * 0.97, shape); g.fillStyle = rg; g.fill(q);
-      g.beginPath(); loop(R * 0.68).forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fillStyle = hexA(col, 0.1 * pk); g.fill();
-      const q2 = band(g, R * 0.665, R * 0.685, shape); g.fillStyle = hexA(lite(col, 0.6), 0.7 * pk); g.fill(q2);
-    }
-    rim(R * 0.95, R * 1.0, lite(col, 0.35));
-    arcs(R * 1.07, R * 1.11, 12, 18, lite(col, 0.3), 0.7);
-  } else if (style === 'duo') {
-    pool(R * 0.88, 0.3); rim(R * 0.88, R * 0.96); rim(R * 1.02, R * 1.06, c2, { core: false, a: 0.9, lead: false });
-  } else if (style === 'target') {
-    pool(R * 0.92, 0.28); rim(R * 0.92, R * 1.0);
-    if (sweep >= 1) { const q = band(g, R * 0.5, R * 0.54, 'circle'); g.fillStyle = hexA(lite(col, 0.5), 0.6 * (A.pool == null ? 1 : A.pool)); g.fill(q); }
-  } else if (style === 'disc') {
-    pool(R, 0.55); rim(R * 0.94, R * 1.0);
-  } else {   // classic: one fine rim
-    pool(R * 0.93, 0.24); rim(R * 0.93, R * 1.0);
-  }
-  ripple();
-  g.restore();
-}
-const AP_RING_WHOLE = { sweep: 1, scale: 1, pool: 1, alpha: 1, ripple: null, sheen: null, breathe: 1 };
-// a ring's entrance from a progress 0–1 (for rings that come in with something else)
-function apRingK(k) {
-  k = clamp(k, 0, 1);
-  return { sweep: ease.inOut(clamp(k / 0.85, 0, 1)), scale: 1 + 0.14 * (1 - ease.out(k)), pool: ease.out(clamp((k - 0.3) / 0.7, 0, 1)), alpha: 1, ripple: null, sheen: null, breathe: 1 };
-}
-// 4.4.6: a ring's life from the time: comes in over `dur` s (after `delay`), one ripple, then the light running round
-// it and its glow breathing; a pulse every `pulse` s if asked; a little smaller as it fades out. Null: not yet.
-function apRingAn(S, delay = 0, o = {}) {
-  const { a, t } = S, dur = o.dur || 0.55, u = annAge(a, t) - delay, clk = S.clk || 0;
-  if (u < 0) return null;
-  const an = apRingK(u / dur);
-  if (!annStill()) an.scale *= 0.9 + 0.1 * ease.out(clamp((a.t1 - t) / 0.45, 0, 1));
-  if (delay > 0) an.alpha = ease.out(clamp(u / 0.22, 0, 1));
-  const r0 = dur * 0.6; if (o.ripple !== false && u > r0 && u < r0 + 0.9) an.ripple = (u - r0) / 0.9;
-  else if (o.pulse && u > dur + 0.9) an.ripple = (clk % o.pulse) / o.pulse;
-  if (o.sheen !== false) an.sheen = clk * 2.4;   // one lap in about 2.6 s
-  an.breathe = 0.82 + 0.18 * Math.sin(clk * 3.2);
-  return an;
-}
+/* the rings: annrings.js (5.0) */
 const apRot = (S, vel) => (S.clk * vel) * Math.PI / 180;
 // the pop-in of a ring (and of the things that come with it)
 // 4.4.6: no bounce – it settles from a little smaller (rings themselves come in with apRingAn)
@@ -249,10 +117,11 @@ function apBody(S, P) { const s = apScreen(S, P); if (!s) return null; const u =
 /* ---------------------------------------------------------------- ◎ ring */
 function apRingP(S) {
   const { a, col, tk } = S, P = apGround(S, tk); if (!P) return;
-  const R = 1.1 * (annOpt(a, 'size') || 1), style = annOpt(a, 'style'), shape = annOpt(a, 'shape') || 'circle';
-  const an = apRingAn(S, 0, { pulse: style === 'target' ? 1.8 : 0, sheen: annOpt(a, 'spin') !== false }); if (!an) return;
-  const rot = apRot(S, style === 'holo' || style === 'duo' ? (annOpt(a, 'spin') ? 22 : 0) : 0);
-  apGroundLayer(S, gBounds([P], R * 2.1), g => apRing(g, P, R, style, col, annOpt(a, 'col2'), rot, shape, an));
+  const R = 1.2 * (annOpt(a, 'size') || 1), style = annOpt(a, 'style'), shape = annOpt(a, 'shape') || 'circle', turn = annOpt(a, 'spin') !== false;
+  const an = apRingAn(S, 0, { sheen: turn, spin: turn }); if (!an) return;
+  if (style === 'way') { const h = apHeading(S, tk); if (h) { an.dir = h.dir; an.speed = h.speed; } }
+  if (annOpt(a, 'glass') !== false && shape === 'circle') apGlass(S, P, R * 0.86, col, 0.95, ease.out(clamp((an.k - 0.45) / 0.55, 0, 1)));
+  apGroundLayer(S, gBounds([P], R * 2.1), g => apRing(g, P, R, style, col, a.opt && a.opt.col2, 0, shape, an));
   apHitGround(S, apShapePts(P, R * 1.2, 'circle', 0, 24));
   const b = apBody(S, P); if (!b) return;
   const ptr = annOpt(a, 'pointer');
@@ -357,6 +226,7 @@ function apRunP(S) {
     if (done > 0) { g.save(); g.globalAlpha *= 0.5; gRibbon(g, vis.slice(0, Math.min(done + 1, vis.length)), w * 0.85, col, { taper: 1.2, th: 0.04 }); g.restore(); }
     const rest = vis.slice(Math.min(done, vis.length - 2));
     apPlateArrow(g, S, rest, w, col, { head: vis.length === n || grow >= 1, taper: done ? 0 : 1.6, wid: annOpt(a, 'width') || 1 });
+    if (annOpt(a, 'flow') !== false && typeof swFlow === 'function') swFlow(g, rest, w * 0.9, col, S.clk);   // 5.0: chevrons running along it
   });
   apHitGround(S, vis, true);
 }
