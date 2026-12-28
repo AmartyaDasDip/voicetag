@@ -212,7 +212,7 @@ async function openProjectData(p, path, askConfig = true) {
 // the phases that were running when it was saved (5.0) – only those whose code is still there
 function openPhases(o) { const out = {}; Object.keys(o || {}).forEach(id => { if (VOC.codesById[id] && o[id] && isFinite(o[id].t)) out[id] = o[id]; }); return out; }
 async function openProjectDataInner(p, path, evs, m) {
-  window.__loadingProject = true;
+  window.__loadingProject = true; workNo++;
   events = evs; nextId = p.nextId || (Math.max(0, ...evs.map(x => x.id)) + 1); undoStack = []; open = openPhases(p.open); match = m; locAsk = null;
   target = { kind: null, id: null, seq: 0 };
   live.on = false; live.running = false;

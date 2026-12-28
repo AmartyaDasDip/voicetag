@@ -52,11 +52,13 @@ async function shotScanDialog() {
   [{ label: 'Cancel' }, { label: 'Scan', primary: true, value: 'go', onClick: () => { const b = $('#dlgBody'), io = b.querySelector('input[name=scR]:checked').value === 'io'; o = { start: io ? clipIO.in : 0, duration: io ? clipIO.out - clipIO.in : dur, sampleEvery: Number(b.querySelector('#scEvery').value), stride: 2 }; } }]);
   if (r !== 'go' || !o) return;
   if (typeof AI !== 'undefined' && AI.running) { toast('The AI is busy – wait for it to finish', 'bad'); return; }
-  SHOTS.running = true; SHOTS.progress = null; if (typeof AI !== 'undefined') AI.running = true; renderTrackTab();
+  const no = workNo, path = videoInfo.path;
+  SHOTS.running = true; SHOTS.progress = null; if (typeof AI !== 'undefined') { AI.running = true; AI.leaving = false; } renderTrackTab();
   api.onAiProgress(p => { SHOTS.progress = p; renderShotsBox(); });
   let res;
   try { res = await api.aiScan(Object.assign({ video: videoInfo.playPath || videoInfo.path }, o)); } catch (e) { res = { ok: false, error: String(e.message || e) }; }
-  SHOTS.running = false; if (typeof AI !== 'undefined') AI.running = false;
+  SHOTS.running = false; if (typeof AI !== 'undefined') { AI.running = false; AI.leaving = false; }
+  if (no !== workNo && videoInfo.path !== path) { renderTrackTab(); return; }      // another match is open now
   if (!res || !res.ok) { renderTrackTab(); if (res && res.error !== 'cancelled') alert('The shot scan failed:\n\n' + (res && res.error)); return; }
   importShots(res, o);
 }

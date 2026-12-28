@@ -2,7 +2,16 @@
    The heavy work runs in a background process (engine/worker.js); this file is the user interface:
    choose a range → analyse → map the two kit colours to Home/Away → import as editable tracks. */
 'use strict';
-const AI = { running: false, progress: null, info: null, last: null };
+const AI = { running: false, progress: null, info: null, last: null, leaving: false };
+// 5.0: an analysis belongs to the video it was started on. Leaving that video stops it – asked first; true = stay here.
+// (Before, a result that came in after another match had been opened was offered for that match.)
+function aiStays(what) {
+  if (!AI.running || AI.leaving) return false;
+  const p = AI.progress || (typeof SHOTS !== 'undefined' && SHOTS.progress), pct = p && p.total ? ` (${Math.round(p.done / p.total * 100)} % done)` : '';
+  if (!confirm(`The AI is still analysing this video${pct}.\n\nOK = stop it and ${what}\nCancel = stay here until it is finished`)) return true;
+  AI.leaving = true; try { api.aiCancel(); } catch (e) { /* engine gone */ }
+  return false;
+}
 
 const rgbHex = c => c ? '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('') : '#888';
 
@@ -26,7 +35,7 @@ function renderAiBox() {
   box.innerHTML = `<div class="toolbar"><button class="small primary" id="aiRun" title="Detect and follow every player automatically">🤖 Auto-detect players (AI)</button>
     <button class="small" id="aiChoose" title="Click the 2–8 players you want on the picture – the AI tracks only them (faster, no clutter)">🎯 Track chosen players (AI)</button>
     ${nAi ? `<button class="small" id="aiLow" title="Jump to the next AI position the engine was unsure about">⚠ Next unsure point</button><button class="small danger" id="aiClear">Remove ${nAi} AI tracks</button>` : ''}
-    ${AI.last ? `<button class="small" id="aiAgain" title="Import the last analysis again with different team choices">↺ Re-import last run</button>` : ''}</div>`;
+    ${AI.last && AI.last.path === videoInfo.path ? `<button class="small" id="aiAgain" title="Import the last analysis again with different team choices">↺ Re-import last run</button>` : ''}</div>`;
   box.querySelector('#aiRun').onclick = aiStartDialog;
   box.querySelector('#aiChoose').onclick = () => { if (typeof chooseStart === 'function') chooseStart(); };
   const c = box.querySelector('#aiClear'); if (c) c.onclick = aiClearTracks;
@@ -135,15 +144,17 @@ function aiJoin(results, pieces, opts) {
   return comb;
 }
 async function aiRun(opts) {
-  AI.running = true; AI.progress = null; renderAiBox();
+  const no = workNo, path = videoInfo.path;
+  AI.running = true; AI.leaving = false; AI.progress = null; renderAiBox();
   api.onAiProgress(p => { AI.progress = p; renderAiBox(); });
   toast('AI analysis started – you can keep working', 'info', 2500);
   let res;
   try { res = await aiRunPieces(opts); }
   catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
-  AI.running = false; AI.progress = null; renderTrackTab();
+  AI.running = false; AI.leaving = false; AI.progress = null; renderTrackTab();
+  if (no !== workNo && videoInfo.path !== path) { toast('The AI analysis of the other video was stopped', 'info', 2500); return; }
   if (!res || !res.ok) { if (res && res.error === 'cancelled') toast('AI analysis cancelled', 'info'); else Dlg.open('AI analysis failed', `<p>${esc(res && res.error || 'Unknown error')}</p><p class="small muted">Try “Use the processor only”, the Fast model, or a shorter range.</p>`); return; }
-  AI.last = { result: res, opts };
+  AI.last = { result: res, opts, path };
   // keep the raw result with the project, so nothing is lost if the import is changed later
   if (project && project.dir && api.writeText) {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);

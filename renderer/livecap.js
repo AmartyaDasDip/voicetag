@@ -14,7 +14,7 @@ const CAP = {
   size: 0, initEnd: null, codecs: null, entries: [], chain: Promise.resolve(), pending: 0,
   out: '', name: '', dir: '', free: null, freeAt: 0, lastData: 0, failed: null, idxErr: null, finishing: false, warned: {}
 };
-const RP = { on: false, v: null, ms: null, sb: null, url: '', next: 0, until: null, gen: 0, q: Promise.resolve(), busy: false, tag: null };
+const RP = { on: false, v: null, ms: null, sb: null, url: '', next: 0, until: null, gen: 0, q: Promise.resolve(), busy: false, tag: null, seenT: -1, seenAt: 0 };
 const LC_Q = { '720': { w: 1280, h: 720, label: '720p HD', gbh: 1.4 }, '1080': { w: 1920, h: 1080, label: '1080p Full HD', gbh: 2.7 } };
 const LC_GENERIC = new Set(['usb', 'video', 'audio', 'microphone', 'mic', 'input', 'device', 'digital', 'interface', 'default', 'communications', 'hd', 'capture', 'line', 'in', 'high', 'definition', 'array', 'stereo', 'mono', 'and', 'the']);
 
@@ -54,7 +54,7 @@ async function liveCaptureFlow() {
     const r = await Dlg.open('📹 Live capture', `<p>A video is open${project.info.name ? ' in <b>' + esc(project.info.name) + '</b>' : ''}. Live capture records a <b>new match video</b>, so it goes into a new project.</p>
       <p class="small muted">The current project stays as it is${project.file ? ' (it is saved now)' : ''}.</p>`, [{ label: 'Cancel' }, { label: '✚ New project for the live match', primary: true, value: 'new' }]);
     if (r !== 'new') return;
-    if (project.file && dirty) { try { await writeProjectFile(true); } catch (e) { alert('Could not save the current project:\n' + e.message); return; } }
+    if (project.file && dirty) { try { await writeProjectFile(true); } catch (e) { alert('Could not save the current project:\n' + fileTrouble(e)); return; } }
     capUnloadVideo();
     project = EMPTY_PROJECT();
     if (!(await openProjectForm('new', { live: true, fresh: true }))) { renderAll(); return; }
@@ -498,10 +498,23 @@ function rpToLive(why) {
   if (why === 'done') toast('● Back to live', 'info', 1300);
   if (why === 'edge') toast('● Caught up – live again', 'info', 1300);
 }
+// 5.0: a replay that stands still although it should run is pushed on – over a hole in the recording (the PC was busy for
+// a moment) or, when the data is there, by a small step
+function rpStuck(v) {
+  const now = performance.now(), t = v.currentTime;
+  if (v.paused || v.seeking || Math.abs(t - RP.seenT) > 0.002) { RP.seenT = t; RP.seenAt = now; return; }
+  if (now - RP.seenAt < 1200 || !RP.sb) return;
+  const b = RP.sb.buffered; let to = null;
+  for (let i = 0; i < b.length && to == null; i++) { if (t >= b.start(i) - 0.05 && t < b.end(i) - 0.3) to = t + 0.04; else if (b.start(i) > t) to = b.start(i) + 0.01; }
+  RP.seenAt = now; if (to == null) return;
+  AppLog.send('warn', `replay stood still at ${t.toFixed(2)} s (state ${v.readyState}) – on to ${to.toFixed(2)} s`);
+  v.currentTime = to; v.play().catch(() => {});
+}
 // called from the clock tick: end of a tag replay, caught up with the recording, feeding more data
 function rpTick() {
   if (!RP.on || !RP.v) return;
   const v = RP.v;
+  rpStuck(v);
   if (RP.until != null && !v.paused && v.currentTime >= RP.until - 0.05) { rpToLive('done'); return; }
   if (!v.paused && !v.seeking && RP.next >= rpComplete() && rpBufEnd() - v.currentTime < 0.35 && capTime() - v.currentTime < 4) { rpToLive('edge'); return; }
   if (!RP.busy) { RP.busy = true; const g = RP.gen; rpQueue(() => rpFeed(g)).finally(() => { RP.busy = false; }); }

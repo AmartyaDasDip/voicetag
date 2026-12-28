@@ -97,8 +97,13 @@ const History = {
   clear() { this.past = []; this.future = []; dataChanged(); }
 };
 const checkpoint = () => History.checkpoint();
-let dirty = false;
-function markDirty() { dirty = true; dataChanged(); }
+// dirty: something is not in the project file yet; dirtyRev counts the changes, so a change made while the file is being
+// written is not taken for saved (5.0)
+let dirty = false, dirtyRev = 0;
+function markDirty() { dirtyRev++; dataChanged(); if (dirty) return; dirty = true; if (typeof updateProjectTitle === 'function' && typeof project !== 'undefined') updateProjectTitle(); }
+// 5.0: counts the sessions (another video, another project): a long job – AI, shot scan, following a player – that was
+// started in one of them never writes into the next one
+let workNo = 0;
 let locAsk = null;            // {id, stage:'start'|'end'} while waiting for a pitch click
 function EMPTY_MATCH() { return { info: { date: '', opponent: '', competition: '', venue: 'Home', notes: '' }, kickoffs: {}, ends: {}, squad: {}, subs: [] }; }
 let match = EMPTY_MATCH();
@@ -189,8 +194,11 @@ async function loadVideo(info, keepTags) {
     videoInfo.playPath = r.path;
     $('#drop').classList.add('hidden');
     toast('Video ready' + (r.remuxed ? ' (quick re-wrap, no quality loss)' : ' (converted to MP4)'), 'ok', 3000);
-  } else if (r.error === 'cancelled') toast('Conversion cancelled', 'info');
-  else alert('This video could not be opened:\n\n' + r.error);
+  } else {
+    $('#drop').classList.remove('hidden');   // nothing plays: another file can be chosen at once
+    if (r.error === 'cancelled') toast('Conversion cancelled', 'info');
+    else alert('This video could not be opened:\n\n' + r.error);
+  }
 }
 api.onConvertProgress(p => {
   $('#convBar').style.width = (p.percent || 0) + '%';
@@ -208,6 +216,7 @@ async function setVideo(info, playPath, keepTags) {
   document.title = info.name + ' – ' + APP_NAME;
   $('#drop').classList.add('hidden');
   if (keepTags) { renderAll(); return; }   // live session or project: keep the tags already loaded
+  workNo++;
   sessionKey = 'vt_session_' + (info.path || info.name) + '_' + info.size;
   events = []; undoStack = []; nextId = 1; open = {}; target = { kind: null, id: null, seq: 0 }; match = EMPTY_MATCH(); History.clear();
   if (typeof TR !== 'undefined') { TR.tracks = []; TR.cals = []; TR.log = []; TR.camera = []; TR.shots = []; TR.cuts = []; TR.anns = []; }
@@ -240,10 +249,11 @@ async function videoChosen(r) {
     if (!how) return;
     if (how === 'keep') { await loadVideo(r, true); markDirty(); renderAll(); toast('This is the video of the project now – the tags stayed', 'ok', 3500); return; }
     if (how === 'new') { await openProjectForm('new', { video: r }); return; }
-    if (!(await leaveProject())) return;
+    if (aiStays('open the other match') || !(await leaveProject())) return;
     await loadVideo(r, false); return;
   }
   const keep = live.on && events.length && confirm('Keep the ' + events.length + ' live tags with this video?\n(Then use 📋 Match → Sync to line them up.)');
+  if (!keep && hasVideo() && aiStays('open the other video')) return;
   if (keep) { live.on = false; live.running = false; updateLiveClockUI(); }
   await loadVideo(r, keep);
 }
@@ -1084,7 +1094,7 @@ function renderHelp() {
     <h3>Keyboard</h3>
     <p class="small"><kbd>Space</kbd> play/pause · <kbd>←</kbd><kbd>→</kbd> 5 s (<kbd>Shift</kbd> 1 s) · <kbd>,</kbd><kbd>.</kbd> one frame · <kbd>F9</kbd> voice on/off · <kbd>F8</kbd> tracking mode ·
     <kbd>[</kbd> clip in · <kbd>]</kbd> clip out · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Ctrl</kbd>+<kbd>Y</kbd> redo · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>/</kbd> type a command · letters = code buttons</p>
-    <h3>Projects</h3><p>🏠 opens the dashboard. A project is a folder with the project file, backups (every 10 min), screenshots, clips, reports and tracking data. It saves itself every minute.</p>
+    <h3>Projects</h3><p>🏠 opens the dashboard. A project is a folder with the project file, backups (every 10 min), screenshots, clips, reports and tracking data. It saves itself every minute and when you close the app.</p>
     <h3>Manual tracking (Track tab)</h3>
     <ol><li>Add tracks: <b>+ Players from squad</b>, unknown players, the ball or a referee.</li>
     <li><b>Calibrate</b>: pause on a frame, 🎯 Calibrate, click 4–6+ known pitch points. Add a new calibration when the camera moves, and one per shot after a camera cut; ⛔ for close-ups / replays (or mark them in the 📺 shot list).</li>
@@ -1217,22 +1227,44 @@ $$('.menu .menubtn').forEach(b => b.onclick = e => { e.stopPropagation(); const 
 document.addEventListener('click', () => $$('.menu').forEach(x => x.classList.remove('open')));
 
 /* ---------------------------------------------------------------- AUTOSAVE */
+// what went wrong with a file, in words (5.0): "EPERM: operation not permitted, rename …" helps nobody
+function fileTrouble(e) {
+  const m = String(e && e.message || e).replace(/^Error invoking remote method '[^']*':\s*/, '').replace(/^(Error:\s*)+/, '');
+  const say = /ENOSPC/.test(m) ? 'The drive is full.' : /EROFS/.test(m) ? 'This drive can only be read.'
+    : /EPERM|EACCES|EBUSY/.test(m) ? 'Another program is holding the file (OneDrive, an antivirus …), or you may not write in this folder.'
+      : /ENOENT|ENOTDIR|ENODEV|ENXIO|EIO|UNKNOWN:/.test(m) ? 'The folder was not found – is the drive unplugged, or was the project moved?' : '';
+  return say ? say + '\n(' + m + ')' : m;
+}
 let autosaveTimer = null;
-function autosave() { dataChanged(); clearTimeout(autosaveTimer); autosaveTimer = setTimeout(autosaveNow, 400); }
+function autosaveSoon() { clearTimeout(autosaveTimer); autosaveTimer = setTimeout(autosaveNow, 400); }
+// every change ends here: it is not in the project file yet (5.0 – the points of a player who was followed for a minute
+// were left out of the file when the save every minute fell into that minute)
+function autosave() { markDirty(); autosaveSoon(); }
+// the work as text: the project file's content is compared with it (5.0)
+function workCore() {
+  const T = typeof TR !== 'undefined';
+  return JSON.stringify({ events, nextId, match, open, cals: T ? TR.cals : [], trlog: T ? TR.log || [] : [], shots: T ? TR.shots || [] : [], cuts: T ? TR.cuts || [] : [], anns: T ? TR.anns || [] : [],
+    clips: typeof clips !== 'undefined' ? clips : [], trackCount: T ? TR.tracks.length : 0, points: T ? TR.tracks.reduce((a, tk) => a + tk.points.length, 0) : 0 });
+}
+const workTracks = () => typeof TR !== 'undefined' ? TrackJson.sig() + '#' + CamJson.get().length : '';
+const workSig = () => workCore() + '\n' + workTracks();
 // crash copy: tags etc. on every change; tracking data (can be ~100 MB) only when it changed, at most every 8 s
-const REC = { sig: {}, at: {}, size: {}, timer: null };
+const REC = { sig: {}, at: {}, size: {}, timer: null, saved: true };
 function autosaveNow(flush) {
-  if (window.__loadingProject) { autosave(); return; }
+  if (window.__loadingProject) { autosaveSoon(); return; }
   try {
     const T = typeof TR !== 'undefined', hasTrack = T && TR.tracks.length;
     const projFile = typeof project !== 'undefined' && project.file ? project.file : null;
     const key = projFile ? 'vt_proj_' + projFile : sessionKey;
     const any = events.length || Object.keys(open).length || Object.keys(match.kickoffs).length || hasTrack || (typeof clips !== 'undefined' && clips.length);
-    if (!any) { localStorage.removeItem(key); if (api.recoveryClear && !projFile) api.recoveryClear(key); return; }
+    const core = workCore(), sig = workTracks();
+    // 5.0: saved = everything here is in the project file too. The first copy after opening a project is what its file holds
+    if (projFile) { const all = core + '\n' + sig; if (project.savedSig === null && !dirty) project.savedSig = all; REC.saved = !dirty && all === project.savedSig; }
+    else REC.saved = !any;
+    if (!any && !projFile) { localStorage.removeItem(key); if (api.recoveryClear) api.recoveryClear(key); return; }
     const points = T ? TR.tracks.reduce((a, tk) => a + tk.points.length, 0) : 0;
-    const light = JSON.stringify({ key, events, nextId, match, open, video: videoInfo, savedAt: new Date().toISOString(), projectFile: projFile,
-      projectName: projFile && project.info ? project.info.name : '', cals: T ? TR.cals : [], trlog: T ? TR.log || [] : [], shots: T ? TR.shots || [] : [], cuts: T ? TR.cuts || [] : [], anns: T ? TR.anns || [] : [],
-      clips: typeof clips !== 'undefined' ? clips : [], trackCount: T ? TR.tracks.length : 0, points });
+    const light = JSON.stringify(Object.assign({ key, video: videoInfo, savedAt: new Date().toISOString(), projectFile: projFile, projectName: projFile && project.info ? project.info.name : '' },
+      projFile ? { saved: REC.saved, info: project.info, config } : {})).slice(0, -1) + ',' + core.slice(1);
     // quick sessions are also kept in the browser storage (dashboard: "Continue last session"); big tracking data only in the file
     if (!projFile) {
       const small = points < 30000;
@@ -1240,7 +1272,7 @@ function autosaveNow(flush) {
       catch (e) { try { localStorage.setItem(key, light.slice(0, -1) + ',"tracksInFile":true}'); } catch (e2) { /* storage full */ } }
     } else localStorage.removeItem(key);
     if (!api.recoveryWrite) return;
-    const sig = T ? TrackJson.sig() + '#' + CamJson.get().length : '', now = Date.now();
+    const now = Date.now();
     let tracks = null;
     if (sig !== REC.sig[key]) {
       // small tracking data is written at once; big data (a match with AI tracking) at most every 8 s
@@ -1259,7 +1291,16 @@ async function sessionExtra(saved, key) {
   return saved;
 }
 window.addEventListener('beforeunload', () => autosaveNow(true));
-api.onClosing(() => autosaveNow(true));
+// 5.0: closing the app saves the open project. Before, the work (and settings) of the last minute stayed in the crash
+// copy, and the next start asked about "newer work" – even when everything had been saved
+api.onClosing(async () => {
+  autosaveNow(true);
+  if (!api.closeReady) return;
+  if (!project.file || REC.saved || !api.writeProject || window.__loadingProject) { api.closeReady('ready'); return; }
+  api.closeReady('saving'); toast('💾 Saving the project…', 'info', 8000);
+  try { await writeProjectFile(true); autosaveNow(true); api.closeReady('ready'); }
+  catch (e) { api.closeReady(confirm(`The project could not be saved:\n${fileTrouble(e)}\n\nOK = close anyway (your work is kept in the automatic copy and offered at the next start)\nCancel = stay in the app`) ? 'ready' : 'stay'); }
+});
 
 /* ---------------------------------------------------------------- KEYBOARD */
 const modalOpen = () => !$('#settings').classList.contains('hidden') || Dlg.isOpen() || (typeof Draw !== 'undefined' && Draw.editing);

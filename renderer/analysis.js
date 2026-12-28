@@ -314,8 +314,9 @@ async function openProjectFromSeason(path, eventId) {
     await loadSeasonData();
     const p = Season.data[path];
     if (!p || p.missing) { alert('This project file could not be read:\n' + path); return; }
-    if (!(await leaveProject())) return;
     const r = api.readTextFiles ? await api.readTextFiles([path]).catch(() => null) : null, full = r && r[0] && r[0].text ? JSON.parse(r[0].text) : p;
+    if (full.app !== 'VoiceTag' || !Array.isArray(full.events)) { alert('This project file could not be read:\n' + path); return; }
+    if (aiStays('open the other match') || !(await leaveProject())) return;
     await openProjectData(full, path, false);
     if (full.project && full.project.info) { project.info = Object.assign(EMPTY_PROJECT().info, full.project.info); syncProjectToApp(); }
     dirty = false; History.clear();

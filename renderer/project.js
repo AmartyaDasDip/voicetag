@@ -5,8 +5,9 @@
    A project is a folder:  project.tactiq + videos/ clips/ tracking_data/
    calibration/ reports/ screenshots/ backups/
    ===================================================================== */
+// savedSig: the work as it is in the project file (app.js workSig) – null: not known yet, the first copy after opening is it
 function EMPTY_PROJECT() {
-  return { file: '', dir: '', info: { name: '', home: config.general.homeName, away: config.general.awayName, homeColor: config.general.homeColor || '#3ea6ff', awayColor: config.general.awayColor || '#ff5a5f',
+  return { file: '', dir: '', savedSig: null, info: { name: '', home: config.general.homeName, away: config.general.awayName, homeColor: config.general.homeColor || '#3ea6ff', awayColor: config.general.awayColor || '#ff5a5f',
     date: '', competition: '', venue: 'Home', matchType: 'League', season: '', duration: 90, periods: 2, videoSource: '', analyst: '', notes: '', pitchL: 105, pitchW: 68 } };
 }
 let project = EMPTY_PROJECT();
@@ -44,42 +45,58 @@ function rememberRecent() {
 
 /* ---------------------------------------------------------------- SAVE / OPEN */
 async function writeProjectFile(silent) {
-  const proj = projectObject(), text = projectText(proj);
+  const proj = projectObject(), text = projectText(proj), file = project.file, rev = dirtyRev, sig = workSig();
   const backup = Date.now() - lastBackupAt > 10 * 60 * 1000;
-  await api.writeProject({ file: project.file, text, backup });
+  await api.writeProject({ file, text, backup });
+  if (project.file !== file) return;                 // another project was opened while this one was written
   if (backup) lastBackupAt = Date.now();
-  dirty = false; updateProjectTitle(); rememberRecent();
+  project.savedSig = sig; if (rev === dirtyRev) dirty = false;   // changed while it was written: that part comes with the next save
+  updateProjectTitle(); rememberRecent();
   if (typeof addToLibrary === 'function') addToLibrary(project.file, proj, text);
   if (!silent) toast('💾 Project saved', 'ok', 1500);
 }
-// work saved automatically after the last save of the project file (crash, power cut, closed without saving)
+// work saved automatically after the last save of the project file (crash, power cut)
 async function applyNewerRecovery(p, file, auto) {
   if (!api.recoveryRead) return false;
   const rec = await api.recoveryRead('vt_proj_' + file).catch(() => null); if (!rec) return false;
   let L; try { L = JSON.parse(rec.light); } catch (e) { return false; }
   const recAt = Date.parse(L.savedAt || 0), fileAt = Date.parse(p.savedAt || 0);
-  if (!(recAt > fileAt + 1500)) return false;
+  // 5.0: the copy says whether everything in it is in the project file. Before, only the times were compared: every close
+  // counted as newer work, and a tag made in the second after an automatic save was left out
+  if (L.saved === true || !(recAt > fileAt)) return false;
+  if (L.saved === undefined && (!(recAt > fileAt + 1500) || sameWork(p, L, rec))) return false;   // a copy made by 4.x
   const when = new Date(recAt).toLocaleString();
   if (!auto && !confirm(`This project has newer work that was not saved to the project file (saved automatically ${when}: ${(L.events || []).length} tags${L.trackCount ? ', ' + L.trackCount + ' tracks' : ''}).\n\nOK = use the newer work\nCancel = open the project file as it is`)) return false;
   p.events = L.events || p.events; p.nextId = L.nextId || p.nextId; if (L.match) p.match = L.match; if (L.clips) p.clips = L.clips; if (L.open) p.open = L.open;
   p.tracking = p.tracking || {};
   ['cals', 'shots', 'cuts', 'anns'].forEach(k => { if (L[k]) p.tracking[k] = L[k]; }); if (L.trlog) p.tracking.log = L.trlog;
+  if (L.config) p.config = L.config; if (L.info) p.project = Object.assign({}, p.project, { info: L.info });
   if (rec.tracks) { try { const o = JSON.parse(rec.tracks); p.tracking.tracks = o.tracks; p.tracking.camera = o.camera; } catch (e) { /* tracks copy damaged: keep the file's */ } }
   AppLog.send('info', 'restored newer automatic copy of ' + file + ' from ' + L.savedAt);
   return new Date(recAt).toLocaleTimeString();
 }
+// is the copy the same work as the project file? (copies of 4.x do not say so)
+function sameWork(p, L, rec) {
+  const T = p.tracking || {}, J = JSON.stringify, same = (a, b, d) => J(a == null ? d : a) === J(b == null ? d : b);
+  if (!same(p.events, L.events, []) || !same(p.match, L.match, {}) || !same(p.clips, L.clips, []) || !same(p.open, L.open, {})) return false;
+  if (['cals', 'shots', 'cuts', 'anns'].some(k => !same(T[k], L[k], []))) return false;
+  if ((T.tracks || []).length !== (L.trackCount || 0) || (T.tracks || []).reduce((a, tk) => a + tk.points.length, 0) !== (L.points || 0)) return false;
+  return !rec.tracks || rec.tracks === '{"tracks":' + J(T.tracks || []) + ',"camera":' + J(T.camera || []) + '}';
+}
 // 5.0: leaving the open project for something else: what is not saved yet is saved first, then the session belongs to no
 // project any more – the next save can never go into the old project's file. False: it could not be saved, nothing changed
+const projectChanged = () => !!project.file && (dirty || (project.savedSig !== null && workSig() !== project.savedSig));
 async function leaveProject() {
-  if (project.file && dirty && api.writeProject) {
+  if (projectChanged() && api.writeProject) {
     try { await writeProjectFile(true); }
-    catch (e) { alert('Could not save the project “' + project.info.name + '”:\n' + e.message + '\n\nNothing was changed.'); return false; }
+    catch (e) { alert('Could not save the project “' + project.info.name + '”:\n' + fileTrouble(e) + '\n\nNothing was changed.'); return false; }
   }
   project = EMPTY_PROJECT(); dirty = false; lastBackupAt = 0; updateProjectTitle();
   return true;
 }
 // a session with nothing in it
 function emptySession() {
+  workNo++;
   events = []; undoStack = []; nextId = 1; open = {}; target = { kind: null, id: null, seq: 0 }; match = EMPTY_MATCH(); clips = [];
   Object.assign(TR, { tracks: [], cals: [], camera: [], log: [], shots: [], cuts: [], anns: [], sel: null });
   History.clear();
@@ -94,10 +111,11 @@ async function saveProject(saveAs) {
     const ok = await openProjectForm(project.file ? 'saveas' : 'save');
     if (!ok) return;
   }
-  try { await writeProjectFile(false); } catch (err) { alert('Could not save the project:\n' + err.message); }
+  try { await writeProjectFile(false); } catch (err) { alert('Could not save the project:\n' + fileTrouble(err)); }
 }
 async function openProjectFile(file, opts = {}) {
   if (typeof capBusy === 'function' && capBusy('open another project')) return;
+  if (aiStays('open the other project')) return;
   if (dirty && project.file && !confirm('Your current project has unsaved changes. Save them first?\n\nOK = save, Cancel = discard')) { /* discard */ }
   else if (dirty && project.file) await writeProjectFile(true);
   const r = await api.readProject(file);
@@ -113,7 +131,7 @@ async function openProjectFile(file, opts = {}) {
     project = Object.assign(EMPTY_PROJECT(), { file, dir: file.replace(/[\\/][^\\/]+$/, '') });
     if (p.project && p.project.info) project.info = Object.assign(EMPTY_PROJECT().info, p.project.info);
     else project.info.name = file.split(/[\\/]/).slice(-2, -1)[0] || 'Match';
-    syncProjectToApp(); dirty = !!usedRec; History.clear(); rememberRecent(); renderAll(); hideDashboard();
+    syncProjectToApp(); dirty = !!usedRec; project.savedSig = usedRec ? '' : null; History.clear(); rememberRecent(); renderAll(); hideDashboard();
     if (usedRec) { updateProjectTitle(); toast('Restored the work saved automatically at ' + usedRec + ' – press Ctrl+S to keep it in the project file', 'ok', 6000); }
     return true;
   } catch (err) { alert('Could not open the project:\n' + err.message); return false; }
@@ -126,6 +144,8 @@ async function openProjectDialog() {
   if (f.text == null) return;
   try {
     const p = JSON.parse(f.text);
+    if (p.app !== 'VoiceTag' || !Array.isArray(p.events)) throw new Error('This is not a TACTIQ ANALYST / VoiceTag project file.');
+    if (aiStays('open the other project') || !(await leaveProject())) return;
     await openProjectData(p, f.path, true);
     project = EMPTY_PROJECT();
     if (p.project && p.project.info) project.info = Object.assign(project.info, p.project.info);
@@ -157,9 +177,18 @@ $('#btnBackups').onclick = async () => {
     syncProjectToApp(); markDirty(); renderAll(); toast('Backup restored – press Ctrl+S to keep it', 'ok', 4000);
   });
 };
-// autosave every minute while a project is open
-setInterval(() => { if (dirty && project.file && api.writeProject && !window.__loadingProject) writeProjectFile(true).catch(err => console.error(err)); }, 60 * 1000);
-window.addEventListener('beforeunload', () => { /* project autosave is async; session autosave (localStorage) still runs */ });
+// autosave every minute while a project is open; when it does not work (drive full or unplugged) it says so (5.0)
+const AutoSave = { on: false, toldAt: 0 };
+async function autoSaveProject() {
+  if (AutoSave.on || !dirty || !project.file || !api.writeProject || window.__loadingProject) return;
+  AutoSave.on = true;
+  try { await writeProjectFile(true); AutoSave.toldAt = 0; }
+  catch (e) {
+    AppLog.send('error', 'automatic save: ' + (e && e.message || e));
+    if (Date.now() - AutoSave.toldAt > 5 * 60e3) { AutoSave.toldAt = Date.now(); toast('⚠ The project could not be saved automatically. ' + fileTrouble(e), 'bad', 9000); }
+  } finally { AutoSave.on = false; }
+}
+setInterval(autoSaveProject, 60 * 1000);
 
 /* ---------------------------------------------------------------- NEW PROJECT / PROJECT DETAILS FORM */
 async function openProjectForm(mode, opts = {}) {   // mode: 'new' | 'edit' | 'save' | 'saveas'; opts.live: for a live capture, opts.fresh: start without the current tags
@@ -207,8 +236,9 @@ async function openProjectForm(mode, opts = {}) {   // mode: 'new' | 'edit' | 's
     const vb = b.querySelector('#pfVidBtn'); if (vb) vb.onclick = async () => { const r = await api.openVideo(); if (r) { videoPick = r; b.querySelector('#pfVid').textContent = r.name; } };
   } });
   if (!ok) return false;
-  if (mode === 'edit') { checkpoint(); project.info = i; syncProjectToApp(); markDirty(); renderAll(); return true; }
+  if (mode === 'edit') { checkpoint(); project.info = i; syncProjectToApp(); markDirty(); renderAll(); autosave(); return true; }
   if (mode === 'new') {
+    if ((leaving || (opts.fresh && hasVideo())) && aiStays('start the new project')) return false;
     if (leaving && !(await leaveProject())) return false;
     if (!events.length || opts.fresh) emptySession();
     if (leaving) { capUnloadVideo(); $('#drop').classList.remove('hidden'); }
@@ -226,7 +256,7 @@ async function openProjectForm(mode, opts = {}) {   // mode: 'new' | 'edit' | 's
     try {
       const dest = await api.copyIntoProject({ src: videoInfo.path, projectDir: project.dir });
       videoInfo.path = dest;
-    } catch (err) { alert('Could not copy the video: ' + err.message); }
+    } catch (err) { alert('Could not copy the video: ' + fileTrouble(err)); }
   }
   sessionKey = 'vt_session_project_' + (project.file || project.info.name);
   markDirty(); renderAll(); hideDashboard();
@@ -261,7 +291,9 @@ $('#dNew').onclick = () => openProjectForm('new');
 $('#dOpen').onclick = openProjectDialog;
 $('#dQuick').onclick = hideDashboard;
 async function restoreQuickSession(s) {
+  if (s && aiStays('open that session')) return;
   hideDashboard(); if (!s) return;
+  workNo++;
   if (s.video && s.video.path && api.registerMedia) { const r = await api.registerMedia(s.video.path).catch(() => null); if (r) await loadVideo(r, true); else toast('The video of that session was not found: ' + s.video.name, 'bad', 4000); }
   events = s.events || []; nextId = s.nextId || (Math.max(0, ...events.map(e => e.id)) + 1); if (s.match) match = Object.assign(EMPTY_MATCH(), s.match); open = openPhases(s.open);
   if (typeof TR !== 'undefined') { TR.tracks = s.tracks || []; TR.cals = s.cals || []; TR.log = s.trlog || []; TR.camera = s.camera || []; TR.shots = s.shots || []; TR.cuts = s.cuts || []; TR.anns = (s.anns || []).filter(a => !a.live); }

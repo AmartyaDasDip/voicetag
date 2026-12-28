@@ -127,6 +127,11 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
     check('Space plays it again', await h.ev(() => RP.on && !RP.v.paused));
     await page.keyboard.press('Escape');
     check('Esc = back to live', await h.waitFor(() => !RP.on, 3000));
+    // 5.0: a hole in the recording (the PC was busy for a moment) – the replay goes over it
+    await h.ev(async () => { await rpGo(0.2, { until: 7.5 }); await new Promise(r => setTimeout(r, 300)); await rpQueue(() => rpRemove(1, 3.5)); });
+    const hole = await h.ev(() => [...Array(RP.sb.buffered.length)].map((_, i) => [RP.sb.buffered.start(i), RP.sb.buffered.end(i)]));
+    check('a hole in the recording: the replay goes over it', hole.length >= 2 && await h.waitFor(() => RP.on && RP.v.currentTime > 4.2, 9000), JSON.stringify(hole) + ' ' + await h.ev(() => RP.v && RP.v.currentTime));
+    await h.ev(() => rpToLive()); await h.waitFor(() => !RP.on, 3000);
     // Space while live freezes the picture (DVR pause), → plays up to live
     await page.keyboard.press(' ');
     check('Space while live = picture paused', await h.waitFor(() => RP.on && RP.v.paused && RP.v.readyState >= 2, 6000));

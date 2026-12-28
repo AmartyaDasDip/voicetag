@@ -72,11 +72,11 @@ async function startFollow(tk, t, x, y, opts = {}) {
   const fd = frameDur();
   const next = tk.points.find(p => p.t > t + fd * 0.6 && p.src === 'manual');
   const maxSec = opts.maxSec || Number(TR.settings.followMax) || 30;
-  const run = FOL.on = { tk, t0: t, last: t, n: 0, started: Date.now(), vt: video.currentTime, maxSec, why: opts.why || '' };
+  const run = FOL.on = { tk, t0: t, last: t, n: 0, started: Date.now(), vt: video.currentTime, maxSec, why: opts.why || '' }, no = workNo;
   const show = () => { paintTracking(true); renderTrackBar(); if (run.why && typeof annFollowShow === 'function') annFollowShow(); };
   show();
   api.onAiFollow(m => {
-    if (FOL.on !== run) return;
+    if (FOL.on !== run || no !== workNo) return;
     if (m.type === 'fpoints') { run.n += addFollowPoints(tk, m.points, t); run.last = m.points[m.points.length - 1].t; show(); }
     else if (m.type === 'fprogress') { run.last = Math.max(run.last, m.t); show(); }
   });
@@ -87,6 +87,7 @@ async function startFollow(tk, t, x, y, opts = {}) {
   } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
   if (FOL.on === run) FOL.on = null;
   if (run.why && typeof annFollowShow === 'function') annFollowShow();
+  if (no !== workNo) { renderTrackBar(); return r; }      // another match is open now
   if (!r || r.ok === false) { toast('🎯 Follow did not work: ' + ((r && r.error) || 'unknown error'), 'bad', 4000); renderTrackBar(); return r; }
   // the final points are smoothed (camera movement taken out) – they replace the ones shown while it ran
   addFollowPoints(tk, r.points || [], t);

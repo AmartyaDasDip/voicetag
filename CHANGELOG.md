@@ -67,6 +67,16 @@
 - Opening another video, a match from Season or a new project while a project was open could mix the two or lose tags –
   now the old one is saved and closed first, and a second video asks what it is.
 - Goals tagged as a shot with the outcome Goal and as Goal were counted twice; goal kicks are no goals.
+- Closing the app saves the open project. Before, tags and settings of the last minute stayed outside the project file
+  (changed buttons or players were lost), and opening a project again asked about “newer work that was not saved” after
+  every close, also when everything had been saved. Now it asks only when there is something.
+- A tag made in the second after an automatic save, or while the file was being written, is no longer left out after a
+  crash. Two saves at once cannot disturb each other, and a file held for a moment by OneDrive or an antivirus is tried
+  again. When a project cannot be saved (drive full, unplugged) the app says so, in words.
+- Opening another match while the AI analyses this one asks first. Before, its result was offered for the match that was
+  open when it came in.
+- A video that could not be opened leaves the start panel, and the message tells a blocked converter from a bad file.
+- 📹 A replay during a live match goes over a hole in the recording (the PC was busy for a moment) instead of standing still.
 - The match clock stops at the end of a half. A second kick-off for the same half is asked about.
 - Running phases survive a crash and are saved with the project. A drawing can be undone. Settings changed in a project are
   saved with it. The KPI “Possession lost” counts turnovers.
@@ -75,7 +85,7 @@
 - A graphic made on a paused picture could stay invisible until the video went on (its beginning was rounded up past the
   picture) – about every second time after the video had been playing.
 - Surnames keep their particles (van Dijk, Mac Allister). Dark scroll bars.
-- Tests: t28 (37 checks), t29 (23), t30 (45), t31 (37), t32 (22) – 18 files, 531 checks in all.
+- Tests: t28 (37 checks), t29 (23), t30 (45), t31 (37), t32 (22), t33 (30), t26 + 1 – 19 files, 562 checks in all.
 
 ## 4.4.7 – a broadcast player ring, the spotlight from the grass to the top
 - ◎ The default ring (halo) is now a broadcast player ring: a broad glassy band of the colour, clearer inwards and full at its bright outer edge, a fine inner line, a faint disc inside, a soft glow, short ticks turning slowly outside. Same entrance as 4.4.6.

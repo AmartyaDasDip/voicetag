@@ -37,15 +37,17 @@ function probe(ffmpeg, file) {
     const p = spawn(ffmpeg, ['-hide_banner', '-i', file], { windowsHide: true });
     let err = '';
     p.stderr.on('data', d => { err += d.toString(); });
-    p.on('error', () => resolve({ text: '' }));
-    p.on('close', () => {
+    // dead: ffmpeg itself did not run (blocked by an antivirus, missing) or crashed – not a fault of the video
+    p.on('error', e => resolve({ text: '', dead: String((e && (e.code || e.message)) || 'not started') }));
+    p.on('close', (code, signal) => {
       const dur = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(err);
       const v = /Stream #[^\n]*Video:\s*([a-z0-9_]+)([^\n]*)/i.exec(err);
       const a = /Stream #[^\n]*Audio:\s*([a-z0-9_]+)/i.exec(err);
       const wh = v ? /[ ,](\d{2,5})x(\d{2,5})[ ,\[]/.exec(v[2]) : null;
       const fps = v ? /([\d.]+) fps/.exec(v[2]) || /([\d.]+) tbr/.exec(v[2]) : null;
+      const dead = v ? '' : signal ? String(signal) : code > 255 ? 'stopped with code ' + code : '';
       resolve({
-        text: err,
+        text: err, dead,
         duration: dur ? Number(dur[1]) * 3600 + Number(dur[2]) * 60 + Number(dur[3]) : 0,
         vcodec: v ? v[1].toLowerCase() : '', vinfo: v ? v[2] : '', acodec: a ? a[1].toLowerCase() : '',
         width: wh ? Number(wh[1]) : 0, height: wh ? Number(wh[2]) : 0, fps: fps ? Number(fps[1]) : 0
@@ -266,6 +268,7 @@ async function exportClips(opts) {
 /* ------------------------------------------------------------------ IMPORT CONVERSION */
 async function convertToMp4({ ffmpeg, input, output, job, onProgress }) {
   const info = await probe(ffmpeg, input);
+  if (!info.vcodec && info.dead) throw new Error(`The converter inside the app (ffmpeg) did not run: ${info.dead}.\nThe video itself may be fine. An antivirus often stops it: allow TACTIQ ANALYST there, or install the app again.`);
   if (!info.vcodec) throw new Error('No video stream found in this file (or the format is not supported).\n' + info.text.split('\n').slice(-4).join('\n'));
   const tenBit = /p10|p12|10le|12le/.test(info.vinfo);
   const canCopyVideo = info.vcodec === 'h264' && !tenBit;

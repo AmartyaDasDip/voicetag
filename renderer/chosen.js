@@ -117,11 +117,11 @@ async function chooseRun() {
   // their markers on the video, so the analyst sees them being followed
   if (!TR.settings.overlay && !TR.on) TR.settings.overlay = true;
   autosave(); renderTrackTab(); if (typeof paintTracking === 'function') paintTracking(true);
-  const run = CH.run = { t0: t, ids, status: new Map(), now: t, final: false };
+  const run = CH.run = { t0: t, ids, status: new Map(), now: t, final: false }, no = workNo;
   chooseBar();
   const byId = id => TR.tracks.find(x => x.id === id);
   api.onAiFollow(m => {
-    if (CH.run !== run) return;
+    if (CH.run !== run || no !== workNo) return;
     if (m.type === 'mpoints') {
       Object.entries(m.points).forEach(([id, pts]) => { const tk = byId(id); if (tk && pts.length) { addFollowPoints(tk, pts, t); const st = run.status.get(id) || {}; st.last = pts[pts.length - 1].t; run.status.set(id, st); } });
       run.now = Math.max(run.now, ...Object.values(m.points).map(p => p.length ? p[p.length - 1].t : 0));
@@ -131,6 +131,7 @@ async function chooseRun() {
   let r;
   try { r = await api.aiFollowMany({ video: videoInfo.playPath || videoInfo.path, t, seeds, maxSec, stride: 2 }); }
   catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+  if (no !== workNo) { CH.run = null; $('#chooseBar').classList.add('hidden'); return r; }      // another match is open now
   if (!r || r.ok === false) { CH.run = null; $('#chooseBar').classList.add('hidden'); toast('🎯 Tracking the chosen players did not work: ' + ((r && r.error) || 'unknown error'), 'bad', 6000); renderTrackTab(); return r; }
   // the final, smoothed points (camera movement taken out) replace the ones shown while it ran
   (r.targets || []).forEach(q => { const tk = byId(q.id); if (tk) { addFollowPoints(tk, q.points || [], t); run.status.set(q.id, { last: q.last, reason: q.reason }); } });

@@ -123,6 +123,15 @@ async function handleApp(request) {
 }
 
 let win = null;
+const closing = { state: 'open', timer: null };      // open → asked → ready
+function closeNow() { clearTimeout(closing.timer); closing.state = 'ready'; try { if (win && !win.isDestroyed()) win.close(); } catch (e) { /* gone */ } }
+ipcMain.on('close-state', (e, s) => {
+  if (closing.state !== 'asked') return;
+  clearTimeout(closing.timer);
+  if (s === 'saving') closing.timer = setTimeout(closeNow, 180000);
+  else if (s === 'stay') closing.state = 'open';
+  else closeNow();
+});
 function createWindow() {
   win = new BrowserWindow({
     width: 1600, height: 950, minWidth: 1100, minHeight: 700,
@@ -141,8 +150,13 @@ function createWindow() {
         .then(async r => { if (r.response === 1) { closeWhileRecording = true; await liveCap.abandon(); try { win.close(); } catch (err) { /* ignore */ } } });
       return;
     }
-    // ask renderer to flush autosave before closing
-    try { win.webContents.send('app-closing'); } catch (err) { /* ignore */ }
+    // the window writes its crash copy and saves the open project, then says it is ready (close-state)
+    const wc = win.webContents;
+    if (closing.state === 'ready' || !wc || wc.isDestroyed() || wc.isCrashed() || wc.isLoadingMainFrame()) return;
+    e.preventDefault();
+    if (closing.state === 'asked') return;                          // ✕ clicked again while it saves
+    closing.state = 'asked'; closing.timer = setTimeout(closeNow, 6000);   // a window that does not answer is closed anyway
+    try { wc.send('app-closing'); } catch (err) { closeNow(); }
   });
   // the page reloads (or its process died): a recording it was making cannot go on – keep the file for finishing later
   win.webContents.on('did-start-loading', () => { if (liveCap && liveCap.active()) liveCap.abandon(); });
@@ -509,22 +523,36 @@ ipcMain.handle('diagnostics', async () => {
     '', '--- last log lines ---', ...readLogTail(80)
   ].join('\n');
 });
+// one write of a file at a time, and a rename that waits: on Windows an antivirus or OneDrive can hold a file for a moment
+// (5.0 – Ctrl+S while the save every minute was still writing used the same temporary file)
+const fileQueue = new Map();
+function queued(key, fn) {
+  const job = (fileQueue.get(key) || Promise.resolve()).catch(() => {}).then(fn);
+  fileQueue.set(key, job); job.catch(() => {}).then(() => { if (fileQueue.get(key) === job) fileQueue.delete(key); });
+  return job;
+}
+async function replaceFile(tmp, file) {
+  for (let i = 1; ; i++) {
+    try { await fs.promises.rename(tmp, file); return; }
+    catch (e) { if (i >= 10 || !/^(EPERM|EACCES|EBUSY)$/.test(e.code || '')) throw e; await new Promise(r => setTimeout(r, i * 100)); }
+  }
+}
 // automatic crash copies of the work: <settings folder>/recovery/<key>.light.json (+ .tracks.json for tracking data)
 const recDir = () => path.join(app.getPath('userData'), 'recovery');
 const recBase = key => path.join(recDir(), require('crypto').createHash('sha1').update(String(key)).digest('hex').slice(0, 20));
-const recQueue = new Map();
-function recWriteFile(file, text) { const tmp = file + '.tmp'; fs.writeFileSync(tmp, text); fs.renameSync(tmp, file); }
-ipcMain.handle('recovery-write', async (e, { key, light, tracks }) => {
-  const prev = recQueue.get(key) || Promise.resolve();
-  const job = prev.then(async () => {
+const recNo = new Map();                             // a copy written at once (closing) is never replaced by an older one still on its way
+function recWriteFile(file, text) { const tmp = file + '.now.tmp'; fs.writeFileSync(tmp, text); fs.renameSync(tmp, file); }
+ipcMain.handle('recovery-write', (e, { key, light, tracks }) => {
+  const no = recNo.get(key) || 0;
+  const put = async (file, text) => { await fs.promises.writeFile(file + '.tmp', text); if ((recNo.get(key) || 0) !== no) { await fs.promises.rm(file + '.tmp', { force: true }); return; } await replaceFile(file + '.tmp', file); };
+  return queued('rec ' + key, async () => {
     fs.mkdirSync(recDir(), { recursive: true }); const b = recBase(key);
-    if (tracks != null) { await fs.promises.writeFile(b + '.tracks.json.tmp', tracks); await fs.promises.rename(b + '.tracks.json.tmp', b + '.tracks.json'); }
-    if (light != null) { await fs.promises.writeFile(b + '.light.json.tmp', light); await fs.promises.rename(b + '.light.json.tmp', b + '.light.json'); }
-  }).catch(err => logLine('error', 'main', 'crash copy not written: ' + err.message));
-  recQueue.set(key, job); await job; if (recQueue.get(key) === job) recQueue.delete(key);
-  return true;
+    if (tracks != null) await put(b + '.tracks.json', tracks);
+    if (light != null) await put(b + '.light.json', light);
+  }).catch(err => logLine('error', 'main', 'crash copy not written: ' + err.message)).then(() => true);
 });
 ipcMain.on('recovery-write-sync', (e, { key, light, tracks }) => {
+  recNo.set(key, (recNo.get(key) || 0) + 1);
   try { fs.mkdirSync(recDir(), { recursive: true }); const b = recBase(key); if (tracks != null) recWriteFile(b + '.tracks.json', tracks); if (light != null) recWriteFile(b + '.light.json', light); }
   catch (err) { logLine('error', 'main', 'crash copy not written: ' + err.message); }
   e.returnValue = true;
@@ -576,7 +604,7 @@ ipcMain.handle('create-project', async (e, { parentDir, name }) => {
   PROJECT_DIRS.forEach(d => fs.mkdirSync(path.join(dir, d), { recursive: true }));
   return { dir, file: path.join(dir, 'project.tactiq') };
 });
-ipcMain.handle('write-project', async (e, { file, text, backup }) => {
+ipcMain.handle('write-project', (e, { file, text, backup }) => queued('project ' + file, async () => {
   const dir = path.dirname(file);
   PROJECT_DIRS.forEach(d => { try { fs.mkdirSync(path.join(dir, d), { recursive: true }); } catch (err) { /* ignore */ } });
   if (backup && fs.existsSync(file)) {
@@ -588,9 +616,9 @@ ipcMain.handle('write-project', async (e, { file, text, backup }) => {
   }
   const tmp = file + '.tmp';
   await fs.promises.writeFile(tmp, text, 'utf8');
-  await fs.promises.rename(tmp, file);   // atomic: a crash never leaves a half-written project
+  await replaceFile(tmp, file);   // atomic: a crash never leaves a half-written project
   return file;
-});
+}));
 ipcMain.handle('read-project', async (e, file) => {
   try { return { path: file, text: await fs.promises.readFile(file, 'utf8') }; } catch (err) { return { path: file, error: String(err.message || err) }; }
 });

@@ -71,6 +71,7 @@ contextBridge.exposeInMainWorld('api', {
   pendingFile: () => ipcRenderer.invoke('pending-file'),
   onOpenFile: cb => ipcRenderer.on('open-file', (e, f) => cb(f)),
   onClosing: cb => ipcRenderer.on('app-closing', () => cb()),
+  closeReady: s => ipcRenderer.send('close-state', s),     // 'saving' · 'ready' · 'stay'
   // 4.3: the code window in its own window (second monitor)
   // 4.4 live capture
   capSources: () => ipcRenderer.invoke('cap-sources'),
