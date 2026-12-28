@@ -373,7 +373,11 @@ function arBallRect(R) {
 }
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 // how much a pixel looks like grass (0–1), soft at the border so the cut-out edge is smooth
-function arGrassy(r, g, b) { return smooth(1.02, 1.17, g / Math.max(r, 1)) * smooth(0.98, 1.08, g / Math.max(b, 1)) * smooth(23, 48, g); }
+function arGrassy(r, g, b) {
+  const p = g / (r > 1 ? r : 1), q = g / (b > 1 ? b : 1);
+  if (p <= 1.02 || q <= 0.98 || g <= 23) return 0; if (p >= 1.17 && q >= 1.08 && g >= 48) return 1;   // the two clear cases, nearly all pixels
+  return smooth(1.02, 1.17, p) * smooth(0.98, 1.08, q) * smooth(23, 48, g);
+}
 // 5.0: the white lines of the pitch are not people: with the calibration we know where they run. A mask of them (white on
 // clear, half size), kept while the picture and its camera stay the same
 const ARL = { key: '', c: null };

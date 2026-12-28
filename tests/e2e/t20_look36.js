@@ -47,7 +47,7 @@ const fs = require('fs');
       const out = {};
       // a ring: an ellipse in perspective, drawn quickly (with the players keyed in front)
       let r = draw([{ type: 'ring', tracks: [ids[5]] }]); const s1 = stats(r); out.ring = { w: s1.w, h: s1.h, n: s1.n };
-      r = draw([{ type: 'ring', tracks: [ids[5]] }], { frame: true }); out.ringMs = Math.round(r.ms);
+      draw([{ type: 'ring', tracks: [ids[5]] }], { frame: true }); r = draw([{ type: 'ring', tracks: [ids[5]] }], { frame: true }); out.ringMs = Math.round(r.ms);   // the first one also makes the layers and the mask of the pitch lines
       // a line through three players with the gaps painted on the grass (and without)
       const ch = [ids[7], ids[6], ids[5]];
       const on = stats(draw([{ type: 'chain', tracks: ch }])), off = stats(draw([{ type: 'chain', tracks: ch, opt: { labels: false } }]));
