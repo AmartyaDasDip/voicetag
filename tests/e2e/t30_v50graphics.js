@@ -158,6 +158,11 @@ const fs = require('fs');
     const f = await h.ev(async () => { TR.anns = [{ id: 'a', type: 'units', team: 'Home', tracks: [], t0: 1, t1: 3, text: '', color: '#fff' }, { id: 'b', type: 'ring', live: true, tracks: [], t0: 1, t1: 3, text: '', color: '#fff' }]; await writeProjectFile(true); return project.file; });
     await h.ev(f => openProjectFile(f), f); await h.waitFor(() => hasVideo() && video.readyState >= 2, 15000); check('saved and opened again; what was only for the show is gone', await h.ev(() => TR.anns.length === 1 && TR.anns[0].type === 'units'));
     check('typed: “units home”, “trail of …”, “freeze”', await h.ev(() => { annOpen(); const a = annCommand('units home'), c = annCommand('freeze'); return !!(a && a.ok && c && c.ok); }));
+    // 5.0.1: the ⚙ style and the ☰ list are really to be seen (they were cut off by the palette)
+    await h.ev(() => { if (Dlg.isOpen()) $('#dlgX').click(); video.pause(); if (!Ann.on) annOpen(); annSetTool(null); const a = annAdd({ type: 'arrow', tracks: [], pts: [{ m: [40, 30] }, { m: [50, 34] }], text: '' }); annSelect(a.id); }); await h.wait(200);
+    const seen = sel => h.ev(s => { const e = document.querySelector(s), r = e && e.getBoundingClientRect(), t = r && r.width && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!(t && (t === e || e.contains(t))); }, sel);
+    await h.ev(() => $('#annSelStyle').click()); await h.wait(200); check('⚙ style: its options can be seen and clicked', await seen('#annPop select[data-aopt=style]') && await seen('#annPop #aoClose'));
+    await h.ev(() => $('#aoClose').click()); await h.ev(() => $('#annList').click()); await h.wait(200); check('☰ the list of the graphics too', await seen('#annPop [data-ajump]')); await h.ev(() => $('#annPop').classList.add('hidden'));
     check('no errors', h.errors.length === 0, h.errors.join(' | '));
   } catch (e) { check('ran without exception', false, e.stack); }
   await h.close(); summary();

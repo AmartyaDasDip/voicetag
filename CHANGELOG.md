@@ -1,5 +1,10 @@
 # TACTIQ ANALYST – changelog
 
+## 5.0.1 – the ⚙ style of a graphic is to be seen again
+
+- **⚙ style** (the look of a graphic: ring design, arrow, zone, wall, numbers …) and the **☰ list** of the graphics opened inside
+  the ✨ palette and were cut off by it since 5.0.0: they were there, but could not be seen. They stand beside the palette again.
+
 ## 5.0.0 – the show, moments found by the app, broadcast graphics that move, matrix, expected goals, teams told apart
 
 **🎤 Show mode**
