@@ -140,7 +140,7 @@ moments, stage3d, annotate3d, view3d, board, chosen. Later files hook into earli
 <h1 id="format">The project file</h1>
 <p><code>project.tactiq</code> is UTF-8 JSON (format version 4). Older <code>.vtproj</code> files are the same
 structure and open too.</p>
-<pre>{ "app": "VoiceTag", "product": "TACTIQ ANALYST", "version": 4, "appVersion": "5.1.0", "savedAt": "…",
+<pre>{ "app": "VoiceTag", "product": "TACTIQ ANALYST", "version": 4, "appVersion": "5.2.0", "savedAt": "…",
   "project":  { "info": { name, home, away, homeColor, awayColor, date, competition, venue, matchType, season,
                           duration, periods, videoSource, analyst, notes, pitchL, pitchW } },
   "video":    { path, name, size, meta },
@@ -552,6 +552,7 @@ Help tab.</p>
 <h1 id="history">Version history</h1>
 <table class="wrap">
   <tr><th style="width:13%">Version</th><th>What changed</th></tr>
+  <tr><td><b>5.2.0</b></td><td>🎞 several matches together (<code>multimatch.js</code>, <code>exportMulti</code> in <code>exporter.js</code>): totals, playing across videos, one video + XML, one project, Excel</td></tr>
   <tr><td><b>5.1.0</b></td><td>⏱ tag timing: moment or continuous with own seconds for every tag; graphics stay any number of seconds</td></tr>
   <tr><td><b>5.0.0</b></td><td>🎤 show mode; 🪄 moments found by the app; eleven ring designs; ⏸ freeze and 🐌 slow motion; TV graphics (card, scoreboard, match stats, line-up, grass text, trail, pen); units, marking, packing, heat map; animated title cards, sweeps, opening title; Matrix and Sequences; momentum, expected goals, player report; teams told apart by the kit against the grass; cleaner cut-out of the players, also without tracking; full check of the app</td></tr>
   <tr><td>4.4.0 – 4.4.7</td><td>live capture: record and tag a live match, instant replay; vision and scan from the eyes; team tags without a player; match clock from the clock on the screen; rings and spotlight as light</td></tr>

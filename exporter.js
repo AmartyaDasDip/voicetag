@@ -265,6 +265,32 @@ async function exportClips(opts) {
   }
 }
 
+/* ------------------------------------------------------------------ clips out of several videos (5.2)
+   The videos can have different sizes, speeds and sound: every clip is brought to one format (the biggest height up to
+   1080, bars where the shape differs), then joined. Gives back where each clip really stands in the joined video. */
+async function exportMulti({ ffmpeg, clips, target, tempRoot, job, onProgress }) {
+  if (!clips || !clips.length) throw new Error('No clips selected');
+  const info = {}; for (const c of clips) if (!info[c.src]) { info[c.src] = await probe(ffmpeg, c.src); if (!info[c.src].vcodec) throw new Error('This video could not be read: ' + c.src); }
+  const V = Object.values(info), big = V.slice().sort((a, b) => b.height - a.height)[0], even = n => Math.max(2, Math.round(n / 2) * 2), H = even(Math.min(1080, big.height || 720)), W = even((big.width || 1280) * H / (big.height || 720));
+  const F = Math.max(...V.map(v => v.fps && v.fps < 61 ? Math.round(v.fps * 1000) / 1000 : 25)), fmt = { W, H, F, audio: true }, work = fs.mkdtempSync(path.join(tempRoot, 'voicetag-'));
+  const total = clips.reduce((s, c) => s + Math.max(0.1, c.end - c.start), 0), files = [], starts = [], durs = []; let done = 0, at = 0;
+  try {
+    for (let i = 0; i < clips.length; i++) {
+      const c = clips[i], I = info[c.src], s = Math.max(0, c.start), e = I.duration ? Math.min(c.end, I.duration) : c.end, d = Math.max(0.2, e - s), out = path.join(work, 'm' + String(i).padStart(5, '0') + '.mp4');
+      const rep = x => onProgress && onProgress({ index: i, count: clips.length, percent: Math.min(99, Math.round((done + x) / total * 100)) });
+      const ins = ['-ss', s.toFixed(3), '-i', c.src]; let k = 1, cap = '', a;
+      const fit = `[0:v]scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${F}[b]`;
+      if (c.caption) { ins.push('-i', writePng(c.caption, path.join(work, `c${i}.png`))); cap = `;[${k}:v]scale=${W}:${H}[c];[b][c]overlay=0:0,format=yuv420p[v]`; k++; } else cap = ';[b]format=yuv420p[v]';
+      if (I.acodec) a = ';[0:a:0]aresample=48000,aformat=channel_layouts=stereo,apad[a]'; else { ins.push('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'); a = `;[${k}:a]anull[a]`; }
+      rep(0); await runFfmpeg(ffmpeg, ['-hide_banner', '-y', ...ins, '-filter_complex', fit + cap + a, '-map', '[v]', '-map', '[a]', '-t', d.toFixed(3), ...encArgs(fmt), out], job, x => rep(Math.min(x, d)));
+      // the joined video moves on by the length of the file, a hair more than was asked for
+      const real = (await probe(ffmpeg, out)).duration || d; starts.push(Math.round(at * 100) / 100); durs.push(Math.round(Math.min(d, real) * 100) / 100); at += real; done += Math.max(0.1, c.end - c.start); files.push(out);
+    }
+    onProgress && onProgress({ index: clips.length, count: clips.length, percent: 99, stage: 'joining' });
+    await concatFiles(ffmpeg, files, target, work, job); return { starts, durs, width: W, height: H, fps: F };
+  } finally { try { fs.rmSync(work, { recursive: true, force: true }); } catch (e) { /* ignore */ } }
+}
+
 /* ------------------------------------------------------------------ IMPORT CONVERSION */
 async function convertToMp4({ ffmpeg, input, output, job, onProgress }) {
   const info = await probe(ffmpeg, input);
@@ -294,4 +320,4 @@ async function convertToMp4({ ffmpeg, input, output, job, onProgress }) {
   }
 }
 
-module.exports = { createJob, cancel, exportClips, clipArgs, probe, convertToMp4, runFfmpeg, piecesFilter };
+module.exports = { createJob, cancel, exportClips, exportMulti, clipArgs, probe, convertToMp4, runFfmpeg, piecesFilter };

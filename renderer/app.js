@@ -1025,6 +1025,10 @@ function renderHelp() {
   $('#tab-help').innerHTML = `
     <p class="muted">TACTIQ ANALYST ${APP_VERSION} · <a href="#" id="lnkUpdates">check for a newer version</a></p>
     <div class="toolbar"><button class="small" id="hlpGuide">📘 User Guide (PDF)</button><button class="small" id="hlpDocs">📗 Documentation (PDF)</button></div>
+    <h3>🎞 New in 5.2 – matches together</h3>
+    <ul class="small">
+      <li>Season tab: tick the matches, press <b>🎞 Matches together</b>. Totals per tag and match; click a tag and <kbd>Space</kbd> plays all its clips from every match, <kbd>N</kbd> / <kbd>P</kbd> next / previous. <b>🎬</b> saves them as one video with an XML timeline, <b>📁</b> makes one project out of them, <b>⬇ Excel</b> the totals and all tags.</li>
+    </ul>
     <h3>⏱ New in 5.1 – your own seconds</h3>
     <ul class="small">
       <li><b>Tag timing</b>: right-click a tag button, or <b>⏱ Timing</b> above for all tags. <b>● Moment</b> (pass, shot): one click, the clip runs from some seconds before it to some seconds after it. <b>⏯ Continuous</b> (build-up, counter): one click on, the next one off; it can start some seconds before the first click, and ends at the second one.</li>

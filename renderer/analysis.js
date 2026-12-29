@@ -207,6 +207,7 @@ const Season = { list: [], data: {}, sel: new Set(), loaded: false };
 function loadLibrary() { try { Season.list = JSON.parse(localStorage.getItem('vt_library') || '[]'); } catch (e) { Season.list = []; } }
 function saveLibrary() { try { localStorage.setItem('vt_library', JSON.stringify(Season.list)); } catch (e) { /* ignore */ } }
 function addToLibrary(path, proj, text) {
+  if (proj.project && proj.project.info && proj.project.info.together) return;   // 5.2: made out of other matches – its tags would count twice
   loadLibrary();
   const entry = { path, name: String(path).split(/[\\/]/).pop(), date: proj.match && proj.match.info ? proj.match.info.date : '', opponent: proj.match && proj.match.info ? proj.match.info.opponent : '', competition: proj.match && proj.match.info ? proj.match.info.competition : '', tags: (proj.events || []).length, savedAt: new Date().toISOString() };
   if (!api.isDesktop) entry.text = text;   // browser test mode keeps a copy
@@ -275,6 +276,7 @@ async function renderSeason() {
   el.innerHTML = `
     <div class="toolbar"><button class="small" id="seAdd">+ Add match files</button><button class="small" id="seReload">↻ Reload</button>
       <span class="muted small">Saved projects are added automatically.</span></div>
+    <div class="toolbar"><button class="primary" id="seTogether" title="The tags of all ticked matches in one list: totals, all clips of a tag one after another, one video, one XML, one project">🎞 Matches together (${rows.filter(r => Season.sel.has(r.path)).length})</button><span class="muted small">Every Build-up of all ticked matches one after another; totals, one video + XML, Excel</span></div>
     <table class="sum"><thead><tr><th></th><th>Date</th><th>Opponent</th><th>Tags</th><th></th></tr></thead><tbody>
     ${rows.map(r => `<tr><td><input type="checkbox" data-sesel="${esc(r.path)}" ${Season.sel.has(r.path) ? 'checked' : ''}></td><td>${esc(r.date || '—')}</td><td style="text-align:left">${esc(r.opponent || r.name)}${Season.data[r.path] && Season.data[r.path].missing ? ' <span class="bad small">file missing</span>' : ''}</td><td>${(Season.data[r.path] && Season.data[r.path].events || []).length || r.tags || 0}</td><td><button class="small" data-seopen="${esc(r.path)}">Open</button> <button class="small danger" data-sedel="${esc(r.path)}">✕</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No matches yet. Save a project (File → Save project) or add files.</td></tr>'}
     </tbody></table>
@@ -297,6 +299,7 @@ async function renderSeason() {
   const bindSel = (id, key) => { const s = el.querySelector(id); if (s) s.onchange = () => { Season[key] = s.value; renderSeason(); }; };
   bindSel('#seTeam', 'team'); bindSel('#seTP', 'trendPlayer'); bindSel('#seTC', 'trendCode'); bindSel('#seTM', 'trendMetric');
   bindSel('#seSC', 'searchCode'); bindSel('#seSP', 'searchPlayer'); bindSel('#seSL', 'searchLabel');
+  el.querySelector('#seTogether').onclick = () => togOpen();
   el.querySelector('#seReload').onclick = () => { Season.data = {}; renderSeason(); };
   el.querySelector('#seAdd').onclick = async () => {
     const files = await api.openTextFiles({ filters: [{ name: 'TACTIQ / VoiceTag project', extensions: ['tactiq', 'vtproj', 'json'] }] });

@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('api', {
   ffmpegInfo: () => ipcRenderer.invoke('ffmpeg-info'),
   showInFolder: p => ipcRenderer.invoke('show-in-folder', p),
   exportClips: opts => ipcRenderer.invoke('export-clips', opts),
+  exportMulti: opts => ipcRenderer.invoke('export-multi', opts),
   exportTarget: opts => ipcRenderer.invoke('export-target', opts),
   annOverlaysDrop: () => ipcRenderer.invoke('ann-overlays-drop'),
   cancelExport: () => ipcRenderer.invoke('cancel-export'),

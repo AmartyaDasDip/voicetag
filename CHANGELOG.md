@@ -1,5 +1,19 @@
 # TACTIQ ANALYST – changelog
 
+## 5.2.0 – several matches together
+
+- **🎞 Matches together** (Season tab): tick the matches; every match stays a project of its own with its own video. One list
+  of all their tags with a table of **totals per tag and match**, total and average. Click a tag (Build-up) and **▶ plays every
+  clip of it from all matches one after another** – the player changes the video by itself. Filter by team (also when it is home
+  in one match and away in another), player, outcome or label; untick clips you do not want.
+- **🎬 One video + XML**: the clips in one MP4 (the videos may differ in size and speed, or have no sound), with the match, clock
+  and tag as a caption, and a Sportscode / Hudl XML timeline that fits that video.
+- **📁 One project**: a new project whose video has just these moments, with all their tags, for Stats, Matrix, graphics. The match
+  is a label on every tag; moments that overlap are in the video once. It is not counted in the season again.
+- **⬇ Excel**: totals per match, and every tag of all matches.
+- Tags of the open match that are not saved yet are counted too; a video that was moved is asked for once.
+- Graphics drawn in the single matches (✨) are not taken along.
+
 ## 5.1.0 – your own seconds: the timing of every tag, the time of every graphic
 
 **⏱ Tag timing**

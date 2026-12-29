@@ -366,6 +366,23 @@ ipcMain.handle('export-clips', async (e, opts) => {
     return await runClipExport(e, ff, opts, target);
   } finally { dropOverlays(overlays.filter(p => annOverlays.has(p))); }
 });
+// 5.2: clips out of several matches (each with its own video) as one video
+ipcMain.handle('export-multi', async (e, opts) => {
+  const ff = ffmpegPath(); if (!ff) return { ok: false, error: 'The video tool (ffmpeg) is missing from this installation.' };
+  if (currentExport) return { ok: false, error: 'Another video is being saved.' };
+  const gone = (opts.clips || []).find(c => !c.src || !fs.existsSync(c.src)); if (gone) return { ok: false, error: 'The video file was not found: ' + gone.src };
+  const target = opts.target ? path.resolve(opts.target) : await askExportTarget('single', opts.defaultName); if (!target) return { ok: false, canceled: true };
+  if (opts.clips.some(c => path.resolve(c.src) === path.resolve(target))) return { ok: false, error: 'Choose another name: this file is one of the match videos.' };
+  currentExport = exporter.createJob();
+  try {
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    const r = await exporter.exportMulti({ ffmpeg: ff, clips: opts.clips, target, tempRoot: app.getPath('temp'), job: currentExport, onProgress: p => { try { e.sender.send('export-progress', p); } catch (err) { /* window gone */ } } });
+    return Object.assign({ ok: true, path: target }, r);
+  } catch (err) {
+    if (!currentExport.cancelled) logLine('error', 'export', 'joining matches failed: ' + (err.message || err));
+    return { ok: false, error: currentExport.cancelled ? 'Export cancelled' : String(err.message || err) };
+  } finally { currentExport = null; }
+});
 async function runClipExport(e, ff, opts, target) {
   currentExport = exporter.createJob();
   try {
