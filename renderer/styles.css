@@ -487,3 +487,11 @@ body.showmode #toast{top:24px}
 .mmcard .i{font-size:19px;width:26px;text-align:center}.mmcard .t{flex:1;min-width:0;line-height:1.35}.mmcard .t>i{font-style:normal;font-weight:600;font-size:12px;margin-left:8px}
 .mmh{margin:12px 0 4px}.mmprog{height:5px;border-radius:3px;background:rgba(255,255,255,.09);overflow:hidden;margin:8px 0}.mmprog i{display:block;height:100%;width:0;background:var(--accent,#3ea6ff);transition:width .12s}
 #tab-matrix .toolbar label input[type=number]{width:52px}
+
+/* 5.1: seconds typed in freely, the timing of the tags */
+#annBar .adur{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted)}#annBar .adur input{flex:1;min-width:0;width:48px;padding:3px 5px}#annBar .adur button{padding:3px 6px;font-size:11px;white-space:nowrap}
+#annBar .adur button.on{background:#ffd23b;border-color:#ffd23b;color:#14110a}
+#showDock .sstay{display:flex;align-items:center;gap:5px;white-space:nowrap}#showDock .sstay input{width:54px;background:rgba(255,255,255,.07);border-color:transparent;border-radius:9px;padding:6px}#showDock .sstay input:disabled{opacity:.4}
+.ctall{display:flex;flex-direction:column;gap:6px;margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px}.ctall input.num{width:56px;text-align:center}
+.ctlist{max-height:44vh;overflow:auto;margin-bottom:8px}.ctlist table{width:100%}.ctlist th{position:sticky;top:0;z-index:1}.ctlist .chip{display:inline-block;width:10px;height:10px;padding:0;border-radius:50%}.ctlist td input.num{width:66px!important}
+.ctlist .ctcat td{font-weight:700;color:var(--muted);padding-top:8px}.ctlist .cthit td{background:rgba(62,166,255,.18)}

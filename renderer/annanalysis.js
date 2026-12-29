@@ -64,12 +64,12 @@ Object.assign(ANN_OPTS, {
     { k: 'team', label: 'Seen from', type: 'sel', def: 'Home', field: true, choices: [['Home', 'the home team attacking'], ['Away', 'the away team attacking']] }
   ],
   timer: [
-    { k: 'target', label: 'Target', type: 'sel', def: 5, choices: [[0, 'none – just count'], [3, '3 s'], [5, '5 s (counter-press)'], [6, '6 s'], [8, '8 s'], [10, '10 s']] },
+    { k: 'target', label: 'Target (empty = just count)', type: 'sec', def: 5, zero: 'no target – just count', ph: 'none' },
     { k: 'dir', label: 'Counting', type: 'sel', def: 'up', choices: [['up', 'up from 0'], ['down', 'down to 0']] },
     { k: 'size', label: 'Size', type: 'sel', def: 1, choices: [[0.75, 'small'], [1, 'normal'], [1.3, 'big']] }
   ],
   balltrail: [
-    { k: 'len', label: 'Trail', type: 'sel', def: 2, choices: [[1, 'the last 1 s'], [2, 'the last 2 s'], [4, 'the last 4 s'], [0, 'from the start of the annotation']] },
+    { k: 'len', label: 'Trail: the last (empty = all of it)', type: 'sec', def: 2, zero: 'from the start of the graphic' },
     { k: 'dots', label: 'Dots every 0.2 s', type: 'bool', def: true }
   ]
 });

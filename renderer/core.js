@@ -2,7 +2,7 @@
 /* =====================================================================
    VoiceTag core: helpers, settings model, voice-command matching
    ===================================================================== */
-const APP_VERSION = '5.0.1';
+const APP_VERSION = '5.1.0';
 const APP_NAME = 'TACTIQ ANALYST';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -167,7 +167,7 @@ function autoSay(p) {
 function DEFAULT_CODES() {
   const C = (id, name, type, hotkey, say, outcomes, def, color, category, endLoc) => ({
     id, name, type, hotkey, say, outcomes, def, color, category, endLoc: !!endLoc,
-    lead: type === 'duration' ? 2 : 5, lag: type === 'duration' ? 2 : 5
+    lead: type === 'duration' ? 2 : 5, lag: type === 'duration' ? 0 : 5
   });
   const IN = 'In possession', OUT = 'Out of possession', DUEL = 'Duels', SP = 'Set pieces', OTH = 'Other';
   return [
@@ -233,7 +233,7 @@ function DEFAULT_KPIS() {
 }
 function DEFAULT_CONFIG() {
   return {
-    version: 3,
+    version: 3, timing51: true,
     general: {
       offset: 1, hotkeyOffset: 0, strictness: 0.72, beep: true, xmlCode: 'code',
       homeName: 'Home', awayName: 'Opposition', voiceControl: true, useGrammar: true,
@@ -266,7 +266,9 @@ function migrate(c) {
   const sayFrom = (name, aliases) => [String(name || '').toLowerCase(), ...splitAliases(aliases)].filter(Boolean).join(', ');
   c.codes.forEach(x => {
     if (x.lead == null) x.lead = x.type === 'duration' ? 2 : 5;
-    if (x.lag == null) x.lag = x.type === 'duration' ? 2 : 5;
+    if (x.lag == null) x.lag = x.type === 'duration' ? 0 : 5;
+    // 5.1: a continuous code ends at the click that stops it. Only the old standard values change; own ones stay
+    if (!c.timing51 && x.type === 'duration' && ((x.lead === 2 && x.lag === 2) || (x.lead === 1 && x.lag === 1 && ['inposs', 'outposs'].includes(x.id)))) x.lag = 0;
     if (!x.type) x.type = 'instant';
     if (x.hotkey == null) x.hotkey = '';
     if (!Array.isArray(x.outcomes)) x.outcomes = [];
@@ -284,7 +286,7 @@ function migrate(c) {
   c.labelGroups.forEach(g => g.labels.forEach(l => { if (l.hotkey == null) l.hotkey = ''; if (l.say == null) l.say = sayFrom(l.name, l.aliases); delete l.aliases; }));
   // 5.0: the standard KPI “Possession lost” counted a code that does not exist (the code is “turnover”)
   c.kpis.forEach(k => { if (k.codeId === 'loss' && !c.codes.some(x => x.id === 'loss') && c.codes.some(x => x.id === 'turnover')) k.codeId = 'turnover'; });
-  c.version = 3;
+  c.timing51 = true; c.version = 3;
   return c;
 }
 function loadConfig() {

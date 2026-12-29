@@ -1025,6 +1025,11 @@ function renderHelp() {
   $('#tab-help').innerHTML = `
     <p class="muted">TACTIQ ANALYST ${APP_VERSION} · <a href="#" id="lnkUpdates">check for a newer version</a></p>
     <div class="toolbar"><button class="small" id="hlpGuide">📘 User Guide (PDF)</button><button class="small" id="hlpDocs">📗 Documentation (PDF)</button></div>
+    <h3>⏱ New in 5.1 – your own seconds</h3>
+    <ul class="small">
+      <li><b>Tag timing</b>: right-click a tag button, or <b>⏱ Timing</b> above for all tags. <b>● Moment</b> (pass, shot): one click, the clip runs from some seconds before it to some seconds after it. <b>⏯ Continuous</b> (build-up, counter): one click on, the next one off; it can start some seconds before the first click, and ends at the second one.</li>
+      <li><b>Graphics</b>: type how many seconds they stay – in the ✨ palette, on a selected graphic (“lasts”), in 🎤 Show mode (∞ = until cleared), for ⏸ Freeze.</li>
+    </ul>
     <h3>✨ New in 5.0 – the show, new graphics, matrix, expected goals</h3>
     <ul class="small">
       <li><b>🎤 Show mode</b> (🎤 under the video, or <b>🎤 Present</b> in the Playlist tab): the picture over the whole screen and a dock of tools, like the presenter's touch screen on TV. One click on a player and his ring, spotlight, name, card or trail is there at once, animated, and follows him when the video goes on; drag for arrows, circles and the <b>✏ pen</b>, which writes on the grass in perspective; <b>🔴 laser</b> to point. Graphics made here are for the moment (they leave after some seconds, or with 🧹); at the end you are asked whether to keep them.

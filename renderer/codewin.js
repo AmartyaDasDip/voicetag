@@ -54,6 +54,16 @@ function cwFreeSpot(lay, w, h) {
 }
 
 /* ---------------------------------------------------------------- the view */
+// 5.1: what a code does, in words, and the fields to change it
+function codeTimingText(c) {
+  const a = Number(c.lead) || 0, b = Number(c.lag) || 0;
+  return c.type === 'duration' ? `On / off: from ${a ? a + ' s before ' : ''}the first click to ${b ? b + ' s after ' : ''}the second` : `${a} s before the click, ${b} s after it (${Math.round((a + b) * 10) / 10} s)`;
+}
+function cwTimingHtml(c) {
+  const d = c.type === 'duration', n = (k, v) => `<input type="number" min="0" max="600" step="any" data-tm="${k}" value="${Number(v) || 0}">`;
+  return `<label>Tagged as <select data-tm="type"><option value="instant" ${d ? '' : 'selected'}>● a moment</option><option value="duration" ${d ? 'selected' : ''}>⏯ continuous (on / off)</option></select></label>
+    <label>${d ? 'Starts, s before the first click' : 'Seconds before'} ${n('lead', c.lead)}</label><label>${d ? 'Ends, s after the second click' : 'Seconds after'} ${n('lag', c.lag)}</label><p class="cwl-mut">${cwEsc(codeTimingText(c))}</p>`;
+}
 class CwView {
   constructor(root, host) {
     this.root = root; this.host = host; this.edit = false; this.sel = new Set(); this.selLink = null; this.linkType = null; this.linkFrom = null;
@@ -74,7 +84,7 @@ class CwView {
         <button class="cwl-b cwl-popbtn"></button>
       </div>
       <div class="cwl-ebar hidden">
-        <button class="cwl-b" data-add="code" title="A code button: an event (lead / lag) or a phase (runs until pressed again)">＋ Code</button>
+        <button class="cwl-b" data-add="code" title="A code button: a moment (set seconds before and after the click) or continuous (one click on, the next one off)">＋ Code</button>
         <button class="cwl-b" data-add="label" title="A label button: a label, a player, an outcome or the team for new tags">＋ Label</button>
         <button class="cwl-b" data-add="text" title="A text (a title)">＋ Text</button>
         <button class="cwl-b" data-add="frame" title="A frame to group buttons">＋ Frame</button>
@@ -93,10 +103,11 @@ class CwView {
       <div class="cwl-hint hidden"></div>
       <div class="cwl-view"><div class="cwl-stage"><svg class="cwl-links"></svg><div class="cwl-items"></div><svg class="cwl-links cwl-links-top"></svg><div class="cwl-band hidden"></div></div></div>
       <div class="cwl-props hidden"></div>
-      <div class="cwl-pick hidden"></div>`;
+      <div class="cwl-pick hidden"></div>
+      <div class="cwl-tm hidden"></div>`;
     const q = s => root.querySelector(s);
     this.el = { win: q('.cwl-win'), menu: q('.cwl-menu'), status: q('.cwl-status'), edit: q('.cwl-editbtn'), pop: q('.cwl-popbtn'), ebar: q('.cwl-ebar'), hint: q('.cwl-hint'),
-      view: q('.cwl-view'), stage: q('.cwl-stage'), svg: q('.cwl-links'), svg2: q('.cwl-links-top'), items: q('.cwl-items'), band: q('.cwl-band'), props: q('.cwl-props'), pick: q('.cwl-pick'), size: q('.cwl-size'), snap: q('.cwl-snap') };
+      view: q('.cwl-view'), stage: q('.cwl-stage'), svg: q('.cwl-links'), svg2: q('.cwl-links-top'), items: q('.cwl-items'), band: q('.cwl-band'), props: q('.cwl-props'), pick: q('.cwl-pick'), tm: q('.cwl-tm'), size: q('.cwl-size'), snap: q('.cwl-snap') };
     this.el.pop.textContent = host.mode === 'popout' ? '⇲ Back to the main window' : '⧉ Pop out';
     this.el.pop.title = host.mode === 'popout' ? 'Close this window – the code window goes back into the Code tab' : 'Open the code window in its own window – drag it to the second monitor (it opens there when there is one)';
     this.wire();
@@ -131,6 +142,12 @@ class CwView {
     };
     // the stage: pressing in code mode, selecting / dragging / linking in edit mode
     E.stage.addEventListener('pointerdown', e => this.down(e));
+    // 5.1: the right button on a code button: its timing
+    E.stage.addEventListener('contextmenu', e => { const el = e.target.closest('.cwl-code'), it = el && this.item(el.dataset.id); if (!it) return; e.preventDefault(); this.showTiming(it.ref, el); });
+    E.tm.addEventListener('click', e => { const b = e.target.closest('[data-tb]'); if (!b) return; E.tm.classList.add('hidden'); if (b.dataset.tb === 'all') this.host.cmd('timingAll'); });
+    E.tm.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (e.target.blur) e.target.blur(); E.tm.classList.add('hidden'); } });
+    on('pointerdown', e => { if (!E.tm.contains(e.target)) { if (E.tm.contains(doc.activeElement)) doc.activeElement.blur(); E.tm.classList.add('hidden'); } });
+    this.root.addEventListener('change', e => this.timingInput(e));
     on('pointermove', e => this.move(e));
     on('pointerup', e => this.up(e));
     // in edit mode, the links of the button under the pointer are shown on top
@@ -231,7 +248,7 @@ class CwView {
     const col = inf.col, tc = it.tcol || (cwLuma(col) > 0.6 ? '#0b1118' : '#ffffff'), shape = it.shape || (it.kind === 'label' ? 'pill' : 'round');
     const hk = it.hk !== false && inf.hk ? `<span class="cwl-hk">${cwEsc(String(inf.hk).toUpperCase())}</span>` : '';
     const cls = it.kind === 'code' ? 'cwl-code' + (inf.phase ? ' cwl-phase' : '') : 'cwl-label cwl-lk-' + String(it.ref || '').split(':')[0];
-    return `<div class="cwl-it ${cls} cwl-s-${shape}${inf.missing ? ' cwl-missing' : ''}${hk ? ' cwl-hk-on' : ''}" data-id="${it.id}" style="${pos}--c:${cwEsc(col)};--tc:${tc};font-size:${fs}px">
+    return `<div class="cwl-it ${cls} cwl-s-${shape}${inf.missing ? ' cwl-missing' : ''}${hk ? ' cwl-hk-on' : ''}" data-id="${it.id}"${it.kind === 'code' && cat.codes[it.ref] ? ` title="${cwEsc(codeTimingText(cat.codes[it.ref]))} – right-click: change"` : ''} style="${pos}--c:${cwEsc(col)};--tc:${tc};font-size:${fs}px">
       <span class="cwl-name">${cwEsc(inf.name)}</span>${inf.sub ? `<span class="cwl-sub">${cwEsc(inf.sub)}</span>` : ''}${inf.phase ? `<span class="cwl-timer" data-t="${cwEsc(it.ref)}"></span><span class="cwl-ph">⏱</span>` : ''}${hk}<i class="cwl-h"></i></div>`;
   }
   // the links: lines between the buttons' edges, coloured by kind (only shown while editing)
@@ -392,7 +409,7 @@ class CwView {
     const cat = this.host.catalog(), P = this.el.pick, on = new Set(this.lay.items.filter(i => i.kind === kind).map(i => i.ref));
     let h = `<div class="cwl-phd"><b>${kind === 'code' ? '＋ Code button' : '＋ Label button'}</b><input class="cwl-search" placeholder="search…"><button class="cwl-b" data-pk="close">✕</button></div><div class="cwl-plist">`;
     if (kind === 'code') {
-      h += `<div class="cwl-pnew"><b>New code</b> <input data-nf="name" placeholder="name, e.g. Press trigger"> <select data-nf="type"><option value="instant">event (lead / lag)</option><option value="duration">phase (start / stop)</option></select>
+      h += `<div class="cwl-pnew"><b>New code</b> <input data-nf="name" placeholder="name, e.g. Press trigger"> <select data-nf="type"><option value="instant">● moment</option><option value="duration">⏯ continuous (on / off)</option></select> <input data-nf="lead" type="number" min="0" step="any" value="3" title="Seconds before the click" style="width:46px"> s before <input data-nf="lag" type="number" min="0" step="any" value="3" title="Seconds after the click (continuous: after the click that stops it)" style="width:46px"> s after
         <input data-nf="color" type="color" value="#3ea6ff"> <input data-nf="hotkey" maxlength="1" placeholder="key" style="width:44px"> <button class="cwl-b" data-pk="newcode">＋ Make it</button></div>`;
       (cat.lists.codes || []).forEach(g => { h += `<div class="cwl-pg">${cwEsc(g.title)}</div>` + g.ids.map(id => { const c = cat.codes[id]; return `<button class="cwl-pi${on.has(id) ? ' cwl-has' : ''}" data-pk="code" data-ref="${cwEsc(id)}" style="--c:${cwEsc(c.color || '#3ea6ff')}">${cwEsc(c.name)}${c.type === 'duration' ? ' ⏱' : ''}${c.hotkey ? ` <small>${cwEsc(c.hotkey)}</small>` : ''}</button>`; }).join(''); });
     } else {
@@ -410,7 +427,7 @@ class CwView {
     if (k === 'code' || k === 'label') { this.addRef(k, b.dataset.ref); P.classList.add('hidden'); return; }
     if (k === 'newcode') {
       if (!f('name').trim()) return;
-      const id = await this.host.cmd('newCode', { name: f('name').trim(), type: f('type'), color: f('color'), hotkey: f('hotkey').trim().toUpperCase() });
+      const id = await this.host.cmd('newCode', { name: f('name').trim(), type: f('type'), lead: f('lead'), lag: f('lag'), color: f('color'), hotkey: f('hotkey').trim().toUpperCase() });
       if (id) { await this.waitCatalog(c => c.codes[id]); this.addRef('code', id); } P.classList.add('hidden'); return;
     }
     if (k === 'newlabel') {
@@ -450,7 +467,7 @@ class CwView {
     const it = sel[0], inf = cwInfo(cat, it), links = (L.links || []).filter(l => l.a === it.id || l.b === it.id);
     let h = `<div class="cwl-pt">${cwEsc(CW_KINDS[it.kind])}</div>`;
     if (it.kind === 'code') h += `<label>Code <select data-p="ref">${(cat.lists.codes || []).map(g => `<optgroup label="${cwEsc(g.title)}">${g.ids.map(id => `<option value="${cwEsc(id)}" ${id === it.ref ? 'selected' : ''}>${cwEsc(cat.codes[id].name)}${cat.codes[id].type === 'duration' ? ' ⏱' : ''}</option>`).join('')}</optgroup>`).join('')}</select></label>
-      <p class="cwl-mut">${cat.codes[it.ref] ? (cat.codes[it.ref].type === 'duration' ? 'A phase: press to start, press again to stop.' : `An event: ${cat.codes[it.ref].lead || 0} s before, ${cat.codes[it.ref].lag || 0} s after.`) + ' Lead / lag, hotkey and words: ⚙ Codes.' : ''}</p>`;
+      ${cat.codes[it.ref] ? `<div class="cwl-tbox" data-tc="${cwEsc(it.ref)}">${cwTimingHtml(cat.codes[it.ref])}</div>` : ''}`;
     if (it.kind === 'label') h += `<label>Label <select data-p="ref">${(cat.lists.labels || []).map(g => `<optgroup label="${cwEsc(g.title)}">${g.refs.map(r => `<option value="${cwEsc(r)}" ${r === it.ref ? 'selected' : ''}>${cwEsc(cat.labels[r].name)}</option>`).join('')}</optgroup>`).join('')}</select></label>`;
     if (it.kind === 'code' || it.kind === 'label') h += `<label>Text <input data-p="text" value="${cwEsc(it.text || '')}" placeholder="${cwEsc(inf.name)}"></label>
       <label>Colour <input type="color" data-p="col" value="${cwEsc(inf.col)}"> <button class="cwl-b" data-pa="nocol" title="Back to the code's own colour">↺</button></label>
@@ -481,6 +498,21 @@ class CwView {
     apply(this.lay);
     if (!final) { this.build(); this.fit(); this.tick(); return; }
     this.undoList.push(this.typing); this.typing = null; this.redoList = []; this.commit();
+  }
+  // 5.1: the timing of a code – in the properties and in the small window of the right button
+  showTiming(ref, el) {
+    const c = this.host.catalog().codes[ref], T = this.el.tm; if (!c) return;
+    T.innerHTML = `<div class="cwl-pt">⏱ ${cwEsc(c.name)}</div><div class="cwl-tbox" data-tc="${cwEsc(ref)}">${cwTimingHtml(c)}</div><div class="cwl-row"><button class="cwl-b" data-tb="ok">✓ Done</button>${this.host.mode === 'popout' ? '' : '<button class="cwl-b" data-tb="all">All tags…</button>'}</div>`;
+    T.classList.remove('hidden'); T.style.left = T.style.top = '0px';
+    const r = el.getBoundingClientRect(), b = T.getBoundingClientRect(), doc = this.root.ownerDocument.documentElement;
+    T.style.left = Math.max(6, Math.min(r.left, doc.clientWidth - b.width - 6)) + 'px'; T.style.top = (r.bottom + b.height + 8 < doc.clientHeight ? r.bottom + 4 : Math.max(6, r.top - b.height - 4)) + 'px';
+  }
+  async timingInput(e) {
+    const k = e.target.dataset.tm, box = k && e.target.closest('[data-tc]'); if (!box) return; e.stopPropagation();
+    const v = n => box.querySelector(`[data-tm="${n}"]`).value, c = { type: v('type'), lead: Math.max(0, Number(v('lead')) || 0), lag: Math.max(0, Number(v('lag')) || 0) };
+    if (k === 'type') c.lag = c.type === 'duration' ? 0 : c.lead || 3;   // continuous ends at the click; a moment gets as much after it as before
+    const ok = await this.host.cmd('timing', Object.assign({ id: box.dataset.tc }, c));
+    if (box.isConnected) box.innerHTML = cwTimingHtml(ok ? c : this.host.catalog().codes[box.dataset.tc] || c);
   }
   propAction(a, v) {
     const sel = this.lay.items.filter(i => this.sel.has(i.id));

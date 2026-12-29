@@ -140,7 +140,7 @@ moments, stage3d, annotate3d, view3d, board, chosen. Later files hook into earli
 <h1 id="format">The project file</h1>
 <p><code>project.tactiq</code> is UTF-8 JSON (format version 4). Older <code>.vtproj</code> files are the same
 structure and open too.</p>
-<pre>{ "app": "VoiceTag", "product": "TACTIQ ANALYST", "version": 4, "appVersion": "5.0.0", "savedAt": "…",
+<pre>{ "app": "VoiceTag", "product": "TACTIQ ANALYST", "version": 4, "appVersion": "5.1.0", "savedAt": "…",
   "project":  { "info": { name, home, away, homeColor, awayColor, date, competition, venue, matchType, season,
                           duration, periods, videoSource, analyst, notes, pitchL, pitchW } },
   "video":    { path, name, size, meta },
@@ -196,7 +196,7 @@ tagged with). Templates save and load codes, outcomes, labels, phrases and KPIs 
 <!--#include ref/general.html-->
 <h2 id="defcodes">Default codes</h2>
 <p>The built-in template “Own team – match”. A code's <b>lead</b> and <b>lag</b> are the clip seconds before and after
-the moment; events default to 5 / 5 s, phases to 2 / 2 s. Codes with an end location ask for a start and end point.</p>
+the moment; events default to 5 / 5 s, phases to 2 / 0 s (they end at the second press; before 5.1: 2 / 2). Codes with an end location ask for a start and end point.</p>
 <!--#include ref/codes.html-->
 <h2 id="defout">Outcomes, labels and KPIs</h2>
 <!--#include ref/outcomes.html-->
@@ -552,6 +552,7 @@ Help tab.</p>
 <h1 id="history">Version history</h1>
 <table class="wrap">
   <tr><th style="width:13%">Version</th><th>What changed</th></tr>
+  <tr><td><b>5.1.0</b></td><td>⏱ tag timing: moment or continuous with own seconds for every tag; graphics stay any number of seconds</td></tr>
   <tr><td><b>5.0.0</b></td><td>🎤 show mode; 🪄 moments found by the app; eleven ring designs; ⏸ freeze and 🐌 slow motion; TV graphics (card, scoreboard, match stats, line-up, grass text, trail, pen); units, marking, packing, heat map; animated title cards, sweeps, opening title; Matrix and Sequences; momentum, expected goals, player report; teams told apart by the kit against the grass; cleaner cut-out of the players, also without tracking; full check of the app</td></tr>
   <tr><td>4.4.0 – 4.4.7</td><td>live capture: record and tag a live match, instant replay; vision and scan from the eyes; team tags without a player; match clock from the clock on the screen; rings and spotlight as light</td></tr>
   <tr><td>4.3.0</td><td>a Sportscode-style code window, also on a second monitor</td></tr>

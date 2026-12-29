@@ -118,3 +118,8 @@
 /* the Code tab: the code window is in its own window */
 .cwl-away{display:flex;flex-direction:column;align-items:center;gap:10px;padding:28px 16px;border:1px dashed var(--cw-line,#2b3440);border-radius:12px;color:#8b97a5;text-align:center}
 .cwl-away b{color:#e6ebf1;font-size:15px}
+
+/* 5.1: the timing of a tag (right button on its button) */
+.cwl-tm{position:fixed;z-index:60;width:270px;background:#11161d;border:1px solid var(--cw-line);border-radius:10px;padding:8px 10px;box-shadow:0 12px 34px rgba(0,0,0,.55);color:var(--cw-text)}.cwl-tm.hidden{display:none}
+.cwl-tm label{display:flex;align-items:center;gap:6px;justify-content:space-between;margin:5px 0;font-size:12px;color:var(--cw-mut)}.cwl-tm p{margin:4px 0 8px}
+.cwl-tm input,.cwl-tm select{font:inherit;font-size:12px;color:var(--cw-text);background:#0b0f14;border:1px solid var(--cw-line);border-radius:5px;padding:3px 5px}.cwl-tbox input[type=number]{width:60px;text-align:center}

@@ -9,10 +9,10 @@ const CWH = { view: null, popped: false, sentWins: '', sentCat: '', sentState: '
 const CW_GROUP_COLS = ['#9b7bff', '#00bcd4', '#ffb020', '#e91e63', '#8bc34a', '#ff7043', '#26c6da', '#ab47bc'];
 // the codes the football template adds when there are none like them
 const CW_TPL_CODES = [
-  { id: 'inposs', name: 'In Possession', type: 'duration', color: '#2f7bff', category: 'Possession', say: 'in possession, our ball', lead: 1, lag: 1 },
-  { id: 'outposs', name: 'Out of Possession', type: 'duration', color: '#ff4d5a', category: 'Possession', say: 'out of possession, their ball', lead: 1, lag: 1 },
-  { id: 'atttrans', name: 'Attacking Transition', type: 'duration', color: '#00d68f', category: 'Transitions', say: 'attacking transition', lead: 2, lag: 2 },
-  { id: 'deftrans', name: 'Defensive Transition', type: 'duration', color: '#ff7a45', category: 'Transitions', say: 'defensive transition', lead: 2, lag: 2 },
+  { id: 'inposs', name: 'In Possession', type: 'duration', color: '#2f7bff', category: 'Possession', say: 'in possession, our ball', lead: 1, lag: 0 },
+  { id: 'outposs', name: 'Out of Possession', type: 'duration', color: '#ff4d5a', category: 'Possession', say: 'out of possession, their ball', lead: 1, lag: 0 },
+  { id: 'atttrans', name: 'Attacking Transition', type: 'duration', color: '#00d68f', category: 'Transitions', say: 'attacking transition', lead: 2, lag: 0 },
+  { id: 'deftrans', name: 'Defensive Transition', type: 'duration', color: '#ff7a45', category: 'Transitions', say: 'defensive transition', lead: 2, lag: 0 },
   { id: 'throwin', name: 'Throw-in', type: 'instant', color: '#9ccc65', category: 'Set pieces', say: 'throw in', lead: 3, lag: 6 },
   { id: 'goalkick', name: 'Goal Kick', type: 'instant', color: '#c0ca33', category: 'Set pieces', say: 'goal kick', lead: 3, lag: 8 },
   { id: 'penalty', name: 'Penalty', type: 'instant', color: '#fdd835', category: 'Set pieces', say: 'penalty, penalty kick', lead: 5, lag: 8 }
@@ -234,6 +234,8 @@ async function cwCmd(name, a = {}) {
     case 'export': return cwExport(cur);
     case 'import': return cwImportFile();
     case 'newCode': return cwNewCode(a);
+    case 'timing': return codeTimingSet(a.id, a);
+    case 'timingAll': return codeTimingDialog();
     case 'newLabel': return cwNewLabel(a);
     case 'ask': return Dlg.ask(a.title || 'Code window', a.label || '', a.value || '');
     case 'confirm': return (await Dlg.open('Code window', `<p>${esc(a.text || '')}</p>`, [{ label: 'Cancel' }, { label: 'OK', primary: true, value: 'ok' }])) === 'ok';
@@ -253,7 +255,7 @@ function cwNewCode(a) {
   while (VOC.codesById[id] || config.codes.some(c => c.id === id)) id = base + n++;
   const type = a.type === 'duration' ? 'duration' : 'instant';
   let hotkey = String(a.hotkey || '').slice(0, 1).toUpperCase(); if (hotkey && VOC.hotkeys[hotkey]) hotkey = '';
-  config.codes.push({ id, name: String(a.name).slice(0, 40), type, hotkey, say: String(a.name).toLowerCase(), outcomes: [], def: '', color: a.color || '#3ea6ff', category: 'Code window', endLoc: false, lead: type === 'duration' ? 2 : 5, lag: type === 'duration' ? 2 : 5 });
+  config.codes.push({ id, name: String(a.name).slice(0, 40), type, hotkey, say: String(a.name).toLowerCase(), outcomes: [], def: '', color: a.color || '#3ea6ff', category: 'Code window', endLoc: false, lead: a.lead != null ? codeSec(a.lead) : type === 'duration' ? 2 : 5, lag: a.lag != null ? codeSec(a.lag) : type === 'duration' ? 0 : 5 });
   cwConfigChanged(true); cwSync(); return id;
 }
 function cwNewLabel(a) {
@@ -272,6 +274,66 @@ function cwPack(w) {
     labelGroups: config.labelGroups.map(g => ({ id: g.id, name: g.name, labels: g.labels.filter(l => refs.has('label:' + g.id + '|' + l.id)).map(cwCopy) })).filter(g => g.labels.length),
     outcomes: config.outcomes.filter(o => refs.has('outcome:' + o.id)).map(cwCopy) };
 }
+/* ---------------------------------------------------------------- 5.1 ⏱ tag timing: how long the clip of a tag is
+   A moment (pass, shot): one click, the clip runs from so many seconds before it to so many after it.
+   Continuous (build-up, counter): the first click starts it, the second one stops it; the clip starts so many seconds
+   before the first click and ends at the second one (or some seconds after it). */
+function codeSec(v) { return clamp(Math.round((Number(v) || 0) * 10) / 10, 0, 600); }
+// events: also the tags already made with this code – those whose clip was not cut by hand
+function codeTimingSet(id, o, events_) {
+  const c = config.codes.find(x => x.id === id); if (!c) return false;
+  const type = o.type === 'duration' || o.type === 'instant' ? o.type : c.type, was = { lead: Number(c.lead) || 0, lag: Number(c.lag) || 0 };
+  if (type !== c.type && open[id]) { toast('“' + c.name + '” is running – stop it first', 'bad', 2600); return false; }
+  c.type = type; if (o.lead != null) c.lead = codeSec(o.lead); if (o.lag != null) c.lag = codeSec(o.lag);
+  if (events_) codeTimingEvents(c, was);
+  if (!o.quiet) { cwConfigChanged(true); cwSync(); if (CWH.view) CWH.view.refresh(); else renderCodeWindow(); }
+  return true;
+}
+function codeTimingEvents(c, was) {
+  const near = (a, b) => Math.abs(a - b) < 0.02, r2 = v => Math.round(v * 100) / 100; let n = 0;
+  events.forEach(e => {
+    if (e.codeId !== c.id || e.type !== c.type || !near(e.start, Math.max(0, e.t - was.lead))) return;
+    if (e.type !== 'duration' && !near(e.end, e.t + was.lag)) return;
+    const s = r2(Math.max(0, e.t - c.lead)), x = r2(Math.max(e.t + 0.1, e.type === 'duration' ? e.end - was.lag + c.lag : e.t + c.lag));
+    if (s !== e.start || x !== e.end) { e.start = s; e.end = x; n++; }
+  });
+  return n;
+}
+async function codeTimingDialog() {
+  const kind = (t, a) => `<select ${a}><option value="instant" ${t !== 'duration' ? 'selected' : ''}>● Moment</option><option value="duration" ${t === 'duration' ? 'selected' : ''}>⏯ Continuous</option></select>`;
+  const num = (v, a) => `<input class="num" type="number" min="0" max="600" step="any" value="${esc(v)}" ${a}>`;
+  const row = c => `<tr data-ct="${esc(c.id)}" data-t0="${c.type}"><td><span class="chip" style="background:${esc(c.color || '#888')}"></span> ${esc(c.name)}</td><td>${kind(c.type, 'data-k="type"')}</td><td>${num(c.lead, 'data-k="lead"')}</td><td>${num(c.lag, 'data-k="lag"')}</td><td class="muted small" data-say></td></tr>`;
+  const cats = []; config.codes.forEach(c => { const k = c.category || 'Other'; let g = cats.find(x => x.k === k); if (!g) cats.push(g = { k, l: [] }); g.l.push(c); });
+  let box = null;
+  await Dlg.open('⏱ Tag timing', `<p class="muted"><b>● Moment</b> (pass, shot …): one click – the clip runs from some seconds before the click to some seconds after it. <b>⏯ Continuous</b> (build-up, counter …): one click starts it, the next one stops it – the clip starts some seconds before the first click and ends at the second one (0), or some seconds after it.</p>
+    <div class="ctall"><span>All <b>● moments</b>: ${num(3, 'id="ctM0"')} s before, ${num(3, 'id="ctM1"')} s after <button class="small" data-all="instant">Set all</button></span><span>All <b>⏯ continuous</b>: ${num(5, 'id="ctC0"')} s before the first click, ${num(0, 'id="ctC1"')} s after the second <button class="small" data-all="duration">Set all</button></span></div>
+    <div class="ctlist"><table><thead><tr><th>Tag</th><th>How it is tagged</th><th>Seconds before</th><th>Seconds after</th><th>The clip</th></tr></thead><tbody>${cats.map(g => `<tr class="ctcat"><td colspan="5">${esc(g.k)}</td></tr>` + g.l.map(row).join('')).join('')}</tbody></table></div>
+    <label class="small"><input type="checkbox" id="ctOld"> Also change the ${events.length} tags already made (clips you have cut yourself stay as they are)</label>`, [{ label: 'Cancel' }, { label: 'Save', primary: true, value: 'ok', onClick: () => {
+    const rows = [...box.querySelectorAll('[data-ct]')], old = box.querySelector('#ctOld').checked, val = (r, k) => r.querySelector(`[data-k="${k}"]`).value;
+    const run = rows.find(r => val(r, 'type') !== r.dataset.t0 && open[r.dataset.ct]); if (run) { codeTimingSet(run.dataset.ct, { type: val(run, 'type') }); return false; }
+    if (old) checkpoint();
+    rows.forEach(r => codeTimingSet(r.dataset.ct, { type: val(r, 'type'), lead: val(r, 'lead'), lag: val(r, 'lag'), quiet: true }, old));
+    cwConfigChanged(true); renderAll(); cwSync(); toast('Tag timing saved', 'ok');
+  } }], { wide: true, focus: false, onOpen: b => {
+    box = b;
+    const say = r => { const v = k => r.querySelector(`[data-k="${k}"]`).value; r.querySelector('[data-say]').textContent = codeTimingText({ type: v('type'), lead: codeSec(v('lead')), lag: codeSec(v('lag')) }); };
+    b.querySelectorAll('[data-ct]').forEach(say);
+    b.oninput = e => {
+      const r = e.target.closest('[data-ct]'); if (!r) return;
+      if (e.target.dataset.k === 'type') r.querySelector('[data-k="lag"]').value = e.target.value === 'duration' ? 0 : r.querySelector('[data-k="lead"]').value || 3;
+      say(r);
+    };
+    b.onclick = e => {
+      const a = e.target.closest('[data-all]'); if (!a) return; const m = a.dataset.all === 'instant';
+      b.querySelectorAll('[data-ct]').forEach(r => { if (r.querySelector('[data-k="type"]').value !== a.dataset.all) return; r.querySelector('[data-k="lead"]').value = b.querySelector(m ? '#ctM0' : '#ctC0').value; r.querySelector('[data-k="lag"]').value = b.querySelector(m ? '#ctM1' : '#ctC1').value; say(r); });
+    };
+  } });
+  if (box) box.oninput = box.onclick = null;
+}
+$('#btnTiming').onclick = () => codeTimingDialog();
+// the classic lists: the right button on a code opens the same list, at that code
+$('#codeWindow').addEventListener('contextmenu', e => { const b = e.target.closest('.cbtn[data-code]'); if (!b) return; e.preventDefault(); codeTimingDialog(); const r = document.querySelector(`#dlgBody [data-ct="${CSS.escape(b.dataset.code)}"]`); if (r) { r.classList.add('cthit'); r.scrollIntoView({ block: 'center' }); } });
+
 async function cwExport(w) {
   if (!w) return null;
   const name = (w.name || 'Code window').replace(/[\\/:*?"<>|]+/g, '-') + '.tqcw';

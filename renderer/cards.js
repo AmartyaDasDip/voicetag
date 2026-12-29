@@ -6,7 +6,7 @@
 'use strict';
 const CARD = { raf: 0, done: null };
 const CARD_IN = 0.62, CARD_OUT = 0.58, CARD_STING = 0.8;
-const cardOpts = () => { const g = config.general; return { title: $('#plTitle').checked, sting: $('#plSting').checked, intro: $('#plIntro').checked, introText: $('#plIntroText').value.trim(), dur: clamp(Number(g.titleDur) || 2.5, 1.6, 10) }; };
+const cardOpts = () => { const g = config.general; return { title: $('#plTitle').checked, sting: $('#plSting').checked, intro: $('#plIntro').checked, introText: $('#plIntroText').value.trim(), dur: clamp(Number(g.titleDur) || 2.5, 1.6, 30) }; };
 
 /* ---------------------------------------------------------------- what a card says */
 function cardClip(e, i, n) {

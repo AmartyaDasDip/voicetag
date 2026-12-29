@@ -527,9 +527,15 @@ function annClose() { if (Ann.on && typeof Voice !== 'undefined') setTimeout(() 
 function annCount() { $('#annN').textContent = (TR.anns || []).length; }
 function annEnd(t0) {
   const v = $('#annDur').value;
-  if (v === 'out' && clipIO.out != null && clipIO.out > t0 + 0.3) return clipIO.out;
+  if ($('#annDurOut').classList.contains('on') && clipIO.out != null && clipIO.out > t0 + 0.3) return clipIO.out;
   return Math.min(video.duration || t0 + 4, t0 + (Number(v) || 4));
 }
+// 5.1: any number of seconds, remembered
+const annSec = (v, d) => { v = Number(v); return v > 0 ? clamp(Math.round(v * 10) / 10, 0.5, 600) : d; };
+$('#annDur').onchange = e => { e.target.value = annSec(e.target.value, 4); $('#annDurOut').classList.remove('on'); try { localStorage.setItem('tq_anndur', e.target.value); } catch (err) { /* ignore */ } };
+$('#annDur').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); };
+$('#annDurOut').onclick = e => { const b = e.currentTarget; b.classList.toggle('on'); b.blur(); if (b.classList.contains('on') && clipIO.out == null) toast('Set the Out point of the clip first (O) – until then a graphic stays ' + $('#annDur').value + ' s', 'info', 3200); };
+try { const v = localStorage.getItem('tq_anndur'); if (v) $('#annDur').value = annSec(v, 4); } catch (e) { /* default */ }
 function annChanged() { markDirty(); autosave(); annCount(); paintAnnotations(); if (typeof render2D === 'function') render2D(true); if (typeof V3 !== 'undefined') V3.dirty = true; annKick(); annSelBar(); }
 function annAdd(a) {
   if (!(typeof Show !== 'undefined' && Show.on)) checkpoint();
@@ -829,6 +835,7 @@ function annSelBar() {
   if (!a) return;
   const isStop = a.type === 'stop', isSlow = a.type === 'slow';
   box.innerHTML = `<span class="chip" style="background:${esc(isStop ? '#ff4757' : isSlow ? '#3ef0ff' : a.color)}"></span><b>${annIcon(a)} ${esc(annName(a))}</b><span class="muted">${isStop ? `at ${fmtTime(a.t0)} · <b>${+a.hold || 4} s</b>` : `${fmtTime(a.t0)}–${fmtTime(a.t1)}${isSlow ? ` · <b>${Math.round((+a.rate || 0.5) * 100)}%</b>` : ''}`}</span>
+    <label class="small" title="How long it lasts – any number of seconds">lasts <input id="annSelSec" type="number" min="0.5" max="600" step="any" value="${Math.round((isStop ? +a.hold || 4 : a.t1 - a.t0) * 10) / 10}" style="width:52px"> s</label>
     ${isStop ? '<button class="small" id="annSelPlay" title="Play from two seconds before">▶ show it</button>' : ''}
     <button class="small" id="annSelStart" title="${isStop ? 'Stop at the current moment instead' : 'Let it start at the current moment'}">${isStop ? 'stop here' : '⇤ start here'}</button>${isStop ? '' : '<button class="small" id="annSelEnd" title="Let it end at the current moment">end here ⇥</button>'}
     <button class="small" id="annSelShort" title="Shorter (−1 s)">−1 s</button><button class="small" id="annSelLong" title="Longer (+1 s)">+1 s</button>
@@ -838,7 +845,10 @@ function annSelBar() {
     ${(a.tracks || []).length && !ANN_TEAM_TYPES.has(a.type) ? `<button class="small" id="annSelFix" title="The player is followed wrongly: click where he really is – he is followed again from there (the line shows where he runs)">🎯 fix tracking</button>` : ''}
     <button class="small danger" id="annSelDel" title="Delete (Delete key)">🗑</button><button class="small" id="annSelX" title="Deselect (Esc)">✕</button>
     ${isStop || isSlow ? '' : '<span class="muted small">· click a colour to recolour it</span>'}`;
-  const len = d => { checkpoint(); if (isStop) a.hold = clamp((+a.hold || 4) + d, 1, 60); else a.t1 = Math.max(a.t0 + 0.5, Math.round((a.t1 + d) * 1000) / 1000); annChanged(); };
+  const len = d => { checkpoint(); if (isStop) a.hold = clamp((+a.hold || 4) + d, 0.5, 600); else a.t1 = Math.max(a.t0 + 0.5, Math.round((a.t1 + d) * 1000) / 1000); annChanged(); };
+  const sec = box.querySelector('#annSelSec');
+  sec.onchange = () => { const v = annSec(sec.value, 0); if (!v) { annSelBar(); return; } checkpoint(); if (isStop) a.hold = v; else a.t1 = Math.round(Math.min(video.duration || 1e9, a.t0 + v) * 1000) / 1000; annChanged(); };
+  sec.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') sec.blur(); };
   box.querySelector('#annSelShort').onclick = () => len(-1);
   const now = annNow;
   const pb = box.querySelector('#annSelPlay'); if (pb) pb.onclick = () => { TR.settings.stops = true; annStopsBtn(); video.currentTime = Math.max(0, a.t0 - 2); video.play(); };

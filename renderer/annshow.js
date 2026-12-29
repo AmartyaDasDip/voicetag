@@ -33,7 +33,6 @@ ANN_TEAM_PICK.add('packing');
 // kinds that lie on the picture, not on the pitch (the 3D view draws them over its own picture)
 const ANN_SCREEN = new Set(['caption', 'timer', 'score', 'stats', 'lineup']);
 const ANN_NOT3D = new Set(['caption', 'timer', 'score', 'stats', 'lineup', 'zoom', 'stop', 'slow', 'board']);
-const SW_LEN = [[1.5, 'the last 1.5 s'], [3, 'the last 3 s'], [5, 'the last 5 s'], [8, 'the last 8 s'], [0, 'from the start of the graphic']];
 Object.assign(ANN_OPTS, {
   card: [
     { k: 'rows', label: 'Numbers', type: 'sel', def: 'auto', choices: [['auto', 'his tags, otherwise his running'], ['tags', 'only from the tags'], ['run', 'speed and distance'], ['none', 'only the name']] },
@@ -68,7 +67,7 @@ Object.assign(ANN_OPTS, {
     { k: 'dir', label: 'Direction', type: 'sel', def: 'cam', choices: [['cam', 'straight for the camera'], ['along', 'along the touchline'], ['across', 'across the pitch']] }
   ],
   trail: [
-    { k: 'len', label: 'Trail', type: 'sel', def: 3, choices: SW_LEN },
+    { k: 'len', label: 'Trail: the last (empty = all of it)', type: 'sec', def: 3, zero: 'from the start of the graphic' },
     { k: 'width', label: 'Width', type: 'sel', def: 1, choices: [[0.7, 'thin'], [1, 'normal'], [1.5, 'wide']] },
     { k: 'flow', label: 'Chevrons running along it', type: 'bool', def: true },
     { k: 'meters', label: 'Metres he ran', type: 'bool', def: true },

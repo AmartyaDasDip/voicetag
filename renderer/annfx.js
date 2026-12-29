@@ -84,14 +84,14 @@ const ANN_OPTS = {
   spot: [{ k: 'beam', label: 'Column of light', type: 'bool', def: true }, { k: 'dim', label: 'Rest of the picture darker', type: 'bool', def: true }],
   // 5.0
   stop: [
-    { k: 'hold', label: 'How long', type: 'sel', def: 4, field: true, choices: [[2, '2 s'], [3, '3 s'], [4, '4 s'], [5, '5 s'], [6, '6 s'], [8, '8 s'], [10, '10 s'], [15, '15 s'], [20, '20 s']] },
+    { k: 'hold', label: 'How long', type: 'sec', def: 4, field: true },
     { k: 'order', label: 'The graphics come in', type: 'sel', def: 'one', choices: [['one', 'one after another'], ['all', 'all at once']] },
     { k: 'wait', label: 'Until I press ▶ (only here – a saved video uses the seconds)', type: 'bool', def: false }
   ],
   slow: [{ k: 'rate', label: 'Speed', type: 'sel', def: 0.5, field: true, choices: [[0.25, '25 % – very slow'], [0.35, '35 %'], [0.5, '50 % – half speed'], [0.75, '75 %']] }],
   zoom: [
     { k: 'zoom', label: 'How close', type: 'sel', def: 2, choices: [[1.5, '1.5×'], [2, '2×'], [2.5, '2.5×'], [3, '3×']] },
-    { k: 'ease', label: 'Zoom in / out over', type: 'sel', def: 0.8, choices: [[0.4, '0.4 s'], [0.8, '0.8 s'], [1.5, '1.5 s']] }
+    { k: 'ease', label: 'Zoom in / out over', type: 'sec', def: 0.8, min: 0.1 }
   ]
 };
 ANN_OPTS.link = ANN_OPTS.chain.filter(o => o.k !== 'area').map(o => o.k === 'rings' ? Object.assign({}, o, { def: 'classic' }) : o);
@@ -355,6 +355,7 @@ function annStylePop(a) {
     const v = o.field ? (a[o.k] || o.def) : annOpt(a, o.k);
     if (o.type === 'bool') return `<label class="arow"><input type="checkbox" data-aopt="${o.k}" ${v ? 'checked' : ''}> ${esc(o.label)}</label>`;
     if (o.type === 'col') return `<label class="arow"><span class="grow">${esc(o.label)}</span><input type="color" data-aopt="${o.k}" value="${esc(v)}"></label>`;
+    if (o.type === 'sec') return `<label class="arow"><span class="grow">${esc(o.label)}</span><input type="number" min="${o.min || 0.5}" max="600" step="any" data-aopt="${o.k}" value="${Number(v) > 0 ? Number(v) : ''}" ${o.zero ? `placeholder="${o.ph || 'all'}" title="Empty = ${esc(o.zero)}"` : ''} style="width:58px"> s</label>`;
     return `<label class="arow"><span class="grow">${esc(o.label)}</span><select class="small" data-aopt="${o.k}">${o.choices.map(([cv, cl]) => `<option value="${esc(cv)}" ${String(cv) === String(v) ? 'selected' : ''}>${esc(cl)}</option>`).join('')}</select></label>`;
   }).join('') + '<div class="arow"><button class="small" id="aoReset">↺ default</button><button class="small" id="aoClose">✓ done</button></div>';
   const br = $('#annBar').getBoundingClientRect();
@@ -366,6 +367,7 @@ function annStylePop(a) {
       const o = list.find(x => x.k === el.dataset.aopt); if (!o) return;
       let v = o.type === 'bool' ? el.checked : el.value;
       if (o.type === 'sel' && typeof o.def === 'number') v = Number(v);
+      if (o.type === 'sec') { v = Number(v) > 0 ? clamp(Math.round(Number(v) * 10) / 10, o.min || 0.5, 600) : o.zero ? 0 : o.def; el.value = v || ''; }
       checkpoint(); if (o.field) a[o.k] = v; else a.opt = Object.assign({}, a.opt, { [o.k]: v }); annChanged();
     };
   });

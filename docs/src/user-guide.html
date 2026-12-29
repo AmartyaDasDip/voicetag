@@ -166,13 +166,22 @@ moves by the same amount.</p>
 <p>Every button is a <b>code</b> – an event such as Pass or Shot, or a <b>phase</b> such as Build-up or High Press.
 Click a button or press its key (shown on the button).</p>
 <ul>
-  <li>An <b>event</b> makes a clip around that moment: by default 5 s before and 5 s after (the code's lead and lag).</li>
-  <li>A <b>phase</b> starts with the first press and stops with the second (the button lights up while it runs).</li>
+  <li>An <b>event</b> makes a clip around that moment: by default 5 s before and 5 s after.</li>
+  <li>A <b>phase</b> starts with the first press and stops with the second (the button lights up while it runs). The clip ends at the second press.</li>
   <li>After a code, click a <b>player</b>, an <b>outcome</b> (Successful, Won, On Target …) or a <b>label</b>
   (Zone, Side) – or press its key. It goes to the latest tag; click a row in Events to change another one.</li>
   <li><b>Team for new tags</b> chooses whose tags you are making; <b>⇄ Sub</b> records a substitution;
   <b>✎ Edit buttons</b> opens Settings → Codes.</li>
 </ul>
+<h2 id="timing">⏱ How long a tag is <span class="new">5.1</span></h2>
+<p>Every tag is one of two kinds, and you set its seconds yourself:</p>
+<ul>
+  <li><b>● Moment</b> (an event: pass, shot): one click. The clip runs from so many seconds before the click to so many after it, for example 3 and 3.</li>
+  <li><b>⏯ Continuous</b> (a phase: build-up, counter): one click on, the next one off. The clip can start some seconds
+  <i>before</i> the first click – a counter 5 s, because you see it only when it is under way – and ends at the second click (0) or some seconds after it.</li>
+</ul>
+<p><b>Right-click a tag button</b> to change it, also on the second monitor. <b>⏱ Timing</b> in the Code tab lists all tags, with <b>Set all</b>
+for the moments and for the continuous ones; tick <b>Also change the tags already made</b> to give those the new seconds (clips you have cut yourself stay).</p>
 <h2 id="location">Where it happened</h2>
 <p>When <b>Ask for the location after each tag</b> is on, the small pitch at the top of the Code tab waits for a
 click. Passes, crosses and entries ask for the start and the end. <b>Zone</b> and <b>Side</b> labels are filled in
@@ -251,7 +260,7 @@ whole screen. The dock at the bottom has the tools; it hides while the video pla
 player: his ring, spotlight, name, card or trail is there at once and goes with him when the video goes on. Drag for an
 arrow, a circle or an area; the <b>✏ pen</b> writes on the grass; <b>🔍 closer</b> zooms in on a player while you go on drawing. The player under the mouse lights up before you click.</p>
 <figure><img src="img/show.jpg"><figcaption>The show: a spotlight, a ring and an arrow drawn with the pen, made while talking.</figcaption></figure>
-<p>What you make here is for the moment: it leaves after some seconds (“stays 6 s”) or with <b>🧹 Clear</b>. When you leave the
+<p>What you make here is for the moment: it leaves after some seconds (“stays 6 s” – type any number, or ∞ for until cleared) or with <b>🧹 Clear</b>. When you leave the
 show with <kbd>Esc</kbd>, you are asked whether to keep the graphics in the project. With a playlist, <b>⏸ wait</b> stops at the
 end of every clip until you press <kbd>Space</kbd>.</p>
 <table class="wrap">
@@ -399,7 +408,7 @@ perspective and are measured in metres.</p>
 <ol class="steps">
   <li>Pause where the annotation should start and press <b>✨</b> under the video. The palette opens on the left of
   the video (drag its title to move it).</li>
-  <li>Choose a tool, a colour and how long it stays (2–10 s or to clip OUT).</li>
+  <li>Choose a tool, a colour and how long it stays (any number of seconds, or to the clip's OUT).</li>
   <li>Click the players (or their boxes) on the video or in the 3D view – or drag on the grass for zones and arrows.</li>
 </ol>
 <p>Paused, you see an annotation complete. While the video plays it fades in, draws itself and fades out. Without a
@@ -559,7 +568,7 @@ not measured – the 3D view is a visualisation, not a measurement.</div>
 <figure><img src="img/settings_codes.jpg"><figcaption>Settings → Codes.</figcaption></figure>
 <table class="wrap">
   <tr><th style="width:22%">Tab</th><th>What you set</th></tr>
-  <tr><td>Codes</td><td>every code: name, category, event or phase, key, what to say, possible outcomes, default outcome, lead and lag (clip seconds), end location, colour</td></tr>
+  <tr><td>Codes</td><td>every code: name, category, moment (event) or continuous (phase), key, what to say, possible outcomes, default outcome, seconds before and after, end location, colour</td></tr>
   <tr><td>Players</td><td>squads of both teams: number, name, position, what to say, key; paste from Excel</td></tr>
   <tr><td>Outcomes</td><td>Successful, Won, On Target …: positive or negative, what to say, key</td></tr>
   <tr><td>Labels</td><td>label groups such as Zone and Side, with their labels</td></tr>

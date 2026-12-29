@@ -1,5 +1,21 @@
 # TACTIQ ANALYST – changelog
 
+## 5.1.0 – your own seconds: the timing of every tag, the time of every graphic
+
+**⏱ Tag timing**
+- Every tag is either **● a moment** (pass, shot): one click, the clip runs from so many seconds before the click to so many
+  after it – or **⏯ continuous** (build-up, counter): one click starts it, the next one stops it. A continuous clip can start
+  some seconds before the first click (a counter: 5 s) and ends exactly at the second click, or some seconds after it.
+- **Right-click a tag button** to change it there and then, also in the code window on the second monitor. **⏱ Timing** (Code
+  tab) has all tags in one list, with “Set all” for the moments and for the continuous ones, and can also change the tags
+  already made (clips you have cut yourself stay). A new code button gets its seconds when it is made.
+- Continuous tags now **end at the second click** as standard. Before, they ran on for 2 s (In / Out of Possession 1 s). Codes
+  that still had that standard are changed once; seconds you had set yourself stay.
+
+**Graphics: any number of seconds**
+- ✨ palette: “Stays … s” takes any number (1, 3, 7, 15 …), or “to OUT”. A selected graphic has “lasts … s” to type in.
+- 🎤 Show mode: “stays … s”, or ∞ until cleared. ⏸ Freeze, the zoom, trails and the timer's target take any number too.
+
 ## 5.0.1 – the ⚙ style of a graphic is to be seen again
 
 - **⚙ style** (the look of a graphic: ring design, arrow, zone, wall, numbers …) and the **☰ list** of the graphics opened inside

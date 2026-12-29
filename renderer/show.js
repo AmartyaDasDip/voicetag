@@ -6,7 +6,7 @@
    Keys: 1–9, 0 tools · Space play · ← → a second (with Shift a frame) · N / P clip · C clear · Z take back · L laser ·
    H hide the dock · Esc out. */
 'use strict';
-const Show = { on: false, tool: 'ring', stay: 6, wait: true, laser: [], idle: 0, was: null, hover: null, dock: true, keepOpen: false };
+const Show = { on: false, tool: 'ring', stay: 6, sec: 6, wait: true, laser: [], idle: 0, was: null, hover: null, dock: true, keepOpen: false };
 const SHOW_TOOLS = [
   ['ring', '◎', 'Ring', '1'], ['spot', '🔦', 'Spotlight', '2'], ['label', '🏷', 'Name', '3'], ['card', '🪪', 'Card', '4'], ['link', '🔗', 'Link', '5'], ['trail', '💫', 'Trail', ''],
   null, ['arrow', '↗', 'Arrow', '6'], ['pen', '✏', 'Pen', '7'], ['zone:ellipse', '○', 'Circle', '8'], ['zone:rect', '▭', 'Area', ''],
@@ -14,7 +14,6 @@ const SHOW_TOOLS = [
   null, ['laser', '🔴', 'Laser', 'L'], ['hand', '👆', 'Hand', '`']
 ];
 const SHOW_COLS = ['#ffd23b', '#ffffff', '#ff4757', '#2f9bff', '#2ee58a', '#ff8c1a'];
-const SHOW_STAY = [[3, '3 s'], [6, '6 s'], [12, '12 s'], [0, 'until cleared']];
 const showLive = () => (TR.anns || []).filter(a => a.live);
 
 /* ---------------------------------------------------------------- the dock */
@@ -25,7 +24,7 @@ function showRender() {
       <select data-ss="speed" title="Speed">${[0.25, 0.5, 0.75, 1].map(v => `<option value="${v}" ${Math.abs(video.playbackRate - v) < 0.01 ? 'selected' : ''}>${v === 1 ? '1×' : v === 0.25 ? '¼×' : v === 0.5 ? '½×' : '¾×'}</option>`).join('')}</select>
       <input type="range" id="showSeek" min="0" max="1000" value="0" title="Where in the clip / the video"><span id="showTime"></span>
       <span class="scols">${SHOW_COLS.map(c => `<b data-sc="${c}" class="${Ann.color === c ? 'on' : ''}" style="background:${c}"></b>`).join('')}</span>
-      <select data-ss="stay" title="How long a graphic stays when the video goes on">${SHOW_STAY.map(([v, n]) => `<option value="${v}" ${Show.stay === v ? 'selected' : ''}>stays ${n}</option>`).join('')}</select>
+      <label class="sstay" title="How long a graphic stays when the video goes on – any number of seconds">stays <input type="number" data-ss="stay" min="0.5" max="600" step="any" value="${Show.stay || Show.sec}" ${Show.stay ? '' : 'disabled'}> s</label><button data-sa="ever" class="${Show.stay ? '' : 'on'}" title="A graphic stays until you clear it">∞</button>
       <button data-sa="wait" class="${Show.wait ? 'on' : ''}" title="Playlist: stop at the end of each clip until you go on">⏸ wait</button><button data-sa="undo" title="Take the last graphic back (Z)">↶</button><button data-sa="clear" title="All graphics out (C)">🧹 Clear</button><button data-sa="exit" title="Leave the show (Esc)">✕</button></div>`;
   showTick();
 }
@@ -55,7 +54,7 @@ async function showClose() {
   if (document.fullscreenElement) { Show.full = false; document.exitFullscreen().catch(() => {}); } video.playbackRate = Show.was.rate; annSetColour(Show.was.color); annSetTool(null); if (!Show.was.ann) annClose(); if (Show.was.trk) { TR.on = true; if (typeof paintTracking === 'function') paintTracking(true); }
   if (live.length) {
     let keep = false; await Dlg.open('🎤 Show finished', `<p>You made <b>${live.length}</b> graphic${live.length > 1 ? 's' : ''} in the show: ${esc([...new Set(live.map(a => ANN_TYPES[a.type].name))].join(', '))}.</p><p class="muted small">Kept graphics stay in the project at the moments where you made them – in the video, in 🎬 and in the clips you export.</p>`, [{ label: 'Throw them away', value: 'no' }, { label: 'Keep them', primary: true, value: 'yes', onClick: () => { keep = true; } }]);
-    if (keep) { TR.anns = TR.anns.filter(a => !a.live); checkpoint(); live.forEach(a => { delete a.live; delete a.from; if (a.t1 - a.t0 > 60 || a.t1 <= a.t0) a.t1 = Math.round(Math.min(video.duration || 1e9, a.t0 + 6) * 1000) / 1000; TR.anns.push(a); }); } else TR.anns = (TR.anns || []).filter(a => !a.live);
+    if (keep) { TR.anns = TR.anns.filter(a => !a.live); checkpoint(); live.forEach(a => { delete a.live; delete a.from; if ((!Show.stay && a.t1 - a.t0 > 60) || a.t1 <= a.t0) a.t1 = Math.round(Math.min(video.duration || 1e9, a.t0 + 6) * 1000) / 1000; TR.anns.push(a); }); } else TR.anns = (TR.anns || []).filter(a => !a.live);
     annChanged();
   }
   requestAnimationFrame(() => { annPlace(); paintAnnotations(); HOOKS.render.forEach(f => { try { f('resize'); } catch (e) { /* ignore */ } }); });
@@ -103,12 +102,13 @@ function showPaint(ctx, W, H, t) {
 /* ---------------------------------------------------------------- playing */
 function showPlay() { if (CARD.done) { cardStop(); return; } if (PL.active && PL.hold) { PL.hold = false; plGo(PL.idx + 1); return; } togglePlay(); setTimeout(showTick, 60); }
 function showClip(d) { if (PL.active) { PL.hold = false; plGo(d > 0 ? PL.idx + 1 : Math.max(0, PL.idx - 1)); return; } const t = video.currentTime, L = sortedEvents(), n = d > 0 ? L.find(e => e.start > t + 0.3) : L.filter(e => e.start < t - 1.2).pop(); if (n) { video.currentTime = n.start; toast(eventText(n), 'info', 1600); } }
+function showStaySave() { try { localStorage.setItem('tq_showstay', String(Show.stay)); localStorage.setItem('tq_showsec', String(Show.sec)); } catch (err) { /* ignore */ } }
 function showAct(a) {
   if (a === 'play') showPlay(); else if (a === 'back' || a === 'fwd') { video.currentTime = clamp(video.currentTime + (a === 'fwd' ? 1 : -1), 0, video.duration || 0); PL.hold = false; } else if (a === 'next' || a === 'prev') showClip(a === 'next' ? 1 : -1);
-  else if (a === 'clear') showOut(showLive()); else if (a === 'undo') { const l = showLive(); if (Ann.picks.length) { Ann.picks = []; paintAnnotations(); } else if (l.length) showOut([l[l.length - 1]]); } else if (a === 'exit') showClose(); else if (a === 'wait') { Show.wait = !Show.wait; showRender(); } showTick();
+  else if (a === 'clear') showOut(showLive()); else if (a === 'undo') { const l = showLive(); if (Ann.picks.length) { Ann.picks = []; paintAnnotations(); } else if (l.length) showOut([l[l.length - 1]]); } else if (a === 'exit') showClose(); else if (a === 'ever') { Show.stay = Show.stay ? 0 : Show.sec; showStaySave(); showRender(); } else if (a === 'wait') { Show.wait = !Show.wait; showRender(); } showTick();
 }
 showEl.addEventListener('click', e => { const x = e.target.closest('[data-st],[data-sa],[data-sc]'); if (!x) return; showWake(); if (x.dataset.st) showTool(x.dataset.st); else if (x.dataset.sa) showAct(x.dataset.sa); else { annSetColour(x.dataset.sc); showEl.querySelectorAll('[data-sc]').forEach(b => b.classList.toggle('on', b.dataset.sc === Ann.color)); } if (x.blur) x.blur(); });
-showEl.addEventListener('change', e => { const s = e.target.dataset.ss; if (s === 'speed') video.playbackRate = Number(e.target.value); else if (s === 'stay') { Show.stay = Number(e.target.value); try { localStorage.setItem('tq_showstay', String(Show.stay)); } catch (err) { /* ignore */ } } e.target.blur(); });
+showEl.addEventListener('change', e => { const s = e.target.dataset.ss; if (s === 'speed') video.playbackRate = Number(e.target.value); else if (s === 'stay') { Show.stay = Show.sec = annSec(e.target.value, Show.sec); e.target.value = Show.stay; showStaySave(); } e.target.blur(); });
 showEl.addEventListener('input', e => { if (e.target.id !== 'showSeek') return; const c = PL.active && PL.queue[PL.idx], a = c ? c.start : 0, b = c ? c.end : video.duration || 0; video.currentTime = a + (b - a) * Number(e.target.value) / 1000; });
 $('#videoWrap').addEventListener('mousemove', e => { if (!Show.on) return; showWake(); if (Show.tool === 'laser') { const m = annMouse(e, true); Show.laser.push([m.x, m.y, performance.now()]); if (!Show.lraf) Show.lraf = requestAnimationFrame(showLaser); } });
 // the hand: a click on a graphic takes it out, a click beside it plays / pauses. The right button takes a graphic out with any tool
@@ -116,7 +116,7 @@ annView.addEventListener('click', e => { if (!Show.on || Show.tool !== 'hand') r
 annView.addEventListener('contextmenu', e => { if (!Show.on) return; e.preventDefault(); const h = annHitAnn(e), a = h && annById(h.h.id); if (a && a.live) showOut([a]); });
 HOOKS.tick.push(showTick); video.addEventListener('pause', () => { if (Show.on) { showWake(); showTick(); } }); video.addEventListener('play', () => { if (Show.on) showTick(); }); video.addEventListener('seeked', () => { if (Show.on) showTick(); });
 HOOKS.key.unshift(e => {
-  if (!Show.on || e.altKey || e.metaKey) return false; const k = e.key, dl = document.querySelector('.modal:not(.hidden)'); if (dl) return false; showWake();
+  if (!Show.on || e.altKey || e.metaKey) return false; if (e.target && e.target.dataset && e.target.dataset.ss === 'stay') { showWake(); if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.target.blur(); } return true; } const k = e.key, dl = document.querySelector('.modal:not(.hidden)'); if (dl) return false; showWake();
   if (e.ctrlKey) { if (k.toLowerCase() === 'z') { e.preventDefault(); showAct('undo'); return true; } return false; }
   const tl = SHOW_TOOLS.find(x => x && x[3] && x[3].toLowerCase() === k.toLowerCase());
   if (tl) showTool(tl[0]); else if (k === ' ') showPlay(); else if (k === 'Escape') { if (Ann.picks.length || Ann.stage || (Ann.zpts && Ann.zpts.length)) { Ann.picks = []; Ann.stage = null; Ann.zpts = null; paintAnnotations(); } else showClose(); }
@@ -124,6 +124,6 @@ HOOKS.key.unshift(e => {
   else if (/^c$/i.test(k)) showAct('clear'); else if (/^z$/i.test(k) || k === 'Backspace') showAct('undo'); else if (/^h$/i.test(k)) document.body.classList.toggle('showhide'); else if (k === 'Enter' && Ann.tool === 'chain') annFinishChain(); else if (k === 'Delete') showAct('undo'); else return k.length === 1;   // the tag hotkeys rest in the show
   e.preventDefault(); return true;
 });
-try { const v = localStorage.getItem('tq_showstay'); if (v != null) Show.stay = Number(v); } catch (e) { /* default */ }
+try { const v = localStorage.getItem('tq_showstay'); if (v != null) Show.stay = Number(v) || 0; Show.sec = Show.stay || Number(localStorage.getItem('tq_showsec')) || 6; } catch (e) { /* default */ }
 $('#btnShow').onclick = () => showOpen();
 $('#plPresent').onclick = () => { const L = selectedClips(); if (!hasVideo()) { toast('Open the video first', 'bad'); return; } if (!L.length) { toast('No clips selected', 'bad'); return; } showOpen(); startPlaylist(L, 0); };

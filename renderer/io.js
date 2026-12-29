@@ -294,7 +294,7 @@ $('#btnImportXml').onclick = async () => {
 
 /* ---------------------------------------------------------------- TEMPLATES */
 function builtInTemplates() {
-  const C = (name, type, hotkey, say, color, outcomes = [], def = '') => ({ id: uid(), name, type, hotkey, say, outcomes, def, color, endLoc: false, lead: type === 'duration' ? 2 : 5, lag: type === 'duration' ? 2 : 5 });
+  const C = (name, type, hotkey, say, color, outcomes = [], def = '') => ({ id: uid(), name, type, hotkey, say, outcomes, def, color, endLoc: false, lead: type === 'duration' ? 2 : 5, lag: type === 'duration' ? 0 : 5 });
   const L = (name, say) => ({ id: uid(), name, say: say || name.toLowerCase(), hotkey: '' });
   return [
     { builtIn: true, name: 'Own team – match (default)', codes: DEFAULT_CODES(), outcomes: DEFAULT_OUTCOMES(), labelGroups: DEFAULT_LABELGROUPS(), customPhrases: [], kpis: DEFAULT_KPIS() },

@@ -24,23 +24,23 @@ const sayHint = '<span class="muted small">exactly what you say – commas separ
 function renderSettings() {
   const body = $('#setBody'), g = draft.general;
   if (setTab === 'codes') {
-    body.innerHTML = `<p class="muted"><b>Event</b> codes make a clip around one moment (lead = seconds before, lag = seconds after). <b>Phase</b> codes (e.g. Build-up) start on the first press and stop on the second. <b>📍end</b> = ask for an end point on the pitch (passes, crosses).</p>
-    <table><thead><tr><th style="width:140px">Code</th><th style="width:120px">Category</th><th style="width:96px">Type</th><th style="width:52px">Key</th><th>Say ${sayHint}</th><th>Possible outcomes</th><th style="width:118px">Default outcome</th><th style="width:50px">Lead</th><th style="width:50px">Lag</th><th style="width:40px">📍end</th><th style="width:46px">Colour</th><th style="width:62px"></th></tr></thead><tbody>
+    body.innerHTML = `<p class="muted"><b>Moment</b> codes (pass, shot) make a clip from some seconds before the click to some seconds after it. <b>Continuous</b> codes (build-up, counter) start on the first press and stop on the second; “after” 0 = the clip ends at the second press. The timing of all of them in one list: <b>⏱ Timing</b> in the Code tab. <b>📍end</b> = ask for an end point on the pitch (passes, crosses).</p>
+    <table><thead><tr><th style="width:140px">Code</th><th style="width:120px">Category</th><th style="width:112px">Type</th><th style="width:52px">Key</th><th>Say ${sayHint}</th><th>Possible outcomes</th><th style="width:118px">Default outcome</th><th style="width:54px">Sec. before</th><th style="width:54px">Sec. after</th><th style="width:40px">📍end</th><th style="width:46px">Colour</th><th style="width:62px"></th></tr></thead><tbody>
     ${draft.codes.map((c, i) => `<tr data-kind="codes" data-i="${i}">
       <td><input data-f="name" value="${esc(c.name)}"></td>
       <td><input data-f="category" value="${esc(c.category || '')}" list="catList" placeholder="Events"></td>
-      <td><select data-f="type"><option value="instant" ${c.type !== 'duration' ? 'selected' : ''}>Event</option><option value="duration" ${c.type === 'duration' ? 'selected' : ''}>Phase</option></select></td>
+      <td><select data-f="type"><option value="instant" ${c.type !== 'duration' ? 'selected' : ''}>Moment</option><option value="duration" ${c.type === 'duration' ? 'selected' : ''}>Continuous</option></select></td>
       <td>${hkInput(c.hotkey)}</td>
       <td><input data-f="say" value="${esc(c.say)}"></td>
       <td>${draft.outcomes.map(o => `<label class="ocheck"><input type="checkbox" data-f="outcome" data-oid="${o.id}" ${c.outcomes.includes(o.id) ? 'checked' : ''}>${esc(o.name)}</label>`).join('')}</td>
       <td><select data-f="def"><option value="">— none —</option>${c.outcomes.map(id => draft.outcomes.find(o => o.id === id)).filter(Boolean).map(o => `<option value="${o.id}" ${c.def === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></td>
-      <td><input class="num" type="number" min="0" step="1" data-f="lead" value="${esc(c.lead)}"></td>
-      <td><input class="num" type="number" min="0" step="1" data-f="lag" value="${esc(c.lag)}"></td>
+      <td><input class="num" type="number" min="0" max="600" step="any" data-f="lead" value="${esc(c.lead)}"></td>
+      <td><input class="num" type="number" min="0" max="600" step="any" data-f="lag" value="${esc(c.lag)}"></td>
       <td><input type="checkbox" data-f="endLoc" ${c.endLoc ? 'checked' : ''} style="width:auto"></td>
       <td><input type="color" data-f="color" value="${esc(c.color || '#888888')}" style="padding:0;height:28px"></td>
       <td>${rowBtns}</td></tr>`).join('')}
     </tbody></table><datalist id="catList">${[...new Set(draft.codes.map(c => c.category).filter(Boolean).concat(['In possession', 'Out of possession', 'Duels', 'Set pieces', 'Transitions', 'Other']))].map(c => `<option value="${esc(c)}">`).join('')}</datalist>
-    <div class="toolbar" style="margin-top:10px"><button data-add="codes">+ Add event code</button><button data-add="phase">+ Add phase code</button></div>`;
+    <div class="toolbar" style="margin-top:10px"><button data-add="codes">+ Add moment code</button><button data-add="phase">+ Add continuous code</button></div>`;
   } else if (setTab === 'players') {
     body.innerHTML = `<p class="muted">The <b>Say</b> box is exactly what you will say for this player – e.g. <code>player eleven</code>, <code>nine</code>, <code>right back</code> or a nickname. Separate alternatives with commas. Numbers can be typed as digits (11) or words (eleven).</p>
     <div class="toolbar"><button class="small" id="sayFromPos">Fill “Say” from positions + numbers</button><button class="small" id="sayFromNum">Fill “Say” as “player + number”</button><button class="small" id="sayFromName">Fill “Say” from surnames</button><button class="small" data-act="importPlayers">⬆ Paste players from Excel</button></div>
@@ -155,8 +155,8 @@ function renderSettings() {
       <label>Auto-fill Zone / Side from location</label><input type="checkbox" data-g="autoZone" ${g.autoZone ? 'checked' : ''} style="justify-self:start">
       <label>Check for a new version once a day</label><input type="checkbox" data-g="updateCheck" ${g.updateCheck !== false ? 'checked' : ''} style="justify-self:start">
       <span class="hint">Asks GitHub (where the installer is published) if there is a newer version – nothing else is sent. Needs internet.</span>
-      <label>Drawing freeze time (seconds)</label><input type="number" step="0.5" min="0.5" max="20" data-g="freezeDur" value="${esc(g.freezeDur)}">
-      <label>Title card length (seconds)</label><input type="number" step="0.5" min="0.5" max="10" data-g="titleDur" value="${esc(g.titleDur)}">
+      <label>Drawing freeze time (seconds)</label><input type="number" step="0.5" min="0.5" max="60" data-g="freezeDur" value="${esc(g.freezeDur)}">
+      <label>Title card length (seconds)</label><input type="number" step="0.5" min="1.6" max="30" data-g="titleDur" value="${esc(g.titleDur)}">
       <label>XML timeline rows</label><select data-g="xmlCode"><option value="code" ${g.xmlCode === 'code' ? 'selected' : ''}>One row per code</option><option value="player" ${g.xmlCode === 'player' ? 'selected' : ''}>One row per player</option><option value="both" ${g.xmlCode === 'both' ? 'selected' : ''}>Player + code</option></select>
       <label>Home team name</label><input data-g="homeName" value="${esc(g.homeName)}">
       <label>Opposition team name</label><input data-g="awayName" value="${esc(g.awayName)}">
@@ -191,9 +191,10 @@ $('#setBody').addEventListener('input', e => {
   }
   if (f === 'endLoc') { obj.endLoc = t.checked; return; }
   if (f === 'num') obj.num = t.value.trim() === '' ? '' : (isNaN(t.value) ? t.value.trim() : Number(t.value));
-  else if (f === 'lead' || f === 'lag' || f === 'target') obj[f] = Number(t.value) || 0;
+  else if (f === 'lead' || f === 'lag') obj[f] = codeSec(t.value);
+  else if (f === 'target') obj[f] = Number(t.value) || 0;
   else obj[f] = t.value;
-  if (f === 'type' && kind === 'codes') { obj.lead = obj.type === 'duration' ? 2 : 5; obj.lag = obj.type === 'duration' ? 2 : 5; renderSettings(); }
+  if (f === 'type' && kind === 'codes') { obj.lead = obj.type === 'duration' ? 2 : 5; obj.lag = obj.type === 'duration' ? 0 : 5; renderSettings(); }
 });
 $('#setBody').addEventListener('click', async e => {
   const del = e.target.closest('[data-delrow]');
@@ -248,7 +249,7 @@ $('#setBody').addEventListener('click', async e => {
     if (k === 'opp') draft.players.push({ id: uid(), team: 'Away', num: '', name: '', pos: 'Opposition', say: '', hotkey: '' });
     if (k === 'codes' || k === 'phase') {
       const dur = k === 'phase';
-      draft.codes.push({ id: uid(), name: dur ? 'New phase' : 'New code', type: dur ? 'duration' : 'instant', hotkey: '', say: '', outcomes: [], def: '', color: PALETTE[draft.codes.length % PALETTE.length], endLoc: false, lead: dur ? 2 : 5, lag: dur ? 2 : 5 });
+      draft.codes.push({ id: uid(), name: dur ? 'New phase' : 'New code', type: dur ? 'duration' : 'instant', hotkey: '', say: '', outcomes: [], def: '', color: PALETTE[draft.codes.length % PALETTE.length], endLoc: false, lead: dur ? 2 : 5, lag: dur ? 0 : 5 });
     }
     if (k === 'outcomes') draft.outcomes.push({ id: uid(), name: 'New outcome', say: '', type: 'neu', hotkey: '' });
     if (k === 'group') draft.labelGroups.push({ id: uid(), name: 'New group', labels: [{ id: uid(), name: 'New label', say: '', hotkey: '' }] });
